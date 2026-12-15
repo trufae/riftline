@@ -1,0 +1,273 @@
+import { Vector3, Quaternion, Euler } from 'three'
+import { clamp, damp, wrap } from './track.js'
+import { idle } from './race.js'
+
+export const WHEEL = new Vector3(0, -0.248, -0.395)
+export const RADIUS = 0.177,
+  TILT = -0.25
+export const STICK = new Vector3(0.302, -0.389, -0.312)
+export const LEVER = new Vector3(0.215, -0.422, -0.166)
+const point = (p) => new Vector3(p.x, p.y, p.z)
+const distance = (a, b) => a.distanceTo(b)
+const dead = (v, limit) => Math.sign(v) * Math.max(0, Math.abs(v) - limit)
+const newHand = () => ({ target: '', hover: '', lost: 0, anchor: 0, closed: false, raw: null })
+
+// Seat coordinates have the eyes at (0,0,0) and the windscreen along -Z.
+export class Gestures {
+  constructor() {
+    this.hands = [newHand(), newHand()]
+    this.angle = 0
+    this.travel = 0
+    this.stick = 0
+    this.lift = null
+    this.command = idle()
+    this.hold = 0
+    this.action = ''
+    this.prevButtons = []
+    this.headZ = 0
+  }
+  update(dt, samples, headZ = 0, automatic = false) {
+    this.headZ = headZ
+    let rightPull = 0
+    const cmd = idle()
+    this.action = ''
+    this.stick = damp(this.stick, 0, 14, dt)
+    let weight = 0,
+      angle = 0,
+      depth = 0
+    for (let i = 0; i < 2; i++) {
+      const hand = this.hands[i],
+        sample = samples[i]
+      hand.raw = sample
+      if (!sample) {
+        hand.lost += dt
+        if (hand.lost > 0.115) {
+          hand.target = ''
+          hand.closed = false
+          hand.hover = ''
+          if (i) this.lift = null
+        }
+        continue
+      }
+      hand.lost = 0
+      const { p, closed } = sample
+      const x = p.x,
+        y = (p.y - WHEEL.y) / Math.cos(TILT)
+      // Absolute reach along the seat axis. Looking sideways must not steer or throttle.
+      const z = headZ + WHEEL.z - p.z
+      const a = -Math.atan2(y, x)
+      const wheelDist = Math.hypot(Math.hypot(x, y) - RADIUS, z + y * Math.sin(TILT) - this.travel)
+      const stickDist = i ? distance(p, STICK) : 100
+      const brakeDist = i ? distance(p, LEVER) : 100
+      hand.hover =
+        stickDist < 0.111 && stickDist < wheelDist
+          ? 'stick'
+          : brakeDist < 0.103 && brakeDist < wheelDist
+            ? 'brake'
+            : wheelDist < 0.126
+              ? 'wheel'
+              : ''
+      if (!closed) hand.target = ''
+      if (closed && !hand.target && hand.hover) {
+        hand.target = hand.hover
+        hand.anchor = p.clone()
+        hand.lastAngle = a
+        hand.rotation = this.angle
+
+        hand.armed = true
+        this.pulse(i, 0.3, 42)
+      }
+      if (hand.target === 'wheel') {
+        hand.rotation = clamp(hand.rotation + wrap(a - hand.lastAngle), -2.42, 2.42)
+        hand.lastAngle = a
+        if (Math.hypot(x, y) < 0.055) hand.rotation = this.angle
+        angle += hand.rotation
+        depth += z
+        if (automatic && i === 1) {
+          rightPull = clamp((-z - 0.012) / 0.04, 0, 1)
+          cmd.stop = sample.buttons?.[1]?.pressed ? sample.buttons?.[0]?.value || 0 : 0
+        }
+        weight++
+        if (i) this.lift = null
+      } else if (i) {
+        // The sequential lever must come back through its centre before a new stroke.
+        if (hand.target === 'stick') {
+          const stroke = hand.anchor.z - p.z
+          this.stick = clamp(stroke / 0.062, -1, 1)
+          if (Math.abs(stroke) < 0.024) hand.armed = true
+          cmd.stick = clamp(dead(stroke, 0.008) / 0.048, -1, 1)
+          if (automatic) rightPull = Math.max(0, -cmd.stick)
+          if (!automatic && hand.armed && Math.abs(stroke) > 0.054) {
+            cmd.shift = Math.sign(stroke)
+            hand.armed = false
+            this.pulse(i, 0.65, 68)
+          }
+        }
+        // Lifting the detached right hand pulls the brake. Lowering it releases.
+        if (hand.target === 'brake' || hand.target === 'stick') {
+          this.lift = hand.anchor.y
+          cmd.hand = clamp((p.y - this.lift - 0.044) / 0.095, 0, 1)
+        } else if (this.hands[0].target === 'wheel') {
+          this.lift = Math.min(this.lift ?? p.y, p.y)
+          if (p.x > 0.08) cmd.hand = clamp((p.y - Math.max(this.lift, WHEEL.y) - 0.119) / 0.09, 0, 1)
+          if (p.y < -0.31 && !closed) this.lift = p.y
+        } else this.lift = null
+      }
+      hand.closed = closed
+    }
+    const grace = !weight && this.hands.some((h) => h.target === 'wheel')
+    if (!grace) {
+      this.angle = damp(this.angle, weight ? angle / weight : 0, weight ? 42 : 10, dt)
+      this.travel = damp(this.travel, weight ? clamp(depth / weight, -0.055, 0.055) : 0, weight ? 34 : 24, dt)
+    }
+    cmd.steer = clamp(dead(this.angle, 0.018) / 1.34, -1, 1)
+    cmd.gas = clamp(dead(this.travel, 0.009) / 0.041, 0, 1)
+    cmd.pull = Math.max(rightPull, weight ? clamp(-dead(this.travel, 0.009) / 0.041, 0, 1) : 0)
+    if (!weight && !grace && !cmd.stick) {
+      cmd.stop = 0.32
+      cmd.gas = 0
+    }
+    cmd.brake = Math.max(cmd.pull, cmd.stop)
+    if (cmd.brake > 0.03) cmd.gas = 0
+    const bothHigh = samples[0] && samples[1] && samples.every((s) => s.p.y > 0.05) && !weight
+    this.hold = bothHigh ? this.hold + dt : 0
+    if (this.hold > 1.1) {
+      this.action = samples.every((s) => s.closed) ? 'center' : 'reset'
+      this.hold = -10
+    }
+    const buttons = samples.flatMap((s) => [s?.buttons?.[4]?.pressed, s?.buttons?.[5]?.pressed])
+    for (let i = 0; i < 4; i++)
+      if (buttons[i] && !this.prevButtons[i]) this.action = ['center', 'reset', 'resume', 'menu'][i]
+    this.prevButtons = buttons
+    this.command = cmd
+    return cmd
+  }
+  pulse(i, intensity, duration) {
+    const actuator = this.hands[i].raw?.actuator
+    if (actuator) actuator.pulse(intensity, duration)?.catch(() => {})
+  }
+}
+
+export class Tracking {
+  constructor(xr) {
+    this.xr = xr
+    this.pose = { position: new Vector3(), quaternion: new Quaternion() }
+    this.gestures = new Gestures()
+  }
+  center() {
+    this.base = null
+    this.gestures = new Gestures()
+  }
+  read(frame, dt, automatic) {
+    const xr = this.xr
+    if (!this.base) {
+      const ref = xr.getReferenceSpace()
+      if (!ref) return idle()
+      const pose = frame.getViewerPose(ref)
+      if (!pose) return idle()
+      const q = pose.transform.orientation
+      const yaw = new Euler().setFromQuaternion(new Quaternion(q.x, q.y, q.z, q.w), 'YXZ').y
+      const rot = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw)
+      this.base = ref.getOffsetReferenceSpace(new XRRigidTransform(pose.transform.position, rot))
+      xr.setReferenceSpace(this.base)
+    }
+    const viewer = frame.getViewerPose(this.base)
+    const samples = [null, null]
+    if (!viewer) return this.gestures.update(dt, samples)
+    this.pose.position.copy(viewer.transform.position)
+    this.pose.quaternion.copy(viewer.transform.orientation)
+    for (const src of frame.session.inputSources) {
+      if (src.handedness === 'none') continue
+      const i = src.handedness === 'left' ? 0 : 1,
+        pad = src.gamepad
+      if (src.hand) {
+        const joint = (name) => {
+          const space = src.hand.get(name)
+          const pose = space && frame.getJointPose(space, this.base)
+          return pose ? point(pose.transform.position) : null
+        }
+        const index = joint('index-finger-tip'),
+          thumb = joint('thumb-tip'),
+          wrist = joint('wrist')
+        const knuckle = joint('middle-finger-phalanx-proximal'),
+          tip = joint('middle-finger-tip')
+        if (!index || !thumb || !wrist || !knuckle) continue
+        const pinch = distance(index, thumb),
+          curled = tip ? distance(tip, wrist) / Math.max(0.04, distance(wrist, knuckle)) : 2
+        const held = this.gestures.hands[i].closed
+        const closed = pinch < (held ? 0.047 : 0.031) || curled < (held ? 1.13 : 0.94)
+        const p = knuckle.clone().lerp(wrist, 0.2)
+        const joints = [wrist]
+        for (const finger of ['thumb', 'index-finger', 'middle-finger', 'ring-finger', 'pinky-finger']) {
+          for (const suffix of [
+            'metacarpal',
+            'phalanx-proximal',
+            'phalanx-intermediate',
+            'phalanx-distal',
+            'tip',
+          ]) {
+            if (finger === 'thumb' && suffix === 'phalanx-intermediate') continue
+            joints.push(joint(finger + '-' + suffix))
+          }
+        }
+        samples[i] = { p, closed, joints, tip: index }
+      } else if (src.gripSpace) {
+        const pose = frame.getPose(src.gripSpace, this.base)
+        if (!pose) continue
+        samples[i] = {
+          p: point(pose.transform.position),
+          closed: !!(pad?.buttons[1]?.pressed || pad?.buttons[0]?.pressed),
+          buttons: pad?.buttons,
+          actuator: pad?.hapticActuators?.[0],
+          orientation: pose.transform.orientation,
+        }
+      }
+    }
+    return this.gestures.update(dt, samples, viewer.transform.position.z, automatic)
+  }
+}
+
+export class Keyboard {
+  constructor(action) {
+    this.held = new Set()
+    this.turn = 0
+    this.shift = 0
+    window.addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement || e.repeat) return
+      this.held.add(e.code)
+      if (e.code === 'KeyE') this.shift = 1
+      if (e.code === 'KeyQ') this.shift = -1
+      const key = {
+        KeyR: 'reset',
+        Escape: 'menu',
+        KeyP: 'pause',
+        Enter: 'resume',
+        KeyM: 'audio',
+        KeyC: 'center',
+        KeyL: 'lights',
+        KeyK: 'high',
+        KeyT: 'gearMode',
+      }[e.code]
+      if (key) action(key)
+      if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
+    })
+    window.addEventListener('keyup', (e) => this.held.delete(e.code))
+    window.addEventListener('blur', () => this.held.clear())
+  }
+  read(dt, speed) {
+    const down = (...keys) => Number(keys.some((k) => this.held.has(k)))
+    const turn = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft')
+    this.turn = damp(this.turn, turn / (1 + 0.039 * Math.abs(speed)), turn ? 6.8 : 13, dt)
+    const shift = this.shift
+    this.shift = 0
+    const pull = down('KeyS', 'ArrowDown', 'Numpad7')
+    return {
+      steer: this.turn,
+      gas: down('KeyW', 'ArrowUp', 'Numpad9'),
+      brake: pull,
+      pull,
+      shift,
+      hand: down('Space'),
+    }
+  }
+}

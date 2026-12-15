@@ -1,0 +1,271 @@
+import * as T from 'three'
+import { exhaust } from './exhaust.js'
+import { group, rod, box, plane, V, bake } from './mesh.js'
+import { clamp, random } from './track.js'
+
+export function climate(mode, time, trackId = 0, period = 'Day') {
+  const cycle = time * 0.048
+  const night = period === 'Night'
+  const winter = mode === 'Dynamic' && (trackId === 0 || trackId === 4)
+  const snow =
+    mode === 'Snow'
+      ? 1
+      : winter
+        ? clamp((trackId === 4 ? 0.72 : 0.15) - 0.65 * Math.cos(cycle + (trackId === 4 ? 2 : 0)), 0, 1)
+        : 0
+  const rain = winter
+    ? 0
+    : mode === 'Rain'
+      ? 1
+      : mode === 'Dynamic'
+        ? clamp(0.24 - 0.98 * Math.cos(cycle), 0, 1)
+        : 0
+  const wet =
+    snow > 0
+      ? snow * 0.6
+      : winter
+        ? 0
+        : mode === 'Dynamic'
+          ? clamp(0.61 - 0.79 * Math.cos(cycle - 0.39), 0, 1)
+          : rain
+  const mist =
+    mode === 'Fog' ? 0.89 : mode === 'Dynamic' ? clamp(0.09 + 0.62 * Math.sin(cycle - 0.36), 0, 1) : 0
+  return {
+    wet,
+    rain,
+    mist,
+    snow,
+    period,
+    night,
+    label: snow > 0.12 ? 'Snow' : rain > 0.26 ? 'Rain' : mist > 0.37 ? 'Fog' : wet > 0.33 ? 'Wet' : 'Dry',
+  }
+}
+
+export function windshield(eye) {
+  const rng = random(247)
+  const pivots = []
+  for (const x of [-0.35, 0.394]) {
+    const pivot = group(eye, x, -0.189, -0.99)
+    pivot.rotation.x = 0.64
+    const blade = group(pivot)
+    rod(blade, 0x15161a, V(), V(0.283, 0.093, 0), 0.006)
+    box(blade, 0x0b0c0f, 0.435, 0.103, 0, 0.444, 0.018, 0.012)
+    box(blade, 0x3f454a, 0.435, 0.115, 0, 0.418, 0.004, 0.01)
+    bake(blade)
+    pivots.push(blade)
+  }
+  const wetGlass = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { time: { value: 0 }, rain: { value: 0 }, sweep: { value: 0 } },
+    vertexShader: `varying vec2 vUv;
+    void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `varying vec2 vUv;
+    uniform float time,rain,sweep;
+    float hash(vec2 p){return fract(sin(dot(p,vec2(123.4,323.3)))*4578.231);}
+    void main(){
+      vec2 pos=vUv*vec2(80.,29.);
+      vec2 cell=floor(pos);
+      float seed=hash(cell);
+      vec2 d=fract(pos)-.27-.44*vec2(hash(cell+4.),seed);
+      d.y+=.13*sin(time*2.+seed*110.);
+      float size=.045+.132*seed;
+      float r=length(d*vec2(1.,.79))/size;
+      vec2 p=vUv*vec2(1.82,.64);
+      p.x=mod(p.x-.21,.744);
+      float a=atan(p.y,p.x);
+      float clean=length(p)<.684 && length(p)>.212 ? smoothstep(.01,.55,abs(a-sweep)) : 1.;
+      float drop=(1.-smoothstep(.76,1.,r))*smoothstep(.23,.77,fract(seed*8.+time*.27))*rain*clean;
+      float light=smoothstep(.04,.12,d.y+d.x*.52);
+      gl_FragColor=vec4(mix(vec3(.11,.18,.24),vec3(.95,.98,1.),light),drop*.67);
+    }`,
+  })
+  const pane = plane(eye, wetGlass, 0.35, 0.059, -0.766, 1.82, 0.64)
+  pane.rotation.x = 0.68
+  const n = 650,
+    lines = new Float32Array(n * 6)
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.BufferAttribute(lines, 3))
+  const streaks = new T.LineSegments(
+    geo,
+    new T.LineBasicMaterial({ color: 0xcad8ed, transparent: true, opacity: 0.44, depthWrite: false }),
+  )
+  streaks.frustumCulled = false
+  eye.add(streaks)
+  const particles = Array.from({ length: n }, () => [rng() * 22 - 11, rng() * 8, rng() * 19 + 1.6])
+  let phase = 0
+  return (dt, time, rain, speed, particlesEnabled) => {
+    pane.visible = rain > 0.018
+    streaks.visible = pane.visible && particlesEnabled
+    if (rain > 0.018) phase += dt * (2.45 + rain * 3.48)
+    else phase = 0
+    const sweep = phase ? (0.5 - 0.5 * Math.cos(phase)) * 1.07 : 0
+    for (const blade of pivots) blade.rotation.z = sweep - 0.184
+    if (!pane.visible) return
+    wetGlass.uniforms.time.value = time
+    wetGlass.uniforms.rain.value = rain
+    wetGlass.uniforms.sweep.value = sweep
+    if (!streaks.visible) return
+    geo.setDrawRange(0, 2 * Math.floor(n * rain))
+    for (let i = 0; i < n; i++) {
+      const p = particles[i],
+        k = i * 6
+      p[0] += dt * 0.65
+      p[1] -= dt * 14
+      p[2] -= dt * speed
+      if (p[1] < 0 || p[2] < 1.4 || p[2] > 21) {
+        p[0] = rng() * 22 - 11
+        p[1] = 7 + rng()
+        p[2] = rng() * 19 + 1.65
+      }
+      lines[k] = p[0]
+      lines[k + 1] = p[1] - 1
+      lines[k + 2] = -p[2]
+      lines[k + 3] = p[0] + 0.012
+      lines[k + 4] = p[1] - 1.228
+      lines[k + 5] = -p[2] + speed * 0.015
+    }
+    geo.attributes.position.needsUpdate = true
+  }
+}
+
+// Engine firing harmonics, intake, slip, rain and impact transients. No streamed audio.
+export class Sound {
+  enabled = true
+  start() {
+    if (this.ctx) {
+      this.ctx.resume()
+      return
+    }
+    const ctx = (this.ctx = new AudioContext())
+    const out = (this.out = ctx.createGain())
+    out.gain.value = 0
+    const compressor = ctx.createDynamicsCompressor()
+    compressor.threshold.value = -12
+    compressor.knee.value = 9
+    compressor.ratio.value = 5
+    compressor.attack.value = 0.004
+    compressor.release.value = 0.14
+    out.connect(compressor).connect(ctx.destination)
+    exhaust(ctx, out)
+      .then((play) => {
+        this.samples = play
+      })
+      .catch(() => {})
+    this.pipeGain = ctx.createGain()
+    this.pipeGain.connect(out)
+    ctx.audioWorklet
+      ?.addModule('./engine.js')
+      .then(() => {
+        this.engine = new AudioWorkletNode(ctx, 'powertrain', {
+          numberOfInputs: 0,
+          numberOfOutputs: 1,
+          outputChannelCount: [2],
+        })
+        const exhaust = ctx.createBiquadFilter()
+        exhaust.type = 'peaking'
+        exhaust.frequency.value = 146
+        exhaust.gain.value = 5
+        this.engine.connect(exhaust).connect(this.pipeGain)
+      })
+      .catch(() => {})
+    const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
+    const data = noise.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    this.voice = (type, hz, filter, Q = 1) => {
+      const source = type ? ctx.createOscillator() : ctx.createBufferSource(),
+        gain = ctx.createGain(),
+        f = ctx.createBiquadFilter()
+      if (type) {
+        source.type = type
+        source.frequency.value = hz
+      } else {
+        source.buffer = noise
+        source.loop = true
+      }
+      f.type = filter
+      f.frequency.value = hz
+      f.Q.value = Q
+      gain.gain.value = 0
+      source.connect(f)
+      f.connect(gain)
+      gain.connect(out)
+      source.start()
+      return { gain: gain.gain, freq: source.frequency, filter: f.frequency }
+    }
+    this.motor = this.voice('sawtooth', 90, 'lowpass')
+    this.bass = this.voice('triangle', 65, 'lowpass')
+    this.rivals = this.voice('sawtooth', 90, 'lowpass')
+    this.air = this.voice(null, 380, 'lowpass')
+    this.rain = this.voice(null, 3150, 'highpass')
+    this.slip = this.voice(null, 1280, 'bandpass', 13)
+    this.turbo = this.voice('sine', 300, 'lowpass')
+    this.reverse = this.voice('triangle', 300, 'lowpass')
+    this.hit = this.voice(null, 90, 'lowpass', 2)
+    this.last = 0
+    this.count = 0
+    this.shift = 0
+  }
+  update(race, weather, active) {
+    if (!this.ctx) return
+    const ctx = this.ctx,
+      t = ctx.currentTime,
+      car = race.player
+    const set = (v, x, k = 0.046) => v.setTargetAtTime(x, t, k)
+    set(this.out.gain, this.enabled && active ? 0.47 : 0)
+    if (!active) return
+    set(this.turbo.freq, 250 + car.boost * 376, 0.072)
+    set(this.turbo.filter, 1320)
+    set(this.turbo.gain, car.boost * 0.045)
+    set(this.reverse.freq, 125 + Math.abs(car.speed) * 55)
+    set(this.reverse.filter, 1480)
+    set(this.reverse.gain, car.reverse ? Math.min(0.067, Math.abs(car.speed) * 0.007) : 0)
+    const cylinders = this.v8 ? 8 : car.model.cylinders
+    this.samples?.(car, cylinders === 8)
+    const recorded = !!this.samples && cylinders === 8
+    set(this.pipeGain.gain, recorded ? 0.32 : 1)
+    this.engine?.port.postMessage({
+      rpm: car.rpm,
+      gas: car.gas,
+      cut: car.cut > 0,
+      cylinders,
+      boost: car.boost,
+    })
+    const pulse = (car.rpm * cylinders) / 120
+    const underLoad = car.gas * (car.cut > 0 ? 0.15 : 1)
+    set(this.motor.freq, pulse)
+    set(this.motor.filter, pulse * (2.1 + underLoad * 4))
+    set(this.motor.gain, recorded ? 0 : this.engine ? 0.014 + 0.021 * underLoad : 0.12 + 0.14 * underLoad)
+    set(this.bass.freq, pulse * 0.5)
+    set(this.bass.filter, pulse * 1.6)
+    set(this.bass.gain, 0.12 + underLoad * 0.12)
+    const nearest = race.cars.slice(1).sort((a, b) => Math.abs(a.s - car.s) - Math.abs(b.s - car.s))[0]
+    set(this.rivals.freq, nearest.rpm / 22)
+    set(this.rivals.filter, 500)
+    set(this.rivals.gain, 0.106 / (1 + Math.abs(nearest.s - car.s) * 0.16))
+    set(this.air.gain, Math.abs(car.speed) * 0.006 + car.boost * 0.28)
+    set(this.rain.gain, weather.rain * 0.069)
+    set(this.slip.gain, car.skid * 0.62)
+    set(this.slip.filter, 1170 + car.skid * 640)
+    if (car.hit > this.last + 0.06 || car.cut > this.shift + 0.04) {
+      this.hit.gain.cancelScheduledValues(t)
+      this.hit.gain.setValueAtTime(car.hit * 3 + 0.31, t)
+      set(this.hit.gain, 0, 0.083)
+    }
+    this.last = car.hit
+    this.shift = car.cut
+    const count = Math.ceil(-race.time)
+    if (count !== this.count && count >= 0) {
+      const o = ctx.createOscillator(),
+        v = ctx.createGain()
+      o.frequency.value = count === 0 ? 960 : 520
+      v.gain.value = 0.18
+      o.connect(v)
+      v.connect(this.out)
+      o.start()
+      v.gain.setTargetAtTime(0, t + (count === 0 ? 0.34 : 0.123), 0.027)
+      o.stop(t + 0.54)
+    }
+    this.count = count
+  }
+}

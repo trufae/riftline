@@ -1,0 +1,163 @@
+import * as T from 'three'
+import { group, plane, box, V } from './mesh.js'
+
+// Put the lens behind the glass at the reflection of the current viewer.
+// The glass plane is also the near clip plane. Local +X is camera left.
+const turnAround = new T.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI)
+export function aimMirror(camera, glass, viewer, capture, span, w, h, curvature) {
+  capture.copy(viewer)
+  glass.worldToLocal(capture)
+  const { x, y, z } = capture
+  if (z <= 0.045) return false
+  // Overscan for the convex edges, stereo separation and head motion
+  // while the other mirrors take their turn to refresh.
+  const expansion = 1 + 2.45 * capture.length() * curvature
+  span.set(w * (0.5 * expansion + (curvature * x ** 2) / z) + 0.062, h * 0.5 * expansion + 0.036)
+  camera.position.set(x, y, -z).applyMatrix4(glass.matrixWorld)
+  glass.getWorldQuaternion(camera.quaternion).multiply(turnAround)
+  camera.near = z
+  camera.projectionMatrix.makePerspective(x - span.x, x + span.x, span.y - y, -span.y - y, z, camera.far)
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+  camera.updateMatrixWorld()
+  return true
+}
+
+// Each eye traces its own reflection through the glass every display frame.
+// Project the ray through the depth of the last capture so nearby bodywork
+// has different parallax from the horizon. One scene pass serves both eyes.
+function silverGlass(target, width, height, side) {
+  return new T.ShaderMaterial({
+    uniforms: {
+      image: { value: target.texture },
+      depths: { value: target.depthTexture },
+      capture: { value: V(0, 0, 1) },
+      span: { value: new T.Vector2() },
+      size: { value: new T.Vector2(width / 2, height / 2) },
+      curvature: { value: side ? 0.82 : 0.36 },
+    },
+    vertexShader: `
+      varying vec3 observer;
+      varying vec2 surface;
+      void main(){
+        observer=(cameraPosition-modelMatrix[3].xyz)*mat3(modelMatrix);
+        surface=position.xy;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader: `
+      uniform sampler2D image,depths;
+      uniform vec3 capture;
+      uniform vec2 span,size;
+      uniform float curvature;
+      varying vec3 observer;
+      varying vec2 surface;
+      vec2 projectGlass(vec2 p){return .5+vec2(-.5,.5)*p/span;}
+      void main(){
+        // Slight convexity, a rolled silver edge and cool anti-glare coating.
+        vec2 q=abs(surface)-size+.009;
+        float edge=.009-length(max(q,0.))-min(0.,max(q.x,q.y));
+        if(edge<0.) discard;
+        vec3 n=normalize(vec3(surface*curvature,1.));
+        vec3 ray=reflect(vec3(surface,0.)-observer,n);
+        vec2 horizon=capture.xy+capture.z*ray.xy/max(.01,ray.z);
+        vec2 hit=horizon;
+        for(int i=0;i<3;i++){
+          float d=texture2D(depths,projectGlass(hit)).r;
+          hit=mix(surface,horizon,d*(1.-capture.z/400.));
+        }
+        vec2 coord=projectGlass(hit);
+        vec3 color=texture2D(image,coord).rgb*vec3(.864,.918,.965);
+        float rim=1.-smoothstep(.0004,.002,edge);
+        color=mix(color,vec3(.095,.12,.15),rim*.65);
+        float border=max(abs(coord.x-.5),abs(coord.y-.5));
+        gl_FragColor=vec4(mix(color,vec3(.021,.03,.044),smoothstep(.48,.5,border)),1.);
+        #include <colorspace_fragment>
+      }`,
+  })
+}
+
+export function mirrors(eye) {
+  const views = []
+  function add(parent, side, w, h, depth) {
+    // Bisect the nominal line to the driver and the desired rearward sightline.
+    const rear = side ? V(side * 0.157, -0.085, 1) : V(0.048, -0.041, 1)
+    const normal = parent.position.clone().normalize().negate().add(rear.normalize()).normalize()
+    parent.rotation.set(-Math.asin(normal.y), Math.atan2(normal.x, normal.z), 0, 'YXZ')
+    parent.position.addScaledVector(normal, -depth)
+    const target = new T.WebGLRenderTarget(side ? 512 : 640, side ? 256 : 224)
+    target.depthTexture = new T.DepthTexture(target.width, target.height)
+    const glass = silverGlass(target, w, h, side)
+    const face = plane(parent, glass, 0, 0, depth, w, h)
+    const cam = new T.PerspectiveCamera(45, 1, 0.1, 400)
+    const { capture, span, curvature } = glass.uniforms
+    views.push({
+      face,
+      target,
+      cam,
+      side,
+      capture: capture.value,
+      span: span.value,
+      curvature: curvature.value,
+      w,
+      h,
+      age: 100,
+      ready: false,
+    })
+  }
+  const mirror = group(eye, 0.275, 0.127, -0.634)
+  box(mirror, 0x080a0c, 0, 0, 0, 0.282, 0.091, 0.025, 0.012)
+  box(mirror, 0x080a0c, 0, 0.088, -0.04, 0.024, 0.143, 0.035)
+  add(mirror, 0, 0.263, 0.074, 0.014)
+  const paint = new T.MeshStandardMaterial({ color: 0xfd4716, metalness: 0.4, roughness: 0.22 })
+  for (const s of [-1, 1]) {
+    const pod = group(eye, 0.346 + s * 1.032, -0.106, -0.535)
+    box(pod, paint, 0, 0, -0.021, 0.239, 0.14, 0.132, 0.047)
+    box(pod, 0x12141a, 0, 0, 0.047, 0.216, 0.119, 0.024, 0.011)
+    box(pod, 0x242631, -s * 0.137, -0.041, -0.021, 0.196, 0.041, 0.067, 0.017)
+    add(pod, s, 0.198, 0.101, 0.061)
+  }
+  const head = V(),
+    forward = V(),
+    toMirror = V()
+  return {
+    mirror,
+    paint,
+    reflect(renderer, scene, sky, enabled, pose) {
+      // Never sample the current framebuffer or draw a mirror inside itself.
+      for (const v of views) v.face.visible = false
+      if (!enabled) return
+      eye.updateWorldMatrix(true, true)
+      head.copy(pose.position).applyMatrix4(eye.matrixWorld)
+      forward.set(0, 0, -1).applyQuaternion(pose.quaternion).transformDirection(eye.matrixWorld)
+      let view,
+        score = -1
+      for (const v of views) {
+        const facing = toMirror.setFromMatrixPosition(v.face.matrixWorld).sub(head).normalize().dot(forward)
+        v.age = Math.min(v.age + 1, 100)
+        const priority = v.age * Math.max(0, facing - 0.19) ** 2
+        if (priority > score && facing > 0.23) {
+          score = priority
+          view = v
+        }
+      }
+      const xr = renderer.xr.enabled,
+        last = renderer.getRenderTarget(),
+        scale = sky.scale.x
+      try {
+        if (!view) return
+        const { face, capture, span, cam, target, w, h, curvature } = view
+        if (!aimMirror(cam, face, head, capture, span, w, h, curvature)) return
+        renderer.xr.enabled = false
+        sky.scale.setScalar(0.41)
+        renderer.setRenderTarget(target)
+        renderer.render(scene, cam)
+        view.age = 0
+        view.ready = true
+      } finally {
+        renderer.setRenderTarget(last)
+        sky.scale.setScalar(scale)
+        renderer.xr.enabled = xr
+        for (const v of views) v.face.visible = v.ready
+      }
+    },
+  }
+}

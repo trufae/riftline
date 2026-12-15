@@ -1,0 +1,201 @@
+import * as T from 'three'
+import { photo, mesh, V } from './mesh.js'
+import { random } from './track.js'
+
+// Sun direction, key colour, sky light and fog for each solar period.
+const periods = {
+  Morning: {
+    dir: [81, 23, -53],
+    sun: 0xffd5a3,
+    sky: 0xbadfff,
+    fog: 0xeacfc0,
+    key: 1.75,
+    fill: 1.55,
+    tint: [1.08, 0.91, 0.85],
+  },
+  Day: {
+    dir: [-43, 87, 18],
+    sun: 0xfff6e2,
+    sky: 0xe2f3ff,
+    fog: 0xbdd7eb,
+    key: 2.55,
+    fill: 1.85,
+    tint: [1, 1, 1],
+  },
+  Afternoon: {
+    dir: [-81, 28, -62],
+    sun: 0xffad5c,
+    sky: 0xffdbcb,
+    fog: 0xe6a078,
+    key: 2.25,
+    fill: 1.43,
+    tint: [1.12, 0.69, 0.45],
+  },
+  Night: {
+    dir: [50, 36, 82],
+    sun: 0x9eb7ff,
+    sky: 0x93adff,
+    fog: 0x172243,
+    key: 0.31,
+    fill: 0.75,
+    tint: [0.26, 0.39, 0.8],
+  },
+}
+export function daylight(root, track, scene) {
+  const sun = new T.DirectionalLight(),
+    ambient = new T.HemisphereLight()
+  root.add(ambient, sun)
+  const fog = (scene.fog = new T.FogExp2(0xbdd7eb, 0.002))
+  const uniforms = {
+    sky: { value: photo(track.sky) },
+    storm: { value: photo('kloofendal_overcast_puresky') },
+    cover: { value: 0 },
+    wind: { value: 0 },
+    night: { value: 0 },
+    frost: { value: 0 },
+    tint: { value: V(1, 1, 1) },
+    balance: { value: V(1, 1, 1) },
+    sunlight: { value: 1 },
+    sunDir: { value: V() },
+    candy: { value: track.id === 5 ? 1 : 0 },
+  }
+  const skyMat = new T.ShaderMaterial({
+    uniforms,
+    side: T.BackSide,
+    depthWrite: false,
+    vertexShader: `varying vec3 d;
+    void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `uniform sampler2D sky,storm;
+    uniform float cover,wind,night,frost,candy,sunlight;uniform vec3 tint,sunDir,balance;varying vec3 d;
+    void main(){
+      vec3 v=normalize(d);
+      vec2 uv=vec2(atan(v.z,v.x)/6.2831853+.5,asin(v.y)/3.14159265+.5);
+      vec3 base=texture2D(sky,uv).rgb*tint;
+      vec3 cloud=texture2D(storm,vec2(uv.x+wind,max(.502,uv.y))).rgb;
+      float sun=max(0.,dot(v,sunDir));
+      vec3 disk=vec3(1.,.79,.52)*(pow(sun,60.)*.58+pow(sun,550.)*.64+smoothstep(.99972,.99987,sun)*2.5);
+      base+=disk*(1.-night)*sunlight;
+      base+=candy*vec3(.29,.025,.17)*pow(1.-abs(v.y),3.)*(1.-night*.8);
+      vec3 gray=cloud*mix(vec3(.44,.55,.68),vec3(.89,.94,1.),frost)*(1.-night*.94);
+      gl_FragColor=vec4(mix(base,gray,cover)*balance,1.);
+      #include <colorspace_fragment>
+    }`,
+  })
+  const sky = mesh(root, new T.SphereGeometry(805, 56, 36), skyMat)
+  sky.renderOrder = -2
+  sky.frustumCulled = false
+  const wetFog = new T.Color(),
+    balance = new T.Color(),
+    dryFog = new T.Color()
+  let previous = ''
+  return {
+    sky,
+    update(center, time, weather, { sunlight, warmth }) {
+      const { rain, snow, mist, period, night } = weather
+      const light = periods[period]
+      if (period !== previous) {
+        previous = period
+        const name = night
+          ? 'qwantani_night_puresky'
+          : period === 'Afternoon'
+            ? 'qwantani_sunset_puresky'
+            : period === 'Morning'
+              ? 'qwantani_dusk_2_puresky'
+              : track.id === 1 || track.id === 2 || track.id === 3
+                ? 'kloofendal_48d_partly_cloudy_puresky'
+                : track.sky
+        uniforms.sky.value = photo(name)
+        uniforms.sky.value.mapping = T.EquirectangularReflectionMapping
+        scene.environment = uniforms.sky.value
+        sun.position.set(...light.dir)
+        ambient.groundColor.setHex(night ? 0x464466 : 0x9e8776)
+        uniforms.sunDir.value.copy(sun.position).normalize()
+        uniforms.tint.value.set(...light.tint)
+        dryFog.setHex(light.fog)
+      }
+      balance.setRGB(1 + warmth * 0.39, 1 + warmth * 0.075, 1 - warmth * 0.44)
+      uniforms.balance.value.set(balance.r, balance.g, balance.b)
+      uniforms.sunlight.value = sunlight
+      sun.color.setHex(light.sun).multiply(balance)
+      ambient.color.setHex(light.sky).multiply(balance)
+      const cover = Math.max(rain * 0.91, mist * 0.71, snow * 0.86)
+      sky.position.copy(center)
+      uniforms.cover.value = cover
+      uniforms.night.value = Number(night)
+      uniforms.wind.value = time * 0.00088
+      uniforms.frost.value = snow
+      wetFog.setHex(night ? 0x263552 : snow > 0.1 ? 0xcad4df : 0x8997a2)
+      fog.color.copy(dryFog).lerp(wetFog, cover).multiply(balance)
+      fog.density = (night ? 0.004 : 0.0021) + mist * 0.012 + rain * 0.0054 + snow * 0.0046
+      ambient.intensity = light.fill - 0.18 * cover
+      sun.intensity = light.key * sunlight * (1 - 0.88 * cover)
+      scene.environmentIntensity = (night ? 0.59 : 1.09) * (1 - cover * 0.39)
+    },
+  }
+}
+
+export function headlamps(rig) {
+  const beams = [-1, 1].map((side) => {
+    const lamp = new T.SpotLight(0xfff1dc, 0, 85, 0.27, 0.54, 1.53)
+    lamp.position.set(side * 0.68, 0.69, -2.16)
+    lamp.target.position.set(side * 1.6, -0.6, -25)
+    rig.add(lamp, lamp.target)
+    return lamp
+  })
+  const cabin = new T.PointLight(0xffae67, 0, 1.34)
+  cabin.position.set(0, 1.09, -0.09)
+  rig.add(cabin)
+  const reverse = new T.SpotLight(0xe4f0ff, 0, 14, 0.94, 0.74, 1.7)
+  reverse.position.set(0, 0.61, 2.24)
+  reverse.target.position.set(0, -0.36, 5.3)
+  rig.add(reverse, reverse.target)
+  return (level, night, backing) => {
+    reverse.intensity = backing ? 17 : 0
+    for (const light of beams) {
+      light.intensity = level === 0 ? 0 : level === 1 ? 116 : 245
+      light.angle = level === 2 ? 0.224 : 0.32
+      light.distance = level === 2 ? 128 : 68
+      light.target.position.y = level === 2 ? 0.62 : -0.86
+      light.color.setHex(level === 2 ? 0xd4eaff : 0xffefd7)
+    }
+    cabin.intensity = night ? 0.057 : 0
+  }
+}
+
+// A fixed-size cloud follows the car. Flakes fall in world space even through a loop.
+export function snowfall(root) {
+  const count = 2400,
+    rng = random(445),
+    positions = new Float32Array(count * 3)
+  for (let i = 0; i < positions.length; i++) positions[i] = rng() - 0.5
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.BufferAttribute(positions, 3))
+  const uniforms = { time: { value: 0 }, center: { value: V() } }
+  const mat = new T.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `uniform float time;uniform vec3 center;varying float alpha;
+    void main(){
+      vec3 span=vec3(44.,20.,44.);
+      vec3 p=position*span*8.+vec3(time*1.2+sin(time+position.z*19.),-time*(3.3+position.x*2.),-time*.43);
+      vec3 delta=mod(p-center+span*.5,span)-span*.5;
+      vec4 view=viewMatrix*vec4(center+delta,1.);
+      float dist=length(delta);
+      gl_Position=projectionMatrix*view;
+      gl_PointSize=clamp(23./max(.1,-view.z),1.,9.);
+      alpha=smoothstep(1.65,3.,dist)*(1.-smoothstep(14.,21.,dist));
+    }`,
+    fragmentShader: `varying float alpha;void main(){float r=length(gl_PointCoord-.5);gl_FragColor=vec4(.87,.94,1.,alpha*(1.-smoothstep(.17,.5,r)));}`,
+  })
+  const p = new T.Points(geo, mat)
+  p.frustumCulled = false
+  root.add(p)
+  return (center, time, snow, enabled) => {
+    p.visible = enabled && snow > 0.02
+    if (!p.visible) return
+    uniforms.time.value = time
+    uniforms.center.value.copy(center)
+    geo.setDrawRange(0, Math.floor(count * snow))
+  }
+}

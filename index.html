@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#101218" />
+    <title>Riftline — Circuit racing</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 42 32'%3E%3Cpath fill='%23ff581e' d='M0 30 14 2h10L10 30zm15 0L29 2h10L25 30z'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <svg
+      style="position: absolute; width: 0; height: 0"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <symbol id="vr" viewBox="0 0 24 24">
+        <path
+          d="M4 6h16c1.2 0 2 1 2.2 2l.6 8a2 2 0 0 1-2.1 2.2h-4a2 2 0 0 1-1.6-.9l-1.5-2a2 2 0 0 0-3.2 0l-1.5 2a2 2 0 0 1-1.6.9h-4A2 2 0 0 1 1.2 16l.6-8C2 7 3 6 4 6Z"
+        />
+        <path d="M5 10h2m10 0h2" />
+      </symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7" /></symbol>
+      <symbol id="sound" viewBox="0 0 24 24">
+        <path d="M3 9h4l5-4v14l-5-4H3zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
+      </symbol>
+      <symbol id="help" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M9 9a3 3 0 1 1 4.5 2.6C12.2 12.4 12 13 12 14m0 3v.1" />
+      </symbol>
+      <symbol id="cloud" viewBox="0 0 24 24">
+        <path d="M7 19a4 4 0 0 1-1-8 6.5 6.5 0 0 1 12.7 1A3.5 3.5 0 0 1 18 19Z" />
+        <path d="M6 3v1M1 7h1m0-4 1 1" />
+      </symbol>
+      <symbol id="gears" viewBox="0 0 24 24">
+        <path d="M4 5v14m8-14v14m8-14v7H4" />
+        <circle cx="4" cy="4" r="1.6" />
+        <circle cx="12" cy="4" r="1.6" />
+        <circle cx="20" cy="4" r="1.6" />
+      </symbol>
+    </svg>
+    <canvas id="view"></canvas>
+    <main id="garage">
+      <header>
+        <div class="brand">
+          <svg viewBox="0 0 62 34" aria-hidden="true">
+            <path
+              fill="currentColor"
+              stroke="none"
+              d="M1 33 17 1h11L12 33zm16 0L33 1h11L28 33zm16 0L49 1h11L44 33z"
+            /></svg
+          >RIFTLINE
+        </div>
+        <nav>
+          <button id="options" aria-label="Settings" title="Settings">
+            <svg viewBox="0 0 24 24">
+              <path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10" />
+              <circle cx="9" cy="6" r="2" />
+              <circle cx="15" cy="12" r="2" />
+              <circle cx="9" cy="18" r="2" />
+            </svg>
+          </button>
+          <button id="audio" aria-label="Toggle sound" title="Toggle sound">
+            <svg><use href="#sound" /></svg>
+          </button>
+          <button id="how">
+            <svg><use href="#help" /></svg>Controls
+          </button>
+        </nav>
+      </header>
+      <section class="event">
+        <div class="eyebrow">
+          <span id="number">01</span> <b>/ 06</b><i></i><span id="type">Mountain</span>
+        </div>
+        <h1 id="title">Alpine<br />Crest</h1>
+        <div class="stats">
+          <span id="length">2.81 km</span><em></em><span>2 laps</span><em></em><span>6 drivers</span>
+        </div>
+        <div id="tracks" aria-label="Select circuit"></div>
+      </section>
+      <div class="carname">
+        <button id="prev" aria-label="Previous car">‹</button>
+        <div><strong id="model"></strong><small id="spec"></small></div>
+        <button id="next" aria-label="Next car">›</button>
+      </div>
+      <footer>
+        <label
+          ><svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="4.6" />
+            <path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2" />
+          </svg>
+          <span
+            >Time of day<select id="period" aria-label="Time of day">
+              <option>Morning</option>
+              <option selected>Day</option>
+              <option>Afternoon</option>
+              <option>Night</option>
+            </select></span
+          ></label
+        >
+        <label>
+          <svg><use href="#cloud" /></svg>
+          <span
+            >Weather<select id="weather" aria-label="Weather">
+              <option>Dynamic</option>
+              <option>Clear</option>
+              <option>Rain</option>
+              <option>Fog</option>
+              <option>Snow</option>
+            </select></span
+          >
+        </label>
+        <label>
+          <svg><use href="#gears" /></svg>
+          <span
+            >Transmission<select id="gearing" aria-label="Transmission">
+              <option>Automatic</option>
+              <option>Manual</option>
+            </select></span
+          >
+        </label>
+        <label title="Rookie adds braking help. Expert has faster rivals and more severe damage.">
+          <svg viewBox="0 0 24 24"><path d="M2 19V13H6V19ZM10 19V9H14V19ZM18 19V4H22V19Z" /></svg>
+          <span
+            >Difficulty<select id="difficulty" aria-label="Difficulty">
+              <option>Rookie</option>
+              <option selected>Sport</option>
+              <option>Expert</option>
+            </select></span
+          >
+        </label>
+        <div class="actions">
+          <button id="enter">
+            <svg><use href="#vr" /></svg>Enter VR
+          </button>
+          <button id="start">
+            Start race<svg><use href="#arrow" /></svg>
+          </button>
+        </div>
+      </footer>
+      <div id="notice" role="status" hidden></div>
+    </main>
+    <dialog id="settings">
+      <button class="dismiss" aria-label="Close settings">×</button>
+      <h2>Settings</h2>
+      <h3 id="lightingTitle">Lighting</h3>
+      <section id="lighting">
+        <label
+          >Sunlight<input id="sunlight" type="range" min="0" max="200" step="5" value="100" /><output
+            for="sunlight"
+          ></output
+        ></label>
+        <label
+          >Blue to yellow<input id="warmth" type="range" min="-100" max="100" step="5" value="0" /><output
+            for="warmth"
+          ></output
+        ></label>
+      </section>
+      <h3>Graphics and sound</h3>
+      <section id="visuals">
+        <label>Live mirrors<input id="mirrors" type="checkbox" checked /></label>
+        <label>Moving reflections<input id="reflections" type="checkbox" checked /></label>
+        <label>Ray-traced local reflections<input id="trace" type="checkbox" checked /></label>
+        <label>Extended scenery distance<input id="distance" type="checkbox" checked /></label>
+        <label>Weather and debris particles<input id="particles" type="checkbox" checked /></label>
+        <label>Boost streaks and body motion<input id="motion" type="checkbox" checked /></label>
+        <label>V8 sound on every car<input id="v8" type="checkbox" checked /></label>
+        <label>Fox charm<input id="toy" type="checkbox" checked /></label>
+      </section>
+      <h3>Foot pedals</h3>
+      <p>
+        Use pedals mapped to W and S, or calibrate a gamepad-style pair with separate axes. Release both,
+        select Calibrate, then follow the prompts.
+      </p>
+      <div class="pedalTools">
+        <button id="calibrate">Calibrate</button><button id="clearPedals">Clear pedals</button>
+      </div>
+      <p id="pedalStatus" role="status"></p>
+      <button class="done">Done</button>
+    </dialog>
+    <dialog id="guide">
+      <button id="close" aria-label="Close controls">×</button>
+      <h2>Controls</h2>
+      <h3>Quest 3 · seated</h3>
+      <p>
+        Face forward when entering VR. Pinch or curl your fingers near each side of the wheel. With Touch,
+        hold grip or trigger. Orange means in reach. Green means grabbed.
+      </p>
+      <p>
+        Turn the rim to steer. Neutral is about 40 cm in front of your headset. Push or pull 5 cm for full
+        throttle or braking. Keep your left hand on the wheel while you release your right.
+      </p>
+      <p>
+        In automatic, pull back with the right hand on the wheel or stick to brake. In manual, push the silver
+        stick to upshift or pull to downshift. Return to center between shifts. Lift your free right hand or
+        pull up the short lever for the handbrake. Lower to release.
+      </p>
+      <p>
+        <b>Reverse</b> — Stop, then hold the wheel or silver stick toward you for 0.4 seconds. Look for R.
+        Pull to back up. Push forward to brake, then push the wheel to drive forward. The mirrors follow your
+        head as you lean. Look down to see the driver’s legs and pedals.
+      </p>
+      <p>
+        Hold both hands above eye level for one second. Open hands recover the car, two pinches recenter your
+        seat. On Touch, X recenters, Y recovers and B exits.
+      </p>
+      <p>
+        Tap the three switches under the map with your index fingertip or controller. LOW and HI toggle the
+        lights. A/M switches transmission. The three stunt circuits turn the entire cockpit upside down.
+      </p>
+      <h3>Difficulty</h3>
+      <p>
+        Rookie slows rivals, helps brake before bends and reduces damage. Sport gives you full pedal control.
+        Expert raises the pace and makes crashes more costly.
+      </p>
+      <h3>Desktop</h3>
+      <p>
+        <b>W A S D</b> or arrows drive &nbsp; · &nbsp; <b>Q / E</b> shift &nbsp; · &nbsp;
+        <b>Space</b> handbrake<br /><b>R</b> recover &nbsp; · &nbsp; <b>P</b> pause &nbsp; · &nbsp;
+        <b>Esc</b> garage &nbsp; · &nbsp; Drag to look<br /><b>L / K</b> lights and high beams &nbsp; · &nbsp;
+        <b>T</b> transmission<br />Hold <b>S / ↓</b> after stopping to reverse. Hold <b>W / ↑</b> to drive
+        forward.
+      </p>
+      <button id="ok">
+        Got it <svg><use href="#arrow" /></svg>
+      </button>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

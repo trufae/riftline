@@ -1,0 +1,466 @@
+import './style.css'
+import * as T from 'three'
+import { Track, courses, clamp, damp, mod } from './track.js'
+import { Race, STEP } from './race.js'
+import { Tracking, Keyboard } from './controls.js'
+import { createWorld } from './world.js'
+import { cockpit } from './cockpit.js'
+import { vehicle } from './cars.js'
+import { climate, windshield, Sound } from './weather.js'
+import { group } from './mesh.js'
+import { headlamps } from './light.js'
+import { reflections } from './reflection.js'
+import { fleet } from './fleet.js'
+import { Pedals } from './pedals.js'
+import { effects, rush } from './effects.js'
+
+const el = (id) => document.getElementById(id)
+const renderer = new T.WebGLRenderer({
+  canvas: el('view'),
+  antialias: true,
+  alpha: false,
+  powerPreference: 'high-performance',
+})
+renderer.xr.enabled = true
+renderer.xr.setReferenceSpaceType('local')
+renderer.xr.setFramebufferScaleFactor(0.94)
+renderer.xr.setFoveation(0.65)
+const scene = new T.Scene(),
+  camera = new T.PerspectiveCamera(73, 1, 0.038, 920)
+const rig = group(scene),
+  cabin = cockpit(rig),
+  rain = windshield(cabin.eye)
+const fx = effects(scene, cabin.eye)
+const lamps = headlamps(rig),
+  reflected = reflections(),
+  pedals = new Pedals(),
+  speedFX = rush(cabin.eye)
+const garageCars = [vehicle(scene, 0, true)]
+let selection = 0,
+  showroom = garageCars[0],
+  chosenTime = false
+function chooseCar(index) {
+  showroom.root.visible = false
+  const old = showroom
+  selection = mod(index, fleet.length)
+  showroom = garageCars[selection] ??= vehicle(scene, selection, true)
+  showroom.root.visible = true
+  showroom.root.position.copy(old.root.position)
+  showroom.root.rotation.copy(old.root.rotation)
+  const info = fleet[selection]
+  el('model').textContent = info.name
+  el('model').style.color = info.accent
+  el('spec').textContent = info.engine + ' · ' + (info.ratios.length - 1) + ' speed'
+}
+try {
+  const saved = localStorage.getItem('rl-level')
+  if (['Rookie', 'Sport', 'Expert'].includes(saved)) el('difficulty').value = saved
+} catch {}
+el('prev').onclick = () => chooseCar(selection - 1)
+el('next').onclick = () => chooseCar(selection + 1)
+chooseCar(1)
+const settings = {}
+function loadLighting() {
+  const period = el('period').value
+  el('lightingTitle').textContent = period + ' lighting'
+  for (const slider of document.querySelectorAll('#lighting input')) {
+    const key = 'rl-' + period + '-' + slider.id
+    slider.value = slider.defaultValue
+    try {
+      slider.value = localStorage.getItem(key) ?? slider.defaultValue
+    } catch {}
+    const apply = () => {
+      settings[slider.id] = slider.valueAsNumber / 100
+      slider.nextElementSibling.value = slider.value + '%'
+    }
+    apply()
+    slider.oninput = () => {
+      apply()
+      try {
+        localStorage.setItem(key, slider.value)
+      } catch {}
+    }
+  }
+}
+for (const option of document.querySelectorAll('#visuals input')) {
+  try {
+    option.checked = localStorage.getItem('rl-' + option.id) !== 'false'
+  } catch {}
+  settings[option.id] = option.checked
+  option.onchange = () => {
+    settings[option.id] = option.checked
+    try {
+      localStorage.setItem('rl-' + option.id, String(option.checked))
+    } catch {}
+    el('trace').disabled = !settings.reflections
+  }
+}
+el('trace').disabled = !settings.reflections
+el('options').onclick = () => el('settings').showModal()
+for (const b of document.querySelectorAll('#settings button.dismiss,#settings button.done'))
+  b.onclick = () => el('settings').close()
+el('period').onchange = () => {
+  chosenTime = true
+  loadLighting()
+}
+const weatherAt = (t) =>
+  climate(phase === 'garage' ? el('weather').value : mode, t, track.id, el('period').value)
+const cars = Array.from({ length: 5 }, (_, i) => vehicle(scene, i + 1))
+const tracks = courses.map((_, i) => new Track(i))
+const audio = new Sound(),
+  tracking = new Tracking(renderer.xr)
+const keyboard = new Keyboard(action)
+let world,
+  track,
+  race,
+  phase = 'garage',
+  last = 0,
+  time = 0,
+  acc = 0,
+  frameCount = 0,
+  ready = 0,
+  latch = false,
+  queuedShift = 0
+let mode = 'Dynamic',
+  yaw = 0,
+  pitch = 0,
+  drag = null,
+  impact = 0
+const xr = () => renderer.xr.isPresenting
+function resize() {
+  if (xr()) return
+  const w = innerWidth,
+    h = innerHeight
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.55, Math.sqrt(3340000 / (w * h))))
+  renderer.setSize(w, h, false)
+  camera.aspect = w / h
+  camera.updateProjectionMatrix()
+}
+resize()
+window.addEventListener('resize', resize)
+const buttons = tracks.map((t, i) => {
+  const button = document.createElement('button'),
+    map = document.createElement('canvas')
+  map.width = 196
+  map.height = 146
+  button.append(map, document.createTextNode(t.name))
+  button.onclick = () => select(i)
+  el('tracks').append(button)
+  return button
+})
+function select(i) {
+  if (track === tracks[i]) return
+  if (world) {
+    scene.remove(world.root)
+    const release = new Set()
+    world.root.traverse((m) => {
+      if (!m.geometry || !m.material) return
+      if (m.isInstancedMesh) m.dispose()
+      m.geometry.dispose()
+      if (m.material.map?.isCanvasTexture) release.add(m.material.map)
+      release.add(m.material)
+    })
+    release.forEach((r) => r.dispose())
+  }
+  reflected.reset()
+  if (!chosenTime) el('period').value = ['Day', 'Night', 'Afternoon', 'Night', 'Morning', 'Day'][i]
+  loadLighting()
+  track = tracks[i]
+  world = createWorld(scene, track)
+  const [a, b] = track.name.split(' ')
+  el('title').innerHTML = a + '<br>' + b
+  el('title').classList.toggle('long', Math.max(a.length, b.length) > 7)
+  el('type').textContent = track.type
+  el('number').textContent = '0' + (i + 1)
+  el('length').textContent = (track.length / 1000).toFixed(2) + ' km'
+  buttons.forEach((b, j) => {
+    b.classList.toggle('chosen', i === j)
+    b.setAttribute('aria-pressed', String(i === j))
+    const c = b.firstChild.getContext('2d')
+    c.clearRect(0, 0, 196, 146)
+    tracks[j].map(c, 19, 10, 158, 126, [0], i === j ? '#ff7b3b' : '#e0e5e9', 6)
+  })
+  // Park beyond the line, with the panoramic view open above the bonnet.
+  const p = track.at(34, -1.47)
+  showroom.root.position.set(p.x, p.y + p.bank * -1.47 + 0.019, p.z)
+  showroom.root.rotation.set(p.grade, -p.h, p.bank, 'YXZ')
+  rig.visible = false
+  cars.forEach((v) => (v.root.visible = false))
+  camera.fov = 44
+  camera.updateProjectionMatrix()
+}
+select(0)
+
+function notice(message) {
+  el('notice').hidden = false
+  el('notice').textContent = message
+  clearTimeout(notice.timer)
+  notice.timer = setTimeout(() => (el('notice').hidden = true), 7000)
+}
+function garage() {
+  fx(0, null, 0, false)
+  if (xr()) {
+    renderer.xr.getSession().end()
+    return
+  }
+  phase = 'garage'
+  rig.visible = false
+  showroom.root.visible = true
+  scene.add(camera)
+  cars.forEach((v) => (v.root.visible = false))
+  el('garage').hidden = false
+  el('notice').hidden = true
+  camera.fov = 44
+  camera.updateProjectionMatrix()
+  tracking.center()
+  resize()
+}
+function grid(inVR) {
+  race = new Race(track, el('gearing').value === 'Automatic', selection, el('difficulty').value)
+  race.recordKey = ['riftline-best', track.id, selection, race.difficulty].join('-')
+  try {
+    localStorage.setItem('rl-level', race.difficulty)
+  } catch {}
+  race.lights = el('period').value === 'Night' ? 1 : 0
+  reflected.reset()
+  try {
+    race.record = Number(localStorage.getItem(race.recordKey)) || Infinity
+  } catch {}
+  mode = el('weather').value
+  phase = inVR ? 'ready' : 'race'
+  latch = false
+  acc = 0
+  ready = 0
+  queuedShift = 0
+  last = 0
+  yaw = pitch = 0
+  impact = 0
+  keyboard.held.clear()
+  keyboard.shift = keyboard.turn = 0
+  rig.visible = true
+  showroom.root.visible = false
+  cars.forEach((v) => (v.root.visible = true))
+  el('garage').hidden = true
+  document.activeElement?.blur()
+  cabin.eye.add(camera)
+  camera.position.set(0, 0, 0)
+  camera.rotation.set(0, 0, 0)
+  camera.fov = 75
+  camera.near = 0.038
+  camera.far = 920
+  camera.updateProjectionMatrix()
+}
+function action(key) {
+  if (el('guide').open || el('settings').open) return
+  if (key === 'audio') {
+    audio.enabled = !audio.enabled
+    el('audio').classList.toggle('off', !audio.enabled)
+    el('audio').setAttribute('aria-pressed', String(audio.enabled))
+    return
+  }
+  if (key === 'menu') {
+    garage()
+    return
+  }
+  if (phase === 'garage') {
+    if (key === 'resume' && document.activeElement === document.body) {
+      audio.start()
+      grid(false)
+    }
+    return
+  }
+  if (key === 'lights') race.lights = race.lights === 1 ? 0 : 1
+  if (key === 'high') race.lights = race.lights === 2 ? 0 : 2
+  if (key === 'gearMode') {
+    race.auto = !race.auto
+    race.player.autoDelay = 0
+    el('gearing').value = race.auto ? 'Automatic' : 'Manual'
+  }
+  if (key === 'reset' && phase === 'race') race.recover()
+  if (key === 'center') {
+    tracking.center()
+    pitch = yaw = 0
+  }
+  if (key === 'pause' && phase === 'race') {
+    phase = 'pause'
+    latch = true
+  } else if ((key === 'resume' || key === 'pause') && phase === 'pause') phase = 'race'
+  else if (key === 'resume' && phase === 'finish') grid(xr())
+}
+el('audio').onclick = () => action('audio')
+el('how').onclick = () => el('guide').showModal()
+el('close').onclick = el('ok').onclick = () => el('guide').close()
+el('start').onclick = () => {
+  audio.start()
+  grid(false)
+}
+el('enter').onclick = async () => {
+  if (!navigator.xr || !window.isSecureContext) {
+    notice('Open this game in Quest Browser on localhost over USB or via HTTPS to enter VR.')
+    return
+  }
+  let session
+  try {
+    audio.start()
+    session = await navigator.xr.requestSession('immersive-vr', {
+      optionalFeatures: ['local-floor', 'hand-tracking'],
+    })
+    session.addEventListener('visibilitychange', () => {
+      if (session.visibilityState !== 'visible') action('pause')
+    })
+    await renderer.xr.setSession(session)
+    tracking.center()
+    grid(true)
+  } catch (e) {
+    await session?.end().catch(() => {})
+    notice('VR session unavailable. ' + e.message)
+  }
+}
+navigator.xr
+  ?.isSessionSupported('immersive-vr')
+  .then((ok) => {
+    if (ok) {
+      el('enter').classList.add('primary')
+      el('start').classList.add('secondary')
+    }
+  })
+  .catch(() => {})
+renderer.xr.addEventListener('sessionend', garage)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) action('pause')
+})
+el('view').onpointerdown = (e) => {
+  const ray = new T.Raycaster()
+  ray.setFromCamera(
+    new T.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2),
+    camera,
+  )
+  const hit = cabin.pick(ray)
+  if (hit) {
+    action(hit)
+    return
+  }
+  drag = [e.clientX, e.clientY]
+  el('view').setPointerCapture(e.pointerId)
+}
+el('view').onpointermove = (e) => {
+  if (drag) {
+    yaw = clamp(yaw - (e.clientX - drag[0]) * 0.005, -2.1, 2.1)
+    pitch = clamp(pitch - (e.clientY - drag[1]) * 0.005, -1.2, 0.9)
+    drag = [e.clientX, e.clientY]
+  }
+}
+el('view').onlostpointercapture = () => (drag = null)
+
+function preview() {
+  const short = camera.aspect < 0.94
+  const a = short ? 0.59 : 0.654 + 0.039 * Math.sin(time * 0.23)
+  const distance = short ? 6.65 / camera.aspect ** 0.54 : Math.max(5.36, 10.48 / camera.aspect)
+  const p = showroom.root.position
+  const side = -Math.sin(a),
+    back = Math.cos(a)
+  camera.position.set(
+    p.x + side * distance,
+    p.y + (short ? 1.4 : 1.035 + 0.067 * Math.sin(time * 0.31)),
+    p.z + back * distance,
+  )
+  camera.lookAt(p.x - (short ? 0 : back * 1.01), p.y + (short ? 0.59 : 0.84), p.z + (short ? 0 : side * 1.01))
+  const weather = weatherAt(time * 0.22)
+  pedals.update()
+  world.update(34, camera.position, time, weather, null, settings)
+  showroom.paintLights(false, weather.wet, weather.night)
+  reflected.update(renderer, scene, rig, world, [], null, settings, weather.wet, frameCount, showroom.root)
+  if (race) audio.update(race, weather, false)
+}
+const neck = new T.Vector3(0, -0.105, 0.108),
+  look = new T.Euler()
+function gameplay(frame, dt) {
+  const vr = xr() && frame
+  const input = vr ? tracking.read(frame, dt, race.auto) : keyboard.read(dt, race.player.speed)
+  if (vr) {
+    const keys = keyboard.read(dt, race.player.speed)
+    if (keys.gas || keys.brake) {
+      input.gas = keys.gas
+      input.brake = keys.brake
+      input.pull = keys.pull
+      input.stop = 0
+    }
+  }
+  pedals.update(input)
+  if (input.brake > 0.03) input.gas = 0
+  const g = vr ? tracking.gestures : null
+  if (g?.action) action(g.action)
+  if (g && ['ready', 'pause', 'finish'].includes(phase)) {
+    const both = g.hands.every((h) => h.target === 'wheel')
+    if (!both) latch = false
+    ready = both && !latch ? ready + dt : 0
+    if (ready > 0.42) {
+      if (phase === 'finish') grid(true)
+      phase = 'race'
+      ready = 0
+    }
+  }
+  if (!vr) {
+    if (!drag) {
+      yaw = damp(yaw, 0, 6, dt)
+      pitch = damp(pitch, 0, 6, dt)
+    }
+    camera.rotation.set(pitch - 0.126, yaw, 0, 'YXZ')
+    // Pivot around the neck so looking around also moves the eye point.
+    camera.position
+      .copy(neck)
+      .negate()
+      .applyEuler(look.set(pitch, yaw, 0, 'YXZ'))
+      .add(neck)
+  }
+  const weather = weatherAt(Math.max(0, race.time))
+  if (phase === 'race') {
+    acc += dt
+    if (input.shift) queuedShift = input.shift
+    while (acc >= STEP) {
+      input.shift = queuedShift
+      queuedShift = 0
+      race.tick(STEP, input, weather.wet, weather.snow)
+      acc -= STEP
+    }
+    if (race.player.finished) {
+      phase = 'finish'
+      latch = true
+      const key = race.recordKey
+      try {
+        const previous = Number(localStorage.getItem(key)) || Infinity
+        if (race.player.best < previous) localStorage.setItem(key, String(race.player.best))
+      } catch {}
+    }
+  }
+  const c = race.player
+  if (g && c.hit > impact + 0.066) for (let i = 0; i < 2; i++) g.pulse(i, c.hit, 105)
+  impact = c.hit
+  cabin.update(phase === 'pause' ? 0 : dt, race, weather, input, g, phase, time, settings, action)
+  lamps(race.lights, weather.night, c.reverse)
+  speedFX(time, c, settings.motion)
+  const distance = mod(c.s, track.length)
+  world.update(distance, rig.position, time, weather, race, settings)
+  fx(phase === 'race' ? dt : 0, race, weather.wet, settings.particles)
+  cars.forEach((v, i) => {
+    const other = race.cars[i + 1]
+    const d = (other.x - c.x) ** 2 + (other.z - c.z) ** 2
+    v.root.visible = d < 225 ** 2
+    if (v.root.visible) v.update(other, phase === 'race' ? dt : 0, weather, track)
+  })
+  rain(dt, time, weather.rain, c.speed, settings.particles)
+  audio.v8 = settings.v8
+  audio.update(race, weather, phase === 'race')
+  reflected.update(renderer, scene, rig, world, cars, race, settings, weather.wet, frameCount)
+  cabin.reflect(renderer, scene, world.sky, settings.mirrors, vr ? tracking.pose : camera)
+}
+
+renderer.setAnimationLoop((now, frame) => {
+  const dt = last ? clamp((now - last) / 1000, 0, 0.066) : 0
+  last = now
+  time += dt
+  frameCount++
+  if (phase === 'garage') preview()
+  else gameplay(frame, dt)
+  renderer.render(scene, camera)
+})

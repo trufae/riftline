@@ -1,0 +1,437 @@
+import { fleet } from './fleet.js'
+import { resetStunts, stuntStep } from './stunts.js'
+import { clamp, damp, mod, wrap, strike, shoulder } from './track.js'
+
+export const LAPS = 2
+export const STEP = 1 / 120
+const MASS = 1390,
+  INERTIA = 2280,
+  FRONT = 1.18,
+  REAR = 1.49,
+  G = 9.81
+const HALF_WIDTH = 0.945,
+  HALF_LENGTH = 2.18
+const rpmAt = (speed, gear, model) =>
+  (Math.abs(speed * model.ratios[gear]) * model.final * 30) / (Math.PI * 0.332)
+export const idle = () => ({ steer: 0, gas: 0, brake: 0, hand: 0, shift: 0, pull: 0, stop: 0, stick: 0 })
+const cross = (x, z, a, b) => x * b - z * a
+
+export class Car {
+  constructor(track, id, model) {
+    this.model = model
+    this.id = id
+    this.lane = (id % 2 ? 1 : -1) * 1.95
+    this.place(track, -34 + id * 6, this.lane)
+    this.best = Infinity
+    this.lap = 0
+    this.split = 0
+    this.finished = 0
+    this.damage = 0
+    this.damageRate = 1
+    this.hit = 0
+    this.impactSide = 0
+    this.autoDelay = 0
+  }
+  place(track, s, offset) {
+    resetStunts(this)
+    const p = track.at(s, offset)
+    this.s = s
+    this.x = p.x
+    this.z = p.z
+    this.h = p.h
+    this.road = track.project(this.x, this.z, s)
+    this.vx = this.vz = this.speed = this.yaw = this.ax = this.ay = this.skid = this.steer = 0
+    this.gear = 1
+    this.reverseHold = this.autoDelay = 0
+    this.rpm = 950
+    this.cut = 0
+    this.brake = 0
+    this.hand = 0
+    this.gas = 0
+  }
+  get reverse() {
+    return this.gear === 0
+  }
+  get stopped() {
+    return Math.hypot(this.vx, this.vz) < 0.28 && !this.airborne && !this.loopPitch
+  }
+  selectDirection(reverse) {
+    if (!this.stopped || this.reverse === reverse) return
+    this.gear = reverse ? 0 : 1
+    this.gas = this.boost = this.reverseHold = this.autoDelay = 0
+    this.cut = 0.115
+  }
+  direction(dt, c, automatic) {
+    // Only an intentional rim, selector or keyboard pull can become reverse.
+    // A brake pedal, grip trigger or tracking-loss stop always remains a brake.
+    const stick = c.stick || 0
+    const lever = automatic || this.reverse || this.stopped ? Math.max(0, -stick) : 0
+    const pull = Math.max(c.pull || 0, lever)
+    const stop = Math.max(c.stop || 0, c.brake > pull ? c.brake : 0)
+    const push = pull > 0.03 ? 0 : Math.max(0, c.gas - (c.pedalGas || 0))
+    if (!this.reverse) {
+      const deliberate = pull > 0.58 && stop < 0.03 && c.hand < 0.1 && this.stopped
+      this.reverseHold = deliberate ? this.reverseHold + dt : 0
+      if (this.reverseHold >= 0.4 || (c.shift < 0 && this.gear === 1)) this.selectDirection(true)
+    } else if (push > 0.12 || stick > 0.61 || c.shift > 0) {
+      this.selectDirection(false)
+    }
+    if (this.reverse) {
+      const brake = Math.max(stop, push, stick)
+      const gas = brake > 0.03 ? 0 : Math.max(pull, c.pedalGas || 0)
+      return { gas, brake }
+    }
+    return { gas: c.gas, brake: Math.max(c.brake, pull) }
+  }
+  shift(dir) {
+    const next = this.gear + Math.sign(dir)
+    if (
+      this.cut > 0 ||
+      !dir ||
+      this.reverse ||
+      next < 1 ||
+      next >= this.model.ratios.length ||
+      rpmAt(this.speed, next, this.model) > 7750
+    )
+      return false
+    this.gear = next
+    this.cut = 0.084
+    this.autoDelay = 2
+    return true
+  }
+  drive(dt, c, wet, automatic, snow = 0) {
+    const sin = Math.sin(this.h),
+      cos = Math.cos(this.h)
+    let u = this.vx * sin - this.vz * cos,
+      v = this.vx * cos + this.vz * sin
+    this.cut = Math.max(this.cut - dt, 0)
+    this.autoDelay -= dt
+    this.hit = Math.max(0, this.hit - dt * 1.6)
+    const pedals = this.id === 0 ? this.direction(dt, c, automatic) : c
+    if (c.shift) this.shift(c.shift)
+    else if (!this.reverse && automatic && this.autoDelay <= 0) {
+      if (this.shift(this.rpm > 6810 ? 1 : this.rpm < 3380 ? -1 : 0)) this.autoDelay = 0.35
+    }
+    const gas = (this.gas = damp(this.gas, pedals.gas * (1 - pedals.brake), 36, dt))
+    this.brake = damp(this.brake, pedals.brake, 22, dt)
+    this.hand = damp(this.hand, c.hand, 26, dt)
+    this.steer = damp(this.steer, c.steer, 32, dt)
+    // Progressive rack. Fast corners require small inputs. Full lock is available at rest.
+    const delta =
+      ((this.id === 0 ? this.model.rack : 1) * (this.steer * (0.245 + 0.38 * this.steer ** 2))) /
+      (1 + 0.00049 * u * u)
+    const rpm = rpmAt(u, this.gear, this.model)
+    this.rpm = damp(this.rpm, Math.max(950 + gas * 1250, rpm) * (this.cut > 0 ? 0.89 : 1), 18, dt)
+    const torque = this.model.torque - 165 * ((this.rpm - 4500) / 3700) ** 2
+    const reverseLimit = this.reverse ? 0.28 * clamp((12 + u) / 3, 0, 1) : 1
+    const thrust =
+      (this.cut > 0 || rpm > 7580
+        ? 0
+        : (torque * gas * this.model.ratios[this.gear] * this.model.final * 0.9) / 0.332) *
+      (1 - 0.24 * this.damage) *
+      reverseLimit
+    const grade =
+      G * (this.loopPitch ? Math.sin(this.loopPitch) : this.road.grade) * Math.cos(this.h - this.road.h)
+    const gravity = -G * this.road.bank * Math.cos(this.h - this.road.h)
+    // Snow sacrifices both acceleration and lateral grip. The winter tread
+    // sheds some slush at speed but braking distances remain longer.
+    const mu =
+      this.model.grip *
+      (1.79 - 0.49 * wet - 0.68 * snow) *
+      (Math.abs(this.road.offset) > this.trackWidth - 0.5 ? 0.72 : 1)
+    const weight = MASS * G + 0.97 * u * u
+    const frontLoad = clamp(
+      (weight * REAR - MASS * 0.49 * this.ax) / (FRONT + REAR),
+      0.22 * weight,
+      0.8 * weight,
+    )
+    const rearLoad = weight - frontLoad
+    const sign = clamp(u * 3, -1, 1)
+    const fxF = clamp(
+      0.24 * thrust - this.brake * 19400 * sign,
+      -frontLoad * mu * 0.91,
+      frontLoad * mu * 0.91,
+    )
+    const fxR = clamp(
+      0.76 * thrust - (this.brake * 13200 + this.hand * 13300) * sign,
+      -rearLoad * mu * (0.8 + 0.2 * this.hand),
+      rearLoad * mu * 0.86,
+    )
+    // Friction circles couple longitudinal traction and cornering at each contact axle.
+    const slipF = Math.atan2(v + this.yaw * FRONT, Math.max(3, Math.abs(u))) - delta * clamp(u / 3, -1, 1)
+    const slipR = Math.atan2(v - this.yaw * REAR, Math.max(3, Math.abs(u)))
+    const fyF = -Math.tanh(10.3 * slipF) * Math.sqrt(Math.max(0, (mu * frontLoad) ** 2 - fxF * fxF))
+    const fyR =
+      -Math.tanh(11.9 * slipR) *
+      Math.sqrt(Math.max(0, (mu * rearLoad) ** 2 - fxR * fxR)) *
+      (1 - 0.83 * this.hand)
+    const sideF = fyF * Math.cos(delta) + fxF * Math.sin(delta)
+    const drag = 0.414 * u * Math.abs(u) + sign * (180 + (1 - gas) * this.rpm * 0.065)
+    // Turbo jets and the magnetic loop rails work independently of tire traction.
+    const jet = this.boost > 0 && u < 76 ? 18.5 * (1 - this.brake) * (1 - this.hand) : 0
+    const rail = this.loopPitch ? Math.max(0, (30 - u) * 4) : 0
+    const ax = this.airborne
+      ? -0.0003 * u * Math.abs(u)
+      : jet + rail + (fxF * Math.cos(delta) - fyF * Math.sin(delta) + fxR - drag) / MASS - grade
+    const ay = this.airborne ? 0 : (sideF + fyR) / MASS + gravity - 0.018 * v * Math.abs(v)
+    this.ax = damp(this.ax, ax, 9, dt)
+    this.ay = damp(this.ay, ay, 10, dt)
+    if (this.airborne) this.yaw *= 0.975
+    else this.yaw += ((FRONT * sideF - REAR * fyR) / INERTIA - 0.62 * this.yaw) * dt
+    // Stability control applies a corrective yaw moment while the parking brake is off.
+    const desired = clamp(
+      (u * Math.tan(delta)) / (FRONT + REAR + 0.00092 * u * u),
+      (-mu * G) / Math.max(3, Math.abs(u)),
+      (mu * G) / Math.max(3, Math.abs(u)),
+    )
+    const assist = this.airborne ? 0 : clamp((Math.abs(u) - 5) / 10, 0, 1) * (1 - this.hand)
+    this.yaw += clamp((desired - this.yaw) * 7.6 + slipR * 4, -3.4, 3.4) * dt * assist
+    this.yaw = clamp(this.yaw, -3.3, 3.3)
+    this.skid =
+      clamp((Math.max(Math.abs(slipF), Math.abs(slipR)) - 0.105) * 4 + this.hand, 0, 1) *
+      clamp(Math.abs(u) / 6, 0, 1)
+    u += ax * dt
+    v += ay * dt
+    if (Math.abs(u) < 0.15 && gas < 0.03 && (this.brake > 0.1 || this.hand > 0.1 || Math.abs(grade) < 0.12))
+      u = 0
+    if (Math.abs(u) < 0.2 && Math.abs(v) < 0.2) {
+      v = 0
+      this.yaw *= 0.85
+    }
+    this.speed = u
+    this.vx = u * sin + v * cos
+    this.vz = -u * cos + v * sin
+    this.h = wrap(this.h + this.yaw * dt)
+    this.x += this.vx * dt
+    this.z += this.vz * dt
+  }
+  impact(dv, side) {
+    if (dv < 1) return
+    this.damage = clamp(this.damage + Math.max(0, dv - 3) * 0.008 * this.damageRate, 0, 1)
+    this.hit = Math.max(this.hit, Math.min(1, dv * 0.075))
+    this.impactSide = side
+  }
+}
+
+function axes(c) {
+  const x = Math.cos(c.h),
+    z = Math.sin(c.h)
+  return [
+    [x, z, HALF_WIDTH],
+    [z, -x, HALF_LENGTH],
+  ]
+}
+function radius(b, nx, nz) {
+  return (
+    Math.abs(b[0][0] * nx + b[0][1] * nz) * HALF_WIDTH + Math.abs(b[1][0] * nx + b[1][1] * nz) * HALF_LENGTH
+  )
+}
+function support(c, base, nx, nz) {
+  let x = c.x,
+    z = c.z
+  for (const [a, b, l] of base) {
+    const s = clamp((a * nx + b * nz) * 20, -1, 1) * l
+    x += s * a
+    z += s * b
+  }
+  return [x, z]
+}
+
+// Impulse at the contact patch. A missing second body is an immovable barrier.
+function resolve(a, b, nx, nz, px, pz, depth) {
+  const ax = px - a.x,
+    az = pz - a.z,
+    bx = b ? px - b.x : 0,
+    bz = b ? pz - b.z : 0
+  const dx = a.vx - az * a.yaw - (b ? b.vx - bz * b.yaw : 0)
+  const dz = a.vz + ax * a.yaw - (b ? b.vz + bx * b.yaw : 0)
+  const move = depth / (b ? 2 : 1)
+  a.x += nx * move
+  a.z += nz * move
+  if (b) {
+    b.x -= nx * move
+    b.z -= nz * move
+  }
+  const rel = dx * nx + dz * nz
+  if (rel >= 0) return
+  const eff = (x, z) => (b ? 2 : 1) / MASS + (cross(ax, az, x, z) ** 2 + cross(bx, bz, x, z) ** 2) / INERTIA
+  const j = (-(1 + (b ? 0.22 : 0.13)) * rel) / eff(nx, nz)
+  const f = clamp((dx * nz - dz * nx) / eff(-nz, nx), -j * 0.36, j * 0.36)
+  const ix = j * nx - f * nz,
+    iz = j * nz + f * nx
+  a.vx += ix / MASS
+  a.vz += iz / MASS
+  a.yaw += cross(ax, az, ix, iz) / INERTIA
+  a.impact(j / MASS, Math.sign(ax * Math.cos(a.h) + az * Math.sin(a.h)))
+  if (b) {
+    b.vx -= ix / MASS
+    b.vz -= iz / MASS
+    b.yaw -= cross(bx, bz, ix, iz) / INERTIA
+    b.impact(j / MASS, Math.sign(bx * Math.cos(b.h) + bz * Math.sin(b.h)))
+  }
+}
+function collide(a, b) {
+  const dx = a.x - b.x,
+    dz = a.z - b.z
+  if (dx * dx + dz * dz > 23 || Math.abs(a.elevation - b.elevation) > 1.38) return
+  const A = axes(a),
+    B = axes(b)
+  let depth = Infinity,
+    nx,
+    nz
+  for (const [x, z] of [...A, ...B]) {
+    const distance = dx * x + dz * z,
+      gap = radius(A, x, z) + radius(B, x, z) - Math.abs(distance)
+    if (gap <= 0) return
+    if (gap < depth) {
+      depth = gap
+      nx = x * Math.sign(distance || 1)
+      nz = z * Math.sign(distance || 1)
+    }
+  }
+  const p = support(a, A, -nx, -nz),
+    q = support(b, B, nx, nz)
+  // Use the incident face's support point for glancing blows.
+  const t = clamp(((q[0] - p[0]) * -nz + (q[1] - p[1]) * nx) * 0.5, -1.8, 1.8)
+  resolve(a, b, nx, nz, p[0] - t * nz, p[1] + t * nx, depth)
+}
+function barrier(c, track) {
+  const p = c.road
+  if (Math.abs(p.offset) < track.width - 2.45) return
+  const sign = -Math.sign(p.offset),
+    nx = sign * Math.cos(p.h),
+    nz = sign * Math.sin(p.h)
+  const B = axes(c),
+    depth = Math.abs(p.offset) + radius(B, nx, nz) - track.width - shoulder(track, p.s, -sign)
+  if (depth > 0) {
+    const [x, z] = support(c, B, -nx, -nz)
+    resolve(c, null, nx, nz, x, z, depth)
+  }
+}
+
+const levels = {
+  Rookie: { pace: 0.76, damage: 0.44, assist: true },
+  Sport: { pace: 1, damage: 1, assist: false },
+  Expert: { pace: 1.095, damage: 1.52, assist: false },
+}
+function cornerSpeed(c, track, wet, snow, pace) {
+  let target = Infinity
+  for (let d = 0; d < 235; d += 9) {
+    const bend = Math.abs(track.at(c.s + d).curve)
+    if (bend < 0.001) continue
+    const corner = ((9.6 + c.id * 0.29) * pace * pace * (1 - 0.34 * wet - 0.37 * snow)) / bend
+    target = Math.min(target, Math.sqrt(corner + Math.max(0, d - 19) * (16 - 5 * wet - 6 * snow)))
+  }
+  return target
+}
+function pilot(c, field, track, wet, dt, snow, pace) {
+  const v = Math.max(0, c.speed),
+    lead = 9 + v * 0.47
+  let lane = Math.sign(c.lane) * 1.95
+  let target = Math.min((52 + c.id * 2.35) * pace, cornerSpeed(c, track, wet, snow, pace))
+  for (const other of field) {
+    if (other === c) continue
+    const ahead = mod(other.s - c.s + track.length * 0.5, track.length) - track.length * 0.5
+    if (ahead < 0 || ahead > 13 + v * 0.6 || Math.abs(c.road.offset - other.road.offset) > 2.7) continue
+    const passing = other.road.offset > 0 ? -2.45 : 2.45
+    const blocked = field.some(
+      (o) => o !== c && Math.abs(o.s - c.s) < 8 && Math.abs(o.road.offset - passing) < 2,
+    )
+    if (!blocked) lane = passing
+    if (blocked || ahead < 8) target = Math.min(target, Math.max(3, other.speed + (ahead - 8) * 1.6))
+  }
+  c.lane = damp(c.lane, lane, 2.2, dt)
+  const aim = track.at(c.s + lead, c.lane)
+  const turn = wrap(Math.atan2(aim.x - c.x, c.z - aim.z) - c.h)
+  const angle = Math.atan((2 * 2.67 * Math.sin(turn)) / lead) + turn * 0.095 - c.yaw * 0.027
+  const demand = angle * (1 + 0.00049 * v * v)
+  let steer = clamp(demand / 0.245, -1, 1)
+  for (let i = 0; i < 3; i++)
+    steer -= (steer * (0.245 + 0.38 * steer ** 2) - demand) / (0.245 + 1.14 * steer ** 2)
+  if (Math.abs(turn) > 1.65 || (Math.abs(c.road.offset) > track.width - 1.1 && v < 1)) {
+    c.stuck = (c.stuck || 0) + dt
+    if (
+      c.stuck > 2.5 &&
+      field.every((o) => o === c || Math.abs(o.s - c.s) > 6 || Math.abs(o.road.offset) > 2.6)
+    ) {
+      c.place(track, c.s, 0)
+      c.stuck = 0
+    }
+  } else c.stuck = 0
+  return {
+    steer: clamp(steer, -1, 1),
+    gas: clamp((target - v) * 0.45, 0, 1),
+    brake: clamp((v - target) * 0.29, 0, 1),
+    hand: 0,
+  }
+}
+
+export class Race {
+  constructor(track, automatic = true, selection = 0, difficulty = 'Sport') {
+    this.difficulty = difficulty
+    this.level = levels[difficulty] || levels.Sport
+    this.track = track
+    this.auto = automatic
+    this.lights = 0
+    this.hits = []
+    for (const b of track.bays) b.broken = false
+    this.cars = Array.from({ length: 6 }, (_, i) => new Car(track, i, fleet[i === 0 ? selection : i % 3]))
+    this.player = this.cars[0]
+    this.player.damageRate = this.level.damage
+    this.time = -3
+    this.rank = 6
+    this.lastLap = 0
+    this.cars.forEach((c) => (c.trackWidth = track.width))
+  }
+  recover() {
+    const car = this.player
+    let s = car.s
+    while (
+      this.cars.some(
+        (c) =>
+          c !== car &&
+          Math.abs(mod(c.s - s + this.track.length * 0.5, this.track.length) - this.track.length * 0.5) < 6,
+      )
+    )
+      s -= 7
+    car.place(this.track, s, 0)
+  }
+  tick(dt, input, wet, snow = 0) {
+    if (this.player.finished) return
+    this.time += dt
+    if (this.time < 0) return
+    const len = this.track.length
+    for (const c of this.cars) {
+      const ai = c !== this.player
+      let cmd = ai ? pilot(c, this.cars, this.track, wet, dt, snow, this.level.pace) : input
+      if (!ai && this.level.assist && !c.airborne && !c.loopPitch) {
+        const excess = c.speed - cornerSpeed(c, this.track, wet, snow, 0.95)
+        if (excess > 0)
+          cmd = { ...input, gas: 0, brake: Math.max(input.brake, clamp(excess * 0.19, 0, 0.91)) }
+      }
+      if (ai) cmd.gas *= Math.min(1, this.level.pace)
+      c.drive(dt, cmd, wet, ai || this.auto, snow)
+    }
+    for (let i = 0; i < this.cars.length; i++) {
+      const c = this.cars[i]
+      for (let j = 0; j < i; j++) collide(c, this.cars[j])
+      c.road = this.track.project(c.x, c.z, c.s)
+      strike(c, this.track, this.hits)
+      barrier(c, this.track)
+      const previous = c.s
+      c.s = c.road.s
+      stuntStep(c, this.track, dt, previous)
+      if (c.s >= len * c.lap && !c.finished) {
+        if (c.lap > 0) {
+          const elapsed = this.time - c.split
+          c.best = Math.min(c.best, elapsed)
+          if (c === this.player) this.lastLap = elapsed
+        }
+        c.split = this.time
+        if (c.lap === LAPS) c.finished = this.time
+        else c.lap++
+      }
+    }
+    this.rank = 1 + this.cars.filter((c) => c !== this.player && (c.finished || c.s > this.player.s)).length
+  }
+}

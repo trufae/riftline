@@ -1,0 +1,134 @@
+import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+
+export const V = (...a) => new T.Vector3(...a)
+export const group = (parent, x = 0, y = 0, z = 0) => {
+  const o = new T.Group()
+  o.position.set(x, y, z)
+  parent?.add(o)
+  return o
+}
+const paints = new Map()
+export function mat(color, lit = true) {
+  if (color?.isMaterial) return color
+  const key = color + '-' + lit
+  if (!paints.has(key))
+    paints.set(key, lit ? new T.MeshLambertMaterial({ color }) : new T.MeshBasicMaterial({ color }))
+  return paints.get(key)
+}
+export const glow = (color) => mat(color, false)
+export function mesh(parent, g, m, x = 0, y = 0, z = 0) {
+  const obj = new T.Mesh(g, mat(m))
+  parent?.add(obj)
+  obj.position.set(x, y, z)
+  return obj
+}
+const cube = new T.BoxGeometry()
+export function box(parent, m, x, y, z, w, h, d, r = 0) {
+  const obj = mesh(parent, r ? new RoundedBoxGeometry(w, h, d, 2, r) : cube, m, x, y, z)
+  if (!r) obj.scale.set(w, h, d)
+  return obj
+}
+export function cyl(parent, m, x, y, z, top, bottom, h, n = 16) {
+  return mesh(parent, new T.CylinderGeometry(top, bottom, h, n), m, x, y, z)
+}
+export function rod(parent, m, a, b, r, n = 8) {
+  const center = a.clone().lerp(b, 0.5)
+  const o = cyl(parent, m, ...center.toArray(), r, r, distance(a, b), n)
+  o.quaternion.setFromUnitVectors(up, b.clone().sub(a).normalize())
+  return o
+}
+const distance = (a, b) => a.distanceTo(b),
+  up = V(0, 1, 0)
+export function pipe(parent, m, pts, r, n = 8, segments = 16) {
+  return mesh(parent, new T.TubeGeometry(new T.CatmullRomCurve3(pts.map((p) => V(...p))), segments, r, n), m)
+}
+export function torus(parent, m, x, y, z, r, t, segments = 40) {
+  return mesh(parent, new T.TorusGeometry(r, t, 10, segments), m, x, y, z)
+}
+export function plane(parent, m, x, y, z, w, h) {
+  return mesh(parent, new T.PlaneGeometry(w, h), m, x, y, z)
+}
+export function texture(w, h, draw) {
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  draw?.(canvas.getContext('2d'), w, h)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 4
+  return map
+}
+export function picture(map, opts = {}) {
+  return new T.MeshBasicMaterial({ map, ...opts })
+}
+const cache = new Map()
+export function photo(name, srgb = true, extension = 'jpg') {
+  if (!cache.has(name)) {
+    const tex = new T.TextureLoader().load('./assets/' + name + '.' + extension)
+    tex.wrapS = tex.wrapT = T.RepeatWrapping
+    tex.anisotropy = 4
+    if (srgb) tex.colorSpace = T.SRGBColorSpace
+    cache.set(name, tex)
+  }
+  return cache.get(name)
+}
+const white = () => new T.Color(0xffffff)
+export function geometry(pos, uv, index, colors) {
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  if (colors) geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  geo.setIndex(index)
+  geo.computeVertexNormals()
+  return geo
+}
+
+// Bake static groups by material. Flat paints share vertex colour buffers.
+const bakedLit = new T.MeshLambertMaterial({ vertexColors: true })
+const bakedFlat = new T.MeshBasicMaterial({ vertexColors: true })
+export function bake(root) {
+  const buckets = new Map()
+  root.updateWorldMatrix(true, true)
+  const inv = root.matrixWorld.clone().invert()
+  root.traverse((o) => {
+    if (!o.isMesh) return
+    const src = o.material
+    const tint =
+      !src.map &&
+      !src.transparent &&
+      !src.vertexColors &&
+      !src.envMap &&
+      src.side === T.FrontSide &&
+      (src.isMeshLambertMaterial || src.isMeshBasicMaterial)
+    const m = tint ? (src.isMeshLambertMaterial ? bakedLit : bakedFlat) : src
+    const g = o.geometry.clone()
+    g.applyMatrix4(new T.Matrix4().multiplyMatrices(inv, o.matrixWorld))
+    if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i))
+    if (tint) {
+      const c = src.color ?? white(),
+        col = new Float32Array(g.attributes.position.count * 3)
+      for (let i = 0; i < col.length; i += 3) c.toArray(col, i)
+      g.setAttribute('color', new T.BufferAttribute(col, 3))
+    }
+    if (!buckets.has(m)) buckets.set(m, [])
+    buckets.get(m).push(g)
+  })
+  root.clear()
+  for (const [m, gs] of buckets) mesh(root, mergeGeometries(gs), m)
+  return root
+}
+export function shadowMaterial() {
+  return picture(
+    texture(128, 128, (c) => {
+      const g = c.createRadialGradient(64, 64, 10, 64, 64, 64)
+      g.addColorStop(0, 'rgba(4,5,7,.96)')
+      g.addColorStop(0.58, 'rgba(4,5,7,.66)')
+      g.addColorStop(1, 'rgba(4,5,7,0)')
+      c.fillStyle = g
+      c.fillRect(0, 0, 128, 128)
+    }),
+    { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 },
+  )
+}
