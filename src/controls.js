@@ -1,6 +1,7 @@
 import { Vector3, Quaternion, Euler } from 'three'
 import { clamp, damp, wrap } from './track.js'
 import { idle } from './race.js'
+import { LowerBody } from './body.js'
 
 export const WHEEL = new Vector3(0, -0.248, -0.395)
 export const RADIUS = 0.177,
@@ -25,8 +26,9 @@ export class Gestures {
     this.action = ''
     this.prevButtons = []
     this.headZ = 0
+    this.menuHold = 0
   }
-  update(dt, samples, headZ = 0, automatic = false) {
+  update(dt, samples, headZ = 0, automatic = false, stickThrottle = false) {
     this.headZ = headZ
     let rightPull = 0
     const cmd = idle()
@@ -50,17 +52,19 @@ export class Gestures {
         continue
       }
       hand.lost = 0
-      const { p, closed } = sample
+      const { p } = sample
+      const closed = sample.closed && !sample.touching
       const x = p.x,
         y = (p.y - WHEEL.y) / Math.cos(TILT)
       // Absolute reach along the seat axis. Looking sideways must not steer or throttle.
-      const z = headZ + WHEEL.z - p.z
+      const z = (stickThrottle ? 0 : headZ) + WHEEL.z - p.z
       const a = -Math.atan2(y, x)
       const wheelDist = Math.hypot(Math.hypot(x, y) - RADIUS, z + y * Math.sin(TILT) - this.travel)
       const stickDist = i ? distance(p, STICK) : 100
       const brakeDist = i ? distance(p, LEVER) : 100
-      hand.hover =
-        stickDist < 0.111 && stickDist < wheelDist
+      hand.hover = sample.mirror
+        ? 'mirror'
+        : stickDist < 0.111 && stickDist < wheelDist
           ? 'stick'
           : brakeDist < 0.103 && brakeDist < wheelDist
             ? 'brake'
@@ -82,12 +86,14 @@ export class Gestures {
         hand.lastAngle = a
         if (Math.hypot(x, y) < 0.055) hand.rotation = this.angle
         angle += hand.rotation
-        depth += z
+        if (!stickThrottle) depth += z
         if (automatic && i === 1) {
-          rightPull = clamp((-z - 0.012) / 0.04, 0, 1)
+          if (!stickThrottle) rightPull = clamp((-z - 0.012) / 0.04, 0, 1)
           cmd.stop = sample.buttons?.[1]?.pressed ? sample.buttons?.[0]?.value || 0 : 0
         }
         weight++
+        if (i) this.lift = null
+      } else if (hand.target === 'mirror' || sample.touching) {
         if (i) this.lift = null
       } else if (i) {
         // The sequential lever must come back through its centre before a new stroke.
@@ -96,8 +102,8 @@ export class Gestures {
           this.stick = clamp(stroke / 0.062, -1, 1)
           if (Math.abs(stroke) < 0.024) hand.armed = true
           cmd.stick = clamp(dead(stroke, 0.008) / 0.048, -1, 1)
-          if (automatic) rightPull = Math.max(0, -cmd.stick)
-          if (!automatic && hand.armed && Math.abs(stroke) > 0.054) {
+          if (automatic || stickThrottle) rightPull = Math.max(0, -cmd.stick)
+          if (!stickThrottle && !automatic && hand.armed && Math.abs(stroke) > 0.054) {
             cmd.shift = Math.sign(stroke)
             hand.armed = false
             this.pulse(i, 0.65, 68)
@@ -120,8 +126,9 @@ export class Gestures {
       this.angle = damp(this.angle, weight ? angle / weight : 0, weight ? 42 : 10, dt)
       this.travel = damp(this.travel, weight ? clamp(depth / weight, -0.055, 0.055) : 0, weight ? 34 : 24, dt)
     }
+    if (stickThrottle) this.travel = 0
     cmd.steer = clamp(dead(this.angle, 0.018) / 1.34, -1, 1)
-    cmd.gas = clamp(dead(this.travel, 0.009) / 0.041, 0, 1)
+    cmd.gas = stickThrottle ? Math.max(0, cmd.stick) : clamp(dead(this.travel, 0.009) / 0.041, 0, 1)
     cmd.pull = Math.max(rightPull, weight ? clamp(-dead(this.travel, 0.009) / 0.041, 0, 1) : 0)
     if (!weight && !grace && !cmd.stick) {
       cmd.stop = 0.32
@@ -129,11 +136,25 @@ export class Gestures {
     }
     cmd.brake = Math.max(cmd.pull, cmd.stop)
     if (cmd.brake > 0.03) cmd.gas = 0
-    const bothHigh = samples[0] && samples[1] && samples.every((s) => s.p.y > 0.05) && !weight
+    const bothHigh =
+      samples[0] &&
+      samples[1] &&
+      samples.every((s) => s.p.y > 0.05) &&
+      !weight &&
+      !this.hands.some((h) => h.target === 'mirror')
     this.hold = bothHigh ? this.hold + dt : 0
     if (this.hold > 1.1) {
       this.action = samples.every((s) => s.closed) ? 'center' : 'reset'
       this.hold = -10
+    }
+    // Both hands pinched near the chest, clear of the wheel and shifter.
+    const menu = samples.every(
+      (s, i) => s?.pinched && !this.hands[i].target && s.p.z > headZ - 0.29 && s.p.y < 0.04 && s.p.y > -0.46,
+    )
+    this.menuHold = menu ? this.menuHold + dt : 0
+    if (this.menuHold > 1) {
+      this.action = 'menu'
+      this.menuHold = -10
     }
     const buttons = samples.flatMap((s) => [s?.buttons?.[4]?.pressed, s?.buttons?.[5]?.pressed])
     for (let i = 0; i < 4; i++)
@@ -152,34 +173,66 @@ export class Tracking {
   constructor(xr) {
     this.xr = xr
     this.pose = { position: new Vector3(), quaternion: new Quaternion() }
+    this.body = new LowerBody()
+    this.height = -4
+    try {
+      const saved = localStorage.getItem('rl-seat-height')
+      if (saved !== null && Number.isFinite(+saved)) this.height = clamp(+saved, -16, 14)
+    } catch {}
     this.gestures = new Gestures()
   }
-  center() {
+  begin() {
+    this.origin = this.xr.getReferenceSpace()
+    this.origin.addEventListener?.('reset', () => this.center())
+    this.center()
+  }
+  center(turn = true) {
+    this.turn = turn
     this.base = null
+    this.body.reset()
     this.gestures = new Gestures()
   }
-  read(frame, dt, automatic) {
-    const xr = this.xr
+  setHeight(cm) {
+    this.height = clamp(Math.round(cm), -16, 14)
+    try {
+      localStorage.setItem('rl-seat-height', String(this.height))
+    } catch {}
+    if (this.base) this.applySeat()
+  }
+  applySeat() {
+    // Always offset from the native space, never from a previous calibration.
+    const { x, y, z } = this.anchor
+    const origin = new XRRigidTransform({ x, y: y - this.height / 100, z }, this.heading)
+    this.base = this.origin.getOffsetReferenceSpace(origin)
+    this.xr.setReferenceSpace(this.base)
+    this.body.reset()
+  }
+  read(frame, dt, automatic, garage = false) {
     if (!this.base) {
-      const ref = xr.getReferenceSpace()
-      if (!ref) return idle()
-      const pose = frame.getViewerPose(ref)
+      const pose = this.origin && frame.getViewerPose(this.origin)
       if (!pose) return idle()
-      const q = pose.transform.orientation
-      const yaw = new Euler().setFromQuaternion(new Quaternion(q.x, q.y, q.z, q.w), 'YXZ').y
-      const rot = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw)
-      this.base = ref.getOffsetReferenceSpace(new XRRigidTransform(pose.transform.position, rot))
-      xr.setReferenceSpace(this.base)
+      this.anchor = point(pose.transform.position)
+      if (this.turn || !this.heading) {
+        const yaw = new Euler().setFromQuaternion(new Quaternion().copy(pose.transform.orientation), 'YXZ').y
+        this.heading = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), yaw)
+      }
+      this.applySeat()
     }
     const viewer = frame.getViewerPose(this.base)
     const samples = [null, null]
-    if (!viewer) return this.gestures.update(dt, samples)
+    if (!viewer) {
+      this.body.legs.fill(null)
+      return this.gestures.update(dt, samples)
+    }
     this.pose.position.copy(viewer.transform.position)
     this.pose.quaternion.copy(viewer.transform.orientation)
+    if (this.useBody !== false) this.body.read(frame, this.base)
+    else this.body.reset()
     for (const src of frame.session.inputSources) {
       if (src.handedness === 'none') continue
       const i = src.handedness === 'left' ? 0 : 1,
         pad = src.gamepad
+      const ray = src.targetRaySpace && frame.getPose(src.targetRaySpace, this.base)?.transform
       if (src.hand) {
         const joint = (name) => {
           const space = src.hand.get(name)
@@ -195,8 +248,11 @@ export class Tracking {
         const pinch = distance(index, thumb),
           curled = tip ? distance(tip, wrist) / Math.max(0.04, distance(wrist, knuckle)) : 2
         const held = this.gestures.hands[i].closed
-        const closed = pinch < (held ? 0.047 : 0.031) || curled < (held ? 1.13 : 0.94)
+        const pointing =
+          !this.gestures.hands[i].target && distance(index, wrist) > 1.48 * distance(knuckle, wrist)
+        const closed = pinch < (held ? 0.047 : 0.031) || (!pointing && curled < (held ? 1.13 : 0.94))
         const p = knuckle.clone().lerp(wrist, 0.2)
+        const pinched = pinch < (this.gestures.hands[i].raw?.pinched ? 0.044 : 0.029)
         const joints = [wrist]
         for (const finger of ['thumb', 'index-finger', 'middle-finger', 'ring-finger', 'pinky-finger']) {
           for (const suffix of [
@@ -210,20 +266,33 @@ export class Tracking {
             joints.push(joint(finger + '-' + suffix))
           }
         }
-        samples[i] = { p, closed, joints, tip: index }
+        samples[i] = {
+          p,
+          ray,
+          closed: !garage && closed,
+          pinched,
+          joints,
+          tip: index,
+          tips: [index, tip, joints[19], joints[24], thumb],
+        }
       } else if (src.gripSpace) {
         const pose = frame.getPose(src.gripSpace, this.base)
         if (!pose) continue
         samples[i] = {
           p: point(pose.transform.position),
-          closed: !!(pad?.buttons[1]?.pressed || pad?.buttons[0]?.pressed),
+          ray,
+          closed: !garage && !!(pad?.buttons[1]?.pressed || pad?.buttons[0]?.pressed),
           buttons: pad?.buttons,
           actuator: pad?.hapticActuators?.[0],
           orientation: pose.transform.orientation,
         }
       }
     }
-    return this.gestures.update(dt, samples, viewer.transform.position.z, automatic)
+    if (!garage) {
+      for (const sample of samples) if (sample) sample.touching = this.nearPanel?.(sample)
+      this.mirrors?.(samples, this.gestures)
+    }
+    return this.gestures.update(dt, samples, viewer.transform.position.z, automatic, this.stickThrottle)
   }
 }
 

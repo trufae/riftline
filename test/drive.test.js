@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { Gestures, WHEEL, STICK, RADIUS } from '../src/controls.js'
-import { Track } from '../src/track.js'
+import { Track, dirtAt } from '../src/track.js'
 import { Race, STEP, idle } from '../src/race.js'
 
 test('wheel, one-handed shifts, lift brake and tracking loss', () => {
@@ -157,5 +157,44 @@ test('wheel and stick brake before backing up, ordinary brakes stay in first', (
     drive(read(), 1)
     drive(read(), 120)
     assert.ok(car.reverse && car.speed < -1)
+  }
+})
+
+test('stick throttle ignores wheel depth and keeps manual shifts separate', () => {
+  for (const automatic of [true, false]) {
+    const gestures = new Gestures()
+    const left = { p: WHEEL.clone().add(new Vector3(-RADIUS, 0, 0)), closed: true }
+    const right = { p: STICK.clone(), closed: true }
+    const sample = () => gestures.update(1 / 72, [left, right], 0.03, automatic, true)
+    sample()
+    left.p.z -= 0.1
+    assert.equal(sample().gas, 0)
+    left.p.z += 0.2
+    assert.equal(sample().brake, 0)
+    right.p.z -= 0.061
+    const full = sample()
+    assert.equal(full.gas, 1)
+    assert.equal(full.shift, 0)
+    right.p.z += 0.122
+    const braking = sample()
+    assert.equal(braking.gas, 0)
+    assert.equal(braking.pull, 1)
+    assert.equal(braking.shift, 0)
+    right.closed = false
+    assert.equal(sample().pull, 0)
+  }
+})
+
+test('gravel transitions repeat each lap and stay clear of the loop', () => {
+  for (const id of [0, 4]) {
+    const t = new Track(id)
+    assert.equal(dirtAt(t, 0), 0)
+    for (const [a, b] of t.gravel) {
+      assert.ok(b < t.length)
+      assert.ok(a > (t.loop?.end ?? 0))
+      assert.ok(Math.abs(dirtAt(t, a + 6) - 0.5) < 1e-8)
+      assert.equal(dirtAt(t, (a + b) / 2 + t.length), 1)
+      assert.ok(dirtAt(t, b) < 1e-8)
+    }
   }
 })

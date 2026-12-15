@@ -2,7 +2,7 @@
 
 An original seated racing game for Quest 3, built with Three.js and WebXR like the neighboring r3 project. Race five rivals for two laps. All textures, audio and game code load from the game server.
 
-![Riftline car and circuit selector](docs/garage.jpg)
+![Black Mustang Boss 429 and the car paint selector](docs/garage.jpg)
 
 ## Start playing
 
@@ -14,9 +14,17 @@ Use Node.js 22 or newer and npm. In this directory, install dependencies once wi
 
 The launch scripts use OpenSSL and a local self-signed certificate. The browser may show a certificate warning. A trusted HTTPS host can also serve the contents of `dist/`. The development and USB scripts listen on all network interfaces. Use them on a trusted network.
 
-Pick a car with the arrows next to the model name. Choose a circuit, time of day, weather, transmission and difficulty. In Quest Browser, sit facing forward with room to move your hands, choose **Enter VR**, then grip both sides of the rim for half a second. The three stunt tracks include jumps and full cockpit inversions. Start on Alpine Crest for a conventional course.
+Sit comfortably facing forward, with room to move your hands. Choose **Start race** for Web, **Enter VR** for an immersive circuit or **Enter XR** for mixed reality on a compatible headset. Drag the car to orbit it on Web. In the headset garage, use the arrows to change cars, touch a circuit, tap the race options to cycle them, or open **Settings** and **Driver**. Choose **Enter cockpit** and grip both sides of the rim for half a second. The three stunt tracks include jumps and full cockpit inversions. Start on Alpine Crest for a conventional course.
 
 ![Cockpit with high beams on in Ion District](docs/race.jpg)
+
+## Seated setup and display modes
+
+- **Seat fit** appears on your right before driving. Sit back and tap **Recenter seat** to use your current seated position. Use **− / +** to lower or raise the view in 2 cm steps. The initial setting is −4 cm. The game saves the height adjustment, and each new session uses a fresh seated origin. Press X facing forward to reset direction too.
+- **Modes** are available in the headset garage and pit menu. Tap **MENU** under the map, press B or pinch both hands near your chest for a second to pause. Choose **Web**, **VR** or **XR** to switch while keeping your race. Choose **Garage** to leave that race. On Web, use the buttons at the top right. If the browser requires a fresh gesture, tap the requested mode again on the web page.
+- **Pause and adjust controls** with MENU, B or two pinches near your chest. Choose **Settings** for throttle and transmission, graphics and sound, or **Driver** for pedals and seat fit. **Resume** continues your current race. On Web, **Settings** pauses immediately. Close the dialog, then choose **Resume**.
+- **XR body** is available under **Driver** or on the seat and pit panels. Choose **Room** to hide the virtual suit and see your lap and footwell through a fixed opening. Choose **Virtual** for the animated driver. The side windows also show your surroundings. This uses [Quest Browser passthrough](https://developers.meta.com/vr/documentation/web/webxr-mixed-reality/) on compatible devices. The passthrough compositor keeps camera images private and uses a fixed opening for your lap. The wheel, dashboard and road remain virtual.
+- **Mirrors** can be adjusted individually. Pinch or grip near the glass, or point until the edge lights up, then pinch from a comfortable distance. Move your hand left, right, up or down. Release to save. **Reset mirrors** restores all three angles.
 
 ## Quest controls
 
@@ -25,30 +33,47 @@ Pick a car with the arrows next to the model name. Choose a circuit, time of day
 | Grab | Bring your palm to a control. Orange means in reach. Pinch thumb and index finger, curl your fingers, or hold the grip or trigger. Green indicates a grab. |
 | Steer | Turn the wheel at 9 and 3 o’clock. Either hand can steer alone. Around 78 degrees in either direction gives full input. |
 | Accelerate and brake | Hold the rim about 40 cm forward of the headset to coast. Push about 5 cm to accelerate or pull 5 cm to brake. Reach uses live headset depth. The game cannot detect nearby furniture. |
-| Automatic | Pull the right side of the wheel or the silver stick toward you to brake while steering with your left hand. With Touch you can also hold right grip and squeeze the right trigger. |
-| Manual | Release the right hand, grab the silver stick and push forward about 6 cm for one upshift or pull back for a downshift. Return to center to rearm. The clutch is automatic and unsafe downshifts are rejected. |
+| Stick throttle | In Settings, enable **Right-hand stick throttle**. Steer with your left hand and grip the silver stick with your right. Push about 6 cm for full gas. Pull to brake, then hold at rest for reverse. Release to coast. The wheel only steers, and the wheel’s right −/+ buttons handle manual shifts. |
+| Automatic in wheel mode | Pull the right side of the wheel or the silver stick toward you to brake while steering with your left hand. With Touch you can also hold right grip and squeeze the right trigger. |
+| Manual in wheel mode | Release the right hand, grab the silver stick and push forward about 6 cm for one upshift or pull back for a downshift. Return to center to rearm. The clutch is automatic and unsafe downshifts are rejected. |
 | Reverse | Stop, then keep the wheel or silver stick pulled toward you for 0.4 seconds. Pull to back up when the dash shows **R**. In manual, a downshift from first at rest also selects R. Push forward to brake and hold the wheel forward to leave reverse. The trigger and calibrated brake pedal always brake. |
 | Handbrake | Keep your left hand on the wheel and lift your free right hand about 20 cm above the hub, or grab the short lever and lift it. Lower to release. |
-| Cockpit buttons | Tap LOW or HI under the map with your index fingertip or controller to toggle the headlights. A/M changes transmission. Low beams start on at night. |
+| Buttons | Touch through the face of a button and withdraw before tapping again. You can also point and pinch or press a trigger on the floating menus. LOW and HI control headlights. A/M changes transmission. MENU opens the pit menu. |
+| Wheel buttons | Use a free fingertip. Left −/+ adjust seat height, right −/+ shift. The orange buttons open the pit menu on the left and switch headlights on the right. |
 | Recovery | Hold both open hands above eye level for just over a second or press Y. |
 | Recenter | Face forward and hold both pinches above eye level for just over a second or press X. |
-| Finish | Let go and grip both sides again to restart. Exit immersive mode or press B for the garage. |
+| Finish | Let go and grip both sides again to restart. Tap Garage or press B for the garage. |
 
-**Pedals.** Meta describes [leg and foot tracking as estimated](https://developers.meta.com/vr/essentials/horizon-os-immersive-features/). The headset alone cannot reliably distinguish two seated pedal presses here. For physical foot controls, bind the right accelerator to W and the left brake to S on keyboard-style pedals. For pedals exposed to the browser as a gamepad with separate axes or buttons, open **Settings → Foot pedals**. Activate the device, release both pedals, choose **Calibrate**, then fully press and release the right pedal followed by the left. The browser must receive input from the device running the game. USB port forwarding alone does not forward pedals attached to the server.
+**Pedals.** Meta describes [leg and foot tracking as estimated](https://developers.meta.com/vr/essentials/horizon-os-immersive-features/). The headset alone cannot reliably distinguish two seated pedal presses here. For physical foot controls, bind the right accelerator to W and the left brake to S on keyboard-style pedals. For pedals exposed to the browser as a gamepad with separate axes or buttons, open **Settings → Foot pedals** on Web or **Driver → Calibrate pedals** in the headset. Activate the device, release both pedals, choose **Calibrate**, then fully press and release the right pedal followed by the left. The browser must receive input from the device running the game. USB port forwarding alone does not forward pedals attached to the server.
 
-The seated driver’s knees, ankles and shoes follow the pedals. The animation uses the car’s throttle and brake inputs and does not measure your legs.
+**Optional foot camera** lets a fixed laptop or phone camera measure separate right and left pedal gestures.
 
-**Desktop.** WASD or arrows drive. Hold S or Down through a stop to reverse, then W or Up to brake and drive forward. Q/E shift, Space pulls the handbrake, L/K switch low and high beams, T changes transmission, R recovers, P pauses, M toggles sound and Escape returns to the garage. Click console switches or drag to look. Enter retries a finished race.
+1. Choose **Pair camera** in **Settings** on Web or **Driver** in the headset. On the camera device open `/feet.html` on the same game server. On a laptop running the game server, use [the local camera page](https://localhost:5183/feet.html). On a phone, use the server’s trusted HTTPS network address.
+2. Enter the eight-digit code, choose **Use camera** and allow access. Frame both feet with one shoe on either side of the center line. Keep the camera still.
+3. Choose **Calibrate**, follow the four prompts, then check each meter. Keep the page visible. Move your right foot to accelerate and your left to brake while holding the wheel. Recalibrate if the camera or your seat moves.
+4. The page compares each shoe with the calibrated poses locally. Only two pedal values and the pairing code go to the server. Missing updates release the camera inputs after 250 ms. Use **Stop** on the camera page or **Disconnect camera** in the game. Pairing requires the included development or preview server. A static file host alone cannot relay the values.
+
+The driver has a torso, harness and articulated arms, knees and ankles. In Seat Fit, try each trigger to preview the left brake foot and right accelerator foot. During a race, the driver braces in corners and the boots flex separately from the knees. When enabled in Settings, VR and XR request the optional [WebXR body-tracking feature](https://immersive-web.github.io/body-tracking/). If the browser supplies lower-body poses, joint movement relative to the seated calibration also influences the virtual knees, ankles and toes. **Driver** shows availability. Estimated poses never command the car. When unavailable, pedal and steering inputs continue to animate the driver. If you enable body poses during a session, reenter the session to request the feature.
+
+**Desktop.** WASD or arrows drive. Hold S or Down through a stop to reverse, then W or Up to brake and drive forward. Q/E shift, Space pulls the handbrake, L/K switch low and high beams, T changes transmission, R recovers, P or Escape pauses and resumes, and M toggles sound. Choose Garage to leave the race. Click console switches or drag to look. Enter retries a finished race.
 
 ## Cars and races
+
+Use **Paint** beside the car name to pick any color on Web. The **Race** and **Driver** panels in the headset offer ten swatches. Each car remembers its own finish. Choose **Factory** in Settings on Web or next to the headset swatches to restore the original color. Paint applies to the body, hood and mirror housings while the racing stripes retain their own colors.
 
 | Car | Drivetrain | Character |
 | --- | --- | --- |
 | Vector RS | Twin-turbo V6, six gears | Agile all-rounder |
-| Bison GT | Cross-plane V8, six gears | Highest torque, longer gearing |
-| Vela R10 | V10, seven gears | Most grip and fastest steering response |
+| Bison GT | Cross-plane V8, six gears | Strong torque, longer gearing |
+| Vela R10 | V10, seven gears | High grip and quick steering |
+| Porsche 911 GT3 R | Flat-six, six gears | High cornering grip |
+| Ford Mustang GT3 | V8, six gears | Strong acceleration and a stable steering rack |
+| Ferrari 296 GT3 | Twin-turbo V6, six gears | Quickest steering |
+| 1969 Mustang Boss 429 | V8, four gears | Gunmetal fastback, broad torque and a looser rear end |
 
-The Bison GT is selected by default. All cars initially use the V8 sound. Nine loops from [a recorded GranTurismo S V8](https://commons.wikimedia.org/wiki/File:Maserati_GranTurismo_S_Exhaust.ogg) blend with simulated exhaust pulses, intake, shifts and turbo sound. Disable **V8 sound on every car** in Settings for individual firing patterns.
+The four real-car designs use original geometry, liveries and arcade tuning. The reference photographs in the selector show the real cars in their own colors. See [photo credits](public/licenses/assets.md#garage-photos).
+
+The Bison GT is selected by default. All cars initially use the V8 sound. Ten loops from [a recorded GranTurismo S V8](https://commons.wikimedia.org/wiki/File:Maserati_GranTurismo_S_Exhaust.ogg) blend with simulated exhaust pulses, intake, shifts and turbo sound. Disable **V8 sound on every car** in Settings for individual firing patterns.
 
 | Circuit | Length | Setting |
 | --- | --- | --- |
@@ -61,13 +86,15 @@ The Bison GT is selected by default. All cars initially use the V8 sound. Nine l
 
 Each of the last three has four blue turbo pads, two full-width launch ramps and a vertical loop. Aim for the chevrons. The loop has magnetic assistance at low speeds. Openings in the guardrails lead to breakable shop fronts, trees or candy props. Structural walls and distant set dressing stay in place.
 
+Tan sections of the map mark dirt on Alpine Crest and Frostwood Run. Loose gravel reduces grip, increases rolling resistance and changes tire noise. Dry wheels throw dust and pebbles, while rain suppresses dust. Choose clear weather on Frostwood to see the ruts under the snow. Wet steering keeps extra lateral grip when accelerating or braking into a turn.
+
 Dynamic weather brings snow to Alpine Crest and Frostwood Run, with rain and fog on the other routes. Fixed Snow works on every circuit. Snow lowers both braking and cornering grip. The four time settings change sky, sun direction, fog and light color. Choose a time, then open **Settings** to tune sunlight intensity and the blue-to-yellow balance. Each time of day remembers its own adjustments. The defaults are 100% sunlight and 0% color shift.
 
 **Rookie** adds pre-corner braking, slower rivals and reduced damage. **Sport** is the default with full pedal control. **Expert** raises rival pace and collision damage. Difficulty and best laps by track, car and difficulty are saved locally.
 
 ## Rendering and build
 
-Settings can disable the three live mirrors, moving reflections, ray-traced reflections, extended draw distance, particles, boost streaks, suspension motion intensity and the swinging fox. For better performance, try disabling ray-traced reflections and extended distance first. The renderer combines rasterization with an updating environment cubemap and a secondary reflection ray against simplified nearby vehicles, storefronts and vegetation. Each mirror reflects the live viewer position across its own glass. Each eye samples the reflection using its own sightline and the depth of the reflected scenery. The mirrors share a budget of one scene capture per frame, prioritizing the direction you face. The scene uses a mix of scanned material maps, photography, generated meshes and procedural detailing.
+Settings can disable neon glow, the three live mirrors, moving reflections, ray-traced reflections, extended draw distance, particles, boost streaks, suspension motion intensity and the swinging fox. For better performance, try disabling ray-traced reflections and extended distance first. The renderer combines rasterization with an updating environment cubemap and a secondary reflection ray against simplified nearby vehicles, storefronts and vegetation. Each mirror reflects the live viewer position across its own glass. Each eye samples the reflection using its own sightline and the depth of the reflected scenery. The mirrors share a budget of one scene capture per frame, prioritizing the direction you face. The scene uses a mix of scanned material maps, photography, generated meshes and procedural detailing.
 
 The 120 Hz physics simulation models combined tire forces, load transfer, assisted steering, banking and yaw, oriented-box contact impulses, ballistic ramps and a track-relative loop. Suspension and the charm use damped springs. These are arcade physics. Vehicle deformation and building destruction are localized. Physical Quest comfort, sustained frame rate and peripheral compatibility still need hardware evaluation.
 

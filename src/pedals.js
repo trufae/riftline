@@ -3,6 +3,10 @@
 export class Pedals {
   constructor() {
     this.status = document.getElementById('pedalStatus')
+    this.cameraStatus = document.getElementById('cameraStatus')
+    this.pair = document.getElementById('pairFeet')
+    this.pair.onclick = () => (this.link ? this.disconnect() : this.connect())
+    this.received = -Infinity
     try {
       this.mapping = JSON.parse(localStorage.getItem('rift-pedals'))
     } catch {}
@@ -24,6 +28,29 @@ export class Pedals {
       this.message()
     }
   }
+  connect() {
+    this.pair.textContent = 'Disconnect camera'
+    this.cameraStatus.textContent = 'Waiting for the local game server…'
+    const link = (this.link = new EventSource('./__pedals'))
+    link.onmessage = ({ data }) => {
+      const msg = JSON.parse(data)
+      if (msg.code) {
+        this.code = msg.code
+        this.cameraStatus.textContent = 'Code ' + this.code + '   ·   Open /feet.html on your camera device'
+      } else {
+        this.received = performance.now()
+        this.camera = msg
+      }
+    }
+    link.onerror = () => this.disconnect('Start the local game server to pair a camera.')
+  }
+  disconnect(reason = 'Camera off') {
+    this.link?.close()
+    this.link = null
+    this.received = -Infinity
+    this.pair.textContent = 'Pair camera'
+    this.cameraStatus.textContent = reason
+  }
   message() {
     this.status.textContent = this.mapping
       ? 'Calibrated for ' + this.mapping.gas.id
@@ -38,12 +65,27 @@ export class Pedals {
     }
     return out
   }
-  update(cmd) {
+  update(cmd, vrSettings = false) {
+    if (this.link && Number.isFinite(this.received)) {
+      const live = performance.now() - this.received < 250
+      const status = live
+        ? 'Foot camera live   ·   ' + this.code
+        : 'Waiting for camera   ·   ' + this.code + '   /feet.html'
+      if (this.cameraStatus.textContent !== status) this.cameraStatus.textContent = status
+      if (cmd && live) {
+        const { gas, brake } = this.camera
+        cmd.pedalGas = gas
+        cmd.pedalBrake = brake
+        cmd.gas = Math.max(gas, cmd.gas)
+        cmd.stop = Math.max(brake, cmd.stop || 0)
+        cmd.brake = Math.max(brake, cmd.brake)
+      }
+    }
     if (!this.baseline && !this.mapping) return
     const values = this.read()
     const find = (a) => values.find((v) => v.id === a.id && v.i === a.i)
     if (this.baseline) {
-      if (!document.getElementById('settings').open) {
+      if (!vrSettings && !document.getElementById('settings').open) {
         this.baseline = null
         return
       }
@@ -82,8 +124,10 @@ export class Pedals {
         if (!v) continue
         const amount = Math.max(0, Math.min(1, ((v.v - m.v) / (m.end - m.v) - 0.04) / 0.92))
         cmd[name] = Math.max(cmd[name], amount)
-        if (name === 'brake') cmd.stop = Math.max(cmd.stop || 0, amount)
-        else cmd.pedalGas = amount
+        if (name === 'brake') {
+          cmd.pedalBrake = Math.max(cmd.pedalBrake || 0, amount)
+          cmd.stop = Math.max(cmd.stop || 0, amount)
+        } else cmd.pedalGas = Math.max(cmd.pedalGas || 0, amount)
       }
     }
   }

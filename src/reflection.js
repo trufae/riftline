@@ -62,7 +62,23 @@ vec3 reflectedWorld(vec3 o, vec3 ray){
   return light;
 }
 `
-export function reflective(material, strength, wetOnly = false) {
+// Paint is a dielectric. Its pigment stays visible under broad highlights.
+// Glass and wet roads keep their separate reflection response.
+export function bodyPaint(color, grain = null) {
+  const paint = new T.MeshPhysicalMaterial({
+    color,
+    metalness: 0,
+    roughness: 0.48,
+    roughnessMap: grain,
+    clearcoat: 0.1,
+    clearcoatRoughness: 0.39,
+    specularIntensity: 0.38,
+    side: T.DoubleSide,
+  })
+  return reflective(paint, 0.21, 'paint')
+}
+export function reflective(material, strength, surface = 'glass') {
+  const painted = surface === 'paint'
   const before = material.onBeforeCompile
   material.onBeforeCompile = function (shader, renderer) {
     before.call(this, shader, renderer)
@@ -72,19 +88,26 @@ export function reflective(material, strength, wetOnly = false) {
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
-      float rlFactor=rlLive*${strength.toFixed(3)}${wetOnly ? '*rlWet' : ''};
+      float rlFactor=rlLive*${strength.toFixed(3)}${surface === 'road' ? '*rlWet' : ''};
       if(rlFactor>.001){
         vec3 viewDir=normalize(-vViewPosition);
         vec3 ray=inverseTransformDirection(reflect(viewDir,normal),viewMatrix);
         vec3 worldPos=cameraPosition+inverseTransformDirection(viewDir,viewMatrix)*length(vViewPosition);
         float fresnel=pow(1.-clamp(dot(-viewDir,normal),0.,1.),3.);
         vec3 light=reflectedWorld(worldPos+ray*.035,ray);
-        outgoingLight=mix(outgoingLight,light,clamp(rlFactor*(.37+fresnel),0.,.9));
+        ${
+          painted
+            ? `
+        float pigment=smoothstep(.002,.12,max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)));
+        float glint=(.025+.58*fresnel)*mix(.38,1.,pigment)*(1.+.47*rlWet);
+        outgoingLight=mix(outgoingLight,light,rlFactor*glint);`
+            : 'outgoingLight=mix(outgoingLight,light,clamp(rlFactor*(.37+fresnel),0.,.9));'
+        }
       }
       #include <opaque_fragment>`,
       )
   }
-  material.customProgramCacheKey = () => 'rift' + strength + '-' + wetOnly
+  material.customProgramCacheKey = () => 'rift' + strength + '-' + surface
   return material
 }
 

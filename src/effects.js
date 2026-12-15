@@ -2,65 +2,132 @@ import * as T from 'three'
 import { clamp, random, mod } from './track.js'
 import { texture, picture, plane, photo } from './mesh.js'
 
-// Pool the spray, tyre smoke and contact sparks. Particles stay in world space.
+// One pool shared by the grid. Expand a turbulent puff for smoke and mist,
+// use small ballistic particles for gravel, sparks and water droplets.
 export function effects(scene, eye) {
-  const count = 436,
-    position = new Float32Array(count * 3),
+  const count = 1400,
+    rng = random(115)
+  const position = new Float32Array(count * 3),
     colors = new Float32Array(count * 3)
   const velocity = new Float32Array(count * 3),
     life = new Float32Array(count)
   const size = new Float32Array(count),
-    rng = random(115)
+    kind = new Float32Array(count),
+    spin = new Float32Array(count)
   const geometry = new T.BufferGeometry()
-  const attr = (name, array, n) => geometry.setAttribute(name, new T.BufferAttribute(array, n))
-  attr('position', position, 3)
-  attr('color', colors, 3)
-  attr('radius', size, 1)
-  attr('life', life, 1)
+  for (const [name, data, n] of [
+    ['position', position, 3],
+    ['color', colors, 3],
+    ['radius', size, 1],
+    ['life', life, 1],
+    ['style', kind, 1],
+    ['spin', spin, 1],
+  ]) {
+    geometry.setAttribute(name, new T.BufferAttribute(data, n).setUsage(T.DynamicDrawUsage))
+  }
+  const atlas = texture(128, 128, (c) => {
+    for (let i = 0; i < 520; i++) {
+      const a = rng() * Math.PI * 2,
+        d = Math.sqrt(rng()) * 49
+      const x = 64 + Math.cos(a) * d,
+        y = 64 + Math.sin(a) * d,
+        r = 3 + rng() ** 2 * 20
+      const grad = c.createRadialGradient(x, y, 0, x, y, r)
+      grad.addColorStop(0, 'rgba(255,255,255,' + (0.18 + rng() * 0.52) + ')')
+      grad.addColorStop(1, '#ffffff00')
+      c.fillStyle = grad
+      c.fillRect(x - r, y - r, 2 * r, 2 * r)
+    }
+  })
+  const uniforms = { cloud: { value: atlas }, scale: { value: 700 } }
   const particles = new T.Points(
     geometry,
     new T.ShaderMaterial({
+      uniforms,
       transparent: true,
       depthWrite: false,
       vertexColors: true,
-      vertexShader: `attribute float radius,life;
+      vertexShader: `
+    attribute float radius,life,style,spin;
+    uniform float scale;
     varying vec4 tint;
+    varying vec2 twist;
+    varying float type;
     void main(){
       vec4 view=modelViewMatrix*vec4(position,1.);
       gl_Position=projectionMatrix*view;
-      gl_PointSize=clamp(650.*radius/max(.15,-view.z),1.,96.);
-      tint=vec4(color,life*(radius>.08?.23:1.));
+      if(life<=0.||view.z>-.2){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
+      gl_PointSize=clamp(scale*projectionMatrix[1][1]*radius/(-view.z),1.,164.);
+      float angle=spin+life*1.35;
+      twist=vec2(cos(angle),sin(angle));
+      type=style;
+      tint=vec4(color,life*smoothstep(.35,2.1,-view.z));
     }`,
-      fragmentShader: `varying vec4 tint;
+      fragmentShader: `
+    uniform sampler2D cloud;
+    varying vec4 tint;
+    varying vec2 twist;
+    varying float type;
     void main(){
-      float a=length(gl_PointCoord-.5)*2.;
-      gl_FragColor=tint*(1.-smoothstep(.15,1.,a));
+      vec2 p=gl_PointCoord-.5;
+      float r=length(p)*2.;
+      if(r>=1.) discard;
+      float alpha=1.-smoothstep(.15,1.,r);
+      if(type<3.5){
+        vec2 uv=mat2(twist.x,twist.y,-twist.y,twist.x)*p+.5;
+        alpha*=texture2D(cloud,uv).a*(type<.5 ? .4:type<1.5 ? .2:.31);
+      }
+      gl_FragColor=vec4(tint.rgb,tint.a*alpha);
       #include <colorspace_fragment>
     }`,
     }),
   )
+  const viewport = new T.Vector4()
+  particles.onBeforeRender = (renderer, scene, cam) => {
+    uniforms.scale.value = (cam.viewport?.w ?? renderer.getCurrentViewport(viewport).w) * 0.5
+  }
+  particles.renderOrder = 3
   particles.frustumCulled = false
   scene.add(particles)
   let next = 0
-  const hits = new Array(6).fill(0)
-  function emit(car, side, impact, track) {
+  const hits = new Float32Array(6),
+    cuts = new Float32Array(6)
+  const pose = new T.Object3D(),
+    point = new T.Vector3(),
+    vec = new T.Vector3()
+  const tints = [
+    0xc3cad1, 0xaccbe3, 0xba9569, 0xecf5ff, 0xffab3d, 0xc0eaff, 0xff742a, 0x4bdcff, 0xae8755,
+  ].map((hex) => new T.Color(hex))
+  function emit(car, side, type, night) {
     const i = next,
       k = 3 * i
     next = (next + 1) % count
-    const a = car.h,
-      dx = side * (impact ? 0.99 : 0.81),
-      back = impact ? -1.49 : 1.91
-    const pos = track.surface(car.s, car.road.offset, car.elevation)
-    position[k] = pos.x + Math.cos(a) * dx - Math.sin(a) * back
-    position[k + 1] = pos.y + (impact ? 0.45 : 0.1)
-    position[k + 2] = pos.z + Math.sin(a) * dx + Math.cos(a) * back
-    velocity[k] = car.vx * 0.12 + (rng() - 0.5) * (impact ? 11 : 3)
-    velocity[k + 1] = rng() * (impact ? 6 : 1.9)
-    velocity[k + 2] = car.vz * 0.12 + (rng() - 0.5) * (impact ? 11 : 3)
-    colors[k] = impact ? 1 : 0.7
-    colors[k + 1] = impact ? 0.32 + rng() * 0.5 : 0.77
-    colors[k + 2] = impact ? 0.047 : 0.86
-    size[i] = impact ? 0.027 + rng() * 0.038 : 0.17 + rng() * 0.36
+    const impact = type === 4,
+      jet = type === 6 || type === 7,
+      powder = type < 4
+    const sx = side * (impact ? 0.96 : jet ? 0.7 : 0.838)
+    const back = impact ? -1.42 : jet ? 2.36 : 1.55
+    point
+      .set(sx + (rng() - 0.5) * 0.136, impact ? 0.43 : jet ? 0.266 : 0.113, back + rng() * 0.17)
+      .applyQuaternion(pose.quaternion)
+      .add(pose.position)
+      .toArray(position, k)
+    const drift = impact ? 11 : jet ? 3 : type === 5 ? 5 : 2.6
+    vec
+      .set(
+        (rng() - 0.5) * drift + side * 0.49,
+        jet ? rng() * 0.67 : rng() * (impact ? 6.7 : powder ? 1.7 : 3.3),
+        (jet ? 9 : 2) * rng() - car.speed * (jet ? 0.6 : 0.13),
+      )
+      .applyQuaternion(pose.quaternion)
+      .toArray(velocity, k)
+    const light = powder ? (night ? 0.26 : 0.87) : 1
+    colors[k] = tints[type].r * light
+    colors[k + 1] = tints[type].g * light * (impact ? 0.4 + rng() : 1)
+    colors[k + 2] = tints[type].b * light
+    size[i] = powder ? 0.22 + rng() * 0.32 : jet ? 0.075 + rng() * 0.095 : 0.018 + rng() * 0.042
+    spin[i] = rng() * 6.28
+    kind[i] = type
     life[i] = 1
   }
   const lines = texture(1024, 512, (c, w, h) => {
@@ -97,32 +164,67 @@ export function effects(scene, eye) {
   )
   cracks.rotation.x = 0.68
   cracks.visible = false
-  return (dt, race, wet, show = true) => {
+  return (dt, race, weather, show = true) => {
     particles.visible = show
     if (!show) {
       life.fill(0)
       hits.fill(0)
+      cuts.fill(0)
+      cracks.visible = false
       return
     }
     const driver = race.player
     cracks.visible = driver.damage > 0.16
     cracks.material.opacity = clamp((driver.damage - 0.16) * 1.62, 0, 0.96)
+    if (dt === 0) return
+    const { wet, snow, night } = weather
     for (let i = 0; i < count; i++) {
       if (life[i] <= 0) continue
       const k = i * 3,
-        spark = size[i] < 0.08
-      life[i] = Math.max(0, life[i] - dt * (spark ? 2.36 : 1.64))
+        t = kind[i],
+        cloud = t < 4
+      life[i] = Math.max(
+        0,
+        life[i] - dt * (t === 0 ? 0.81 : t === 1 ? 2.31 : cloud ? 1.45 : t === 6 ? 8.7 : t === 7 ? 4.8 : 2.3),
+      )
       for (let j = k; j < k + 3; j++) position[j] += velocity[j] * dt
-      velocity[k + 1] -= (spark ? 13 : 1.42) * dt
-      if (!spark) size[i] += dt * 0.74
+      if (cloud) {
+        size[i] += dt * (t === 0 ? 1.76 : 1.28)
+        velocity[k] *= 1 - dt * 1.4
+        velocity[k + 2] *= 1 - dt * 1.4
+        velocity[k + 1] += dt * (t === 0 ? 0.55 : -0.76)
+      } else velocity[k + 1] -= (t === 7 ? 3 : 12.4) * dt
     }
     for (const c of race.cars) {
       if ((c.x - driver.x) ** 2 + (c.z - driver.z) ** 2 > 110 ** 2) continue
-      if (c.hit > hits[c.id] + 0.035) for (let k = 0; k < 34; k++) emit(c, c.impactSide, true, race.track)
+      race.track.pose(c, pose)
+      const burst = (amount, type, side = 0) => {
+        for (let j = 0, n = Math.floor(amount + rng()); j < n; j++)
+          emit(c, side || (rng() < 0.5 ? 1 : -1), type, night)
+      }
+      if (c.hit > hits[c.id] + 0.035) burst(22 + c.hit * 50, 4, c.impactSide)
+      if (c.cut > cuts[c.id] + 0.035 && c.rpm > 4000) burst(9, 6)
       hits[c.id] = c.hit
-      const spray = clamp(Math.abs(c.speed) / 28, 0, 1) * wet
-      const amount = c.airborne ? 0 : (spray * 89 + c.skid * 68 + c.landing * 185) * dt
-      for (let j = 0; j < Math.floor(amount + rng()); j++) emit(c, rng() > 0.5 ? 1 : -1, false, race.track)
+      cuts[c.id] = c.cut
+      if (c.boost > 0) burst(105 * dt, 7)
+      if (c.airborne || c.loopPitch) continue
+      const speed = clamp(Math.abs(c.speed) / 28, 0, 1)
+      const edge = Math.abs(c.road.offset) > race.track.width - 1.42
+      const spin = clamp((c.gas - 0.81) * 5, 0, 1) * clamp(1 - Math.abs(c.speed) / 12, 0, 1)
+      const slip = Math.max(c.skid, c.hand * speed, spin)
+      const spray = wet * speed * (1 - snow)
+      const loose = c.dirt * (1 - snow)
+      burst((slip * 89 + 11 * spin) * (1 - wet) * (1 - snow) * (1 - loose) * dt, 0)
+      if (loose > 0) {
+        burst((speed * 46 + slip * 48) * loose * (1 - wet * 0.84) * dt, 2)
+        burst((speed * 63 + slip * 84) * loose * dt, 8)
+      }
+      burst(spray * 60 * dt, 1)
+      burst(spray * 73 * dt, 5)
+      burst(snow * speed * 114 * dt, 3)
+      if (edge && snow < 0.25) burst(speed * dt * 51, 8)
+      if (edge || c.landing > 0)
+        burst((c.landing * 156 + (edge ? speed * 57 : 0)) * dt, snow > 0.28 ? 3 : wet > 0.5 ? 1 : 2)
     }
     for (const a of Object.values(geometry.attributes)) a.needsUpdate = true
   }
@@ -134,18 +236,20 @@ export function illuminate(road, track) {
     power = { value: 0 },
     wetness = { value: 0 },
     frost = { value: 0 },
+    gravel = { value: photo('gravelly_sand_diff') },
+    stones = { value: photo('gravelly_sand_nor_gl', false) },
     salt = { value: photo('asphalt_snow_diff') },
     powder = { value: photo('snow_02_diff') }
   road.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { driver: car, power, wetness, frost, salt, powder })
+    Object.assign(shader.uniforms, { driver: car, power, wetness, frost, salt, powder, gravel, stones })
     shader.vertexShader =
-      'varying vec3 surface; varying float along;\n' +
+      'attribute float earth; varying vec3 surface; varying float along,soil;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\n surface=position; along=uv.y*5.5;',
+        '#include <begin_vertex>\n surface=position; along=uv.y*5.5; soil=earth;',
       )
     shader.fragmentShader =
-      'varying vec3 surface; varying float along; uniform vec4 driver; uniform float power,wetness,frost;uniform sampler2D salt,powder;\n' +
+      'varying vec3 surface; varying float along,soil; uniform vec4 driver; uniform float power,wetness,frost;uniform sampler2D salt,powder,gravel,stones;\n' +
       shader.fragmentShader
         .replace(
           '#include <map_fragment>',
@@ -154,9 +258,35 @@ export function illuminate(road, track) {
         float shoulder=smoothstep(.15,1.12,abs(vMapUv.x));
         float rut=abs(mod(vMapUv.x*5.5+2.,4.)-2.);
         float packedTread=1.-smoothstep(.07,.38,abs(rut-.86));
+        vec2 gravelUV=vMapUv*1.93;
+        float earthMask=0.;
+        if(soil>.001){
+          vec3 grain=texture2D(gravel,gravelUV).rgb;
+          float variation=texture2D(gravel,vMapUv*.41).r;
+          float wobble=sin(along*.24)*.084 + sin(along*.052)*.21 + (variation-.23)*.23;
+          float lane=abs(abs(vMapUv.x*5.5+wobble)-2.08);
+          float tread=1.-smoothstep(.06,.32,abs(lane-.86));
+          float dirtLine=1.-smoothstep(.13,.5,abs(lane-.86));
+          earthMask=smoothstep(.04,.96,soil+(grain.r-.21)*1.3+shoulder*.18);
+          vec3 terra=grain*vec3(1.05,.86,.75)*(.74+variation*1.26);
+          terra*=1.-dirtLine*.28-tread*.17;
+          diffuseColor.rgb=mix(diffuseColor.rgb,terra,earthMask);
+          packedTread=mix(packedTread,tread,earthMask);
+        }
         vec3 snowy=mix(texture2D(salt,vMapUv*1.5).rgb,texture2D(powder,vMapUv).rgb,clamp(.24+shoulder-packedTread*.53,0.,1.));
         diffuseColor.rgb=mix(diffuseColor.rgb,snowy,frost*(1.-packedTread*.56));
       `,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `
+          #include <normal_fragment_maps>
+          if(earthMask>0.){
+            vec3 grit=texture2D(stones,gravelUV).xyz*2.-1.;
+            grit.xy*=.83;
+            normal=normalize(mix(normal,normalize(tbn*grit),earthMask*(1.-frost*.84)));
+          }
+        `,
         )
         .replace(
           '#include <opaque_fragment>',

@@ -1,54 +1,68 @@
 import * as T from 'three'
 import { group, mesh, cyl, torus, bake, picture, texture, V, glow } from './mesh.js'
+import { TouchPlane } from './touch.js'
 import { clamp } from './track.js'
 
 export function switches(consoleGroup) {
-  const actions = ['lights', 'high', 'gearMode']
+  const actions = ['lights', 'high', 'gearMode', 'menu']
   const buttons = actions.map((action, i) => {
-    const knob = group(consoleGroup, (i - 1) * 0.081, -0.131, 0.024)
+    const knob = group(consoleGroup, i === 3 ? 0.162 : (i - 1) * 0.081, -0.131, 0.024)
     cyl(knob, 0x161923, 0, 0, 0, 0.03, 0.03, 0.021, 28).rotation.x = Math.PI / 2
     const bulb = new T.MeshBasicMaterial({ color: 0x606a71 })
     torus(knob, bulb, 0, 0, 0.012, 0.026, 0.002)
     const map = texture(128, 128, (c) => {
       c.fillStyle = '#0a1119'
       c.fillRect(0, 0, 128, 128)
-      c.font = 'bold 34px sans-serif'
+      c.font = i === 3 ? 'bold 26px sans-serif' : 'bold 34px sans-serif'
       c.textAlign = 'center'
       c.fillStyle = '#eef7ff'
-      c.fillText(['LOW', 'HI', 'A/M'][i], 64, 83)
+      c.fillText(['LOW', 'HI', 'A/M', 'MENU'][i], 64, 83)
     })
     const face = mesh(knob, new T.CircleGeometry(0.024, 32), picture(map), 0, 0, 0.013)
-    return { action, face, knob, bulb, contact: false }
+    return { action, face, knob, bulb, timer: 0 }
   })
   const local = new T.Matrix4(),
-    point = V()
+    touch = new TouchPlane()
+  const point = V()
+  consoleGroup.updateMatrix()
+  const fromSeat = consoleGroup.matrix.clone().invert()
   return {
     buttons,
-    update(g, race, eye, action) {
-      consoleGroup.updateWorldMatrix(true, true)
+    near(sample) {
+      return (sample.tips ?? [sample.p]).some((tip) => {
+        if (!tip) return false
+        point.copy(tip).applyMatrix4(fromSeat)
+        return (
+          Math.abs(point.z - 0.037) < 0.1 &&
+          Math.abs(point.y + 0.131) < 0.069 &&
+          point.x > -0.14 &&
+          point.x < 0.22
+        )
+      })
+    },
+    update(g, race, eye, action, dt) {
+      consoleGroup.updateWorldMatrix(true, false)
+      local.copy(consoleGroup.matrixWorld).invert().multiply(eye.matrixWorld)
+      local.elements[14] -= 0.037
+      const { press, hover } = touch.sample(g?.hands ?? [], local, (x, y) =>
+        buttons.find((b) => Math.hypot(x - b.knob.position.x, y - b.knob.position.y) < 0.031),
+      )
+      if (press && !press.hit.timer) {
+        press.hit.timer = 0.16
+        g.pulse(press.i, 0.52, 39)
+        action(press.hit.action)
+      }
       for (const [i, b] of buttons.entries()) {
-        local.copy(b.face.matrixWorld).invert().multiply(eye.matrixWorld)
-        let touching = false
-        for (const [j, h] of (g?.hands ?? []).entries()) {
-          if (!h.raw || h.target) continue
-          point.copy(h.raw.tip ?? h.raw.p).applyMatrix4(local)
-          if (
-            Math.hypot(point.x, point.y) < (b.contact ? 0.041 : 0.032) &&
-            point.z < 0.028 &&
-            point.z > -0.055
-          ) {
-            touching = true
-            if (!b.contact) {
-              action(b.action)
-              g.pulse(j, 0.52, 39)
-            }
-            break
-          }
-        }
-        b.contact = touching
-        b.knob.position.z = touching ? 0.016 : 0.024
-        const active = i === 2 ? race.auto : race.lights === i + 1
-        b.bulb.color.setHex(touching ? 0xffffff : active ? [0x46ff97, 0x51baff, 0xff963e][i] : 0x535f68)
+        b.timer = Math.max(0, b.timer - dt)
+        b.knob.position.z = b.timer ? 0.016 : 0.024
+        const active = i === 3 || (i === 2 ? race.auto : race.lights === i + 1)
+        b.bulb.color.setHex(
+          b.timer || b === hover?.hit
+            ? 0xffffff
+            : active
+              ? [0x46ff97, 0x51baff, 0xff963e, 0xff7533][i]
+              : 0x535f68,
+        )
       }
     },
   }

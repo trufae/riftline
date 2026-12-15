@@ -553,6 +553,7 @@ footer label {
   padding: 0;
 }
 #lighting label,
+#driving label,
 #visuals label {
   display: flex;
   justify-content: space-between;
@@ -573,6 +574,7 @@ footer label {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+#driving input,
 #visuals input {
   width: 20px;
   height: 20px;
@@ -793,5 +795,138 @@ footer label {
   footer label span {
     font-size: clamp(8px, 2vw, 10px);
     letter-spacing: 0.04em;
+  }
+}
+#playModes:not([hidden]) {
+  position: fixed;
+  top: 14px;
+  right: 16px;
+  display: flex;
+  padding: 4px;
+  gap: 2px;
+  border-radius: 12px;
+  background: #080f1dd9;
+  border: 1px solid #ffffff36;
+  z-index: 4;
+}
+#playModes button {
+  border-radius: 8px;
+  padding: 8px 13px;
+  font-size: 15px;
+}
+#playModes button:disabled {
+  opacity: 0.45;
+}
+#playModes button:first-child {
+  background: #ff6426;
+  color: #080c11;
+}
+#notice {
+  z-index: 8;
+}
+#enterXR[hidden] {
+  display: none;
+}
+@media (max-width: 640px) {
+  #enterXR {
+    font-size: 13px;
+    padding: 0 7px;
+    width: auto;
+  }
+  #playModes button {
+    padding: 7px 10px;
+  }
+}
+
+#carPhoto {
+  width: clamp(72px, 8vw, 130px);
+  height: clamp(42px, 5vw, 69px);
+  object-fit: cover;
+  border-radius: 6px;
+}
+#driving label {
+  align-items: center;
+  cursor: pointer;
+}
+#driving p {
+  margin: 6px 0;
+  font-size: 15px;
+}
+@media (max-width: 760px), (max-height: 580px) {
+  #carPhoto {
+    display: none;
+  }
+}
+
+/* Allow an orbit drag through the empty part of the garage overlay. */
+#garage {
+  pointer-events: none;
+}
+#garage :is(button, label, select) {
+  pointer-events: auto;
+}
+#view {
+  touch-action: none;
+}
+#cameraStatus {
+  color: #7ce7c7;
+}
+
+.paintChip {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.paintChip input,
+#swatches button {
+  appearance: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid #fff9;
+  background: none;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+}
+.paintChip input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.paintChip input::-webkit-color-swatch,
+.paintChip input::-moz-color-swatch {
+  border: none;
+}
+#paintTools,
+#swatches {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+#swatches {
+  flex-wrap: wrap;
+  justify-content: center;
+  flex: 1;
+}
+#swatches [aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#factory {
+  padding: 9px;
+  border: 1px solid #ffffff50;
+  border-radius: 8px;
+}
+@media (max-width: 660px), (max-height: 600px) {
+  .paintChip {
+    font-size: 9px;
+  }
+  .paintChip input {
+    width: 23px;
+    height: 23px;
   }
 }

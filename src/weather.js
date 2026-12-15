@@ -77,18 +77,18 @@ export function windshield(eye) {
       float clean=length(p)<.684 && length(p)>.212 ? smoothstep(.01,.55,abs(a-sweep)) : 1.;
       float drop=(1.-smoothstep(.76,1.,r))*smoothstep(.23,.77,fract(seed*8.+time*.27))*rain*clean;
       float light=smoothstep(.04,.12,d.y+d.x*.52);
-      gl_FragColor=vec4(mix(vec3(.11,.18,.24),vec3(.95,.98,1.),light),drop*.67);
+      gl_FragColor=vec4(mix(vec3(.11,.18,.24),vec3(.95,.98,1.),light),drop*.39);
     }`,
   })
   const pane = plane(eye, wetGlass, 0.35, 0.059, -0.766, 1.82, 0.64)
   pane.rotation.x = 0.68
-  const n = 650,
+  const n = 470,
     lines = new Float32Array(n * 6)
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.BufferAttribute(lines, 3))
   const streaks = new T.LineSegments(
     geo,
-    new T.LineBasicMaterial({ color: 0xcad8ed, transparent: true, opacity: 0.44, depthWrite: false }),
+    new T.LineBasicMaterial({ color: 0xcad8ed, transparent: true, opacity: 0.29, depthWrite: false }),
   )
   streaks.frustumCulled = false
   eye.add(streaks)
@@ -97,7 +97,7 @@ export function windshield(eye) {
   return (dt, time, rain, speed, particlesEnabled) => {
     pane.visible = rain > 0.018
     streaks.visible = pane.visible && particlesEnabled
-    if (rain > 0.018) phase += dt * (2.45 + rain * 3.48)
+    if (rain > 0.018) phase += dt * (2.45 + rain * 4.7)
     else phase = 0
     const sweep = phase ? (0.5 - 0.5 * Math.cos(phase)) * 1.07 : 0
     for (const blade of pivots) blade.rotation.z = sweep - 0.184
@@ -196,10 +196,11 @@ export class Sound {
     this.motor = this.voice('sawtooth', 90, 'lowpass')
     this.bass = this.voice('triangle', 65, 'lowpass')
     this.rivals = this.voice('sawtooth', 90, 'lowpass')
-    this.air = this.voice(null, 380, 'lowpass')
+    this.air = this.voice(null, 520, 'lowpass', 0.45)
+    this.road = this.voice(null, 115, 'bandpass', 0.74)
     this.rain = this.voice(null, 3150, 'highpass')
     this.slip = this.voice(null, 1280, 'bandpass', 13)
-    this.turbo = this.voice('sine', 300, 'lowpass')
+    this.turbo = this.voice(null, 850, 'bandpass', 2.4)
     this.reverse = this.voice('triangle', 300, 'lowpass')
     this.hit = this.voice(null, 90, 'lowpass', 2)
     this.last = 0
@@ -214,16 +215,16 @@ export class Sound {
     const set = (v, x, k = 0.046) => v.setTargetAtTime(x, t, k)
     set(this.out.gain, this.enabled && active ? 0.47 : 0)
     if (!active) return
-    set(this.turbo.freq, 250 + car.boost * 376, 0.072)
-    set(this.turbo.filter, 1320)
-    set(this.turbo.gain, car.boost * 0.045)
+    const speed = clamp(Math.abs(car.speed) / 76, 0, 1)
+    set(this.turbo.filter, 920 + car.boost * 530, 0.072)
+    set(this.turbo.gain, car.boost * 0.092)
     set(this.reverse.freq, 125 + Math.abs(car.speed) * 55)
     set(this.reverse.filter, 1480)
     set(this.reverse.gain, car.reverse ? Math.min(0.067, Math.abs(car.speed) * 0.007) : 0)
     const cylinders = this.v8 ? 8 : car.model.cylinders
     this.samples?.(car, cylinders === 8)
     const recorded = !!this.samples && cylinders === 8
-    set(this.pipeGain.gain, recorded ? 0.32 : 1)
+    set(this.pipeGain.gain, recorded ? 0.31 - 0.16 * clamp((car.rpm - 3000) / 3300, 0, 1) : 1)
     this.engine?.port.postMessage({
       rpm: car.rpm,
       gas: car.gas,
@@ -238,13 +239,16 @@ export class Sound {
     set(this.motor.gain, recorded ? 0 : this.engine ? 0.014 + 0.021 * underLoad : 0.12 + 0.14 * underLoad)
     set(this.bass.freq, pulse * 0.5)
     set(this.bass.filter, pulse * 1.6)
-    set(this.bass.gain, 0.12 + underLoad * 0.12)
+    set(this.bass.gain, recorded ? 0.055 * clamp((4100 - car.rpm) / 2100, 0, 1) : 0.08 + underLoad * 0.09)
     const nearest = race.cars.slice(1).sort((a, b) => Math.abs(a.s - car.s) - Math.abs(b.s - car.s))[0]
     set(this.rivals.freq, nearest.rpm / 22)
     set(this.rivals.filter, 500)
-    set(this.rivals.gain, 0.106 / (1 + Math.abs(nearest.s - car.s) * 0.16))
-    set(this.air.gain, Math.abs(car.speed) * 0.006 + car.boost * 0.28)
-    set(this.rain.gain, weather.rain * 0.069)
+    set(this.rivals.gain, 0.04 / (1 + Math.abs(nearest.s - car.s) * 0.25))
+    set(this.air.filter, 380 + speed * 1050)
+    set(this.air.gain, speed ** 1.65 * 0.29 + car.boost * 0.052)
+    set(this.road.filter, 86 + speed * 93 + car.dirt * 217)
+    set(this.road.gain, car.airborne ? 0 : speed * (0.28 + weather.wet * 0.11 + car.dirt * 0.19))
+    set(this.rain.gain, weather.rain * 0.038)
     set(this.slip.gain, car.skid * 0.62)
     set(this.slip.filter, 1170 + car.skid * 640)
     if (car.hit > this.last + 0.06 || car.cut > this.shift + 0.04) {

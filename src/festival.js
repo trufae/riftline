@@ -141,7 +141,16 @@ function ramps(root, track) {
         b,
         (s, x) => (x === a ? 0 : y(s)),
       )
-      section(root, track, glow(0xff9f22), r.base, r.lip, side * w - 0.12, side * w + 0.12, (s) => y(s) + 0.05)
+      section(
+        root,
+        track,
+        glow(0xff9f22),
+        r.base,
+        r.lip,
+        side * w - 0.12,
+        side * w + 0.12,
+        (s) => y(s) + 0.05,
+      )
     }
   }
   return arrows
@@ -265,7 +274,8 @@ function rainbow(g) {
     mesh(g, geo, glow(spectrum[6 - j]))
   }
   for (const side of [-1, 1])
-    for (let i = 0; i < 5; i++) ball(g, 0xffecfb, side * (11 + i * 1.32), 0.58 + Math.sin(i), 0, 2.1, 2.1, 1.92)
+    for (let i = 0; i < 5; i++)
+      ball(g, 0xffecfb, side * (11 + i * 1.32), 0.58 + Math.sin(i), 0, 2.1, 2.1, 1.92)
 }
 function forest(g, rng, tree, conifer) {
   const h = 11 + rng() * 20
@@ -277,7 +287,7 @@ function forest(g, rng, tree, conifer) {
   }
 }
 
-export function festival(root, track, chunks, tree, conifer) {
+export function festival(root, track, chunks, tree, conifer, halos) {
   const rng = random(track.seed * 41),
     w = track.width
   const cyber = track.id === 3,
@@ -348,6 +358,7 @@ export function festival(root, track, chunks, tree, conifer) {
         }
       }
     }
+    halos.collect(props)
     bake(props)
   }
   return (time) => {

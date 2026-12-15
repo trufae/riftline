@@ -1,11 +1,26 @@
 import * as T from 'three'
-import { group, box, cyl, rod, mesh, plane, V, geometry, texture, picture, glow, photo, bake } from './mesh.js'
+import {
+  group,
+  box,
+  cyl,
+  rod,
+  mesh,
+  plane,
+  V,
+  geometry,
+  texture,
+  picture,
+  glow,
+  photo,
+  bake,
+} from './mesh.js'
 import { daylight, snowfall } from './light.js'
 import { reflective } from './reflection.js'
 import { festival } from './festival.js'
 import { roadside } from './roadside.js'
+import { neon } from './neon.js'
 import { illuminate } from './effects.js'
-import { random, mix, shoulder } from './track.js'
+import { random, mix, shoulder, dirtAt } from './track.js'
 
 function ribbon(parent, track, mat, left, right, period = 4, repeat = 1, step = 1, railSide = 0) {
   const pos = [],
@@ -21,6 +36,7 @@ function ribbon(parent, track, mat, left, right, period = 4, repeat = 1, step = 
       colors.push(tint, tint, tint)
     }
     const a = pos.length / 3 - 4
+    if (mat.userData.roadMark && dirtAt(track, (i - 0.5) * track.step) > 0.32) continue
     if (a >= 0 && (!railSide || !shoulder(track, (i - 0.5) * track.step, railSide)))
       indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
   }
@@ -61,6 +77,9 @@ function pavement(parent, track) {
   })
   curb.wrapT = T.RepeatWrapping
   const edge = new T.MeshLambertMaterial({ map: curb, side: T.DoubleSide })
+  const whiteLine = new T.MeshLambertMaterial({ color: 0xf5f2e7 })
+  for (const m of [stripe, edge, whiteLine]) m.userData.roadMark = true
+  const dirt = []
   // Baked shoulder shading and tyre wear across the road.
   const path = [
     [-w, 0.38],
@@ -85,12 +104,14 @@ function pavement(parent, track) {
     index = []
   for (let i = 0; i <= track.count; i++) {
     const s = i * track.step
+    const earth = dirtAt(track, s)
     const light = uid === 1 ? 0.7 + 0.22 * Math.max(0, Math.sin(s * 0.236)) : 0.94 + 0.06 * Math.sin(s * 0.19)
     for (let j = 0; j < section.length; j++) {
       const [x, shade] = section[j],
         p = track.surface(s, x),
         k = pos.length / 3
       pos.push(p.x, p.y, p.z)
+      dirt.push(earth)
       uv.push(x / 5.5, s / 5.5)
       const shadow =
         uid === 0
@@ -109,7 +130,9 @@ function pavement(parent, track) {
       if (i && j) index.push(k - n - 1, k - n, k - 1, k - n, k, k - 1)
     }
   }
-  mesh(parent, geometry(pos, uv, index, colors), road)
+  const pavementMesh = geometry(pos, uv, index, colors)
+  pavementMesh.setAttribute('earth', new T.Float32BufferAttribute(dirt, 1))
+  mesh(parent, pavementMesh, road)
   ribbon(parent, track, stripe, [-0.069, 0.012], [0.069, 0.012], 10)
   const rail = new T.MeshStandardMaterial({
     color: 0xb4bdc4,
@@ -143,13 +166,7 @@ function pavement(parent, track) {
     stone.color.setHex(0xff91b7)
   }
   for (const sign of [-1, 1]) {
-    ribbon(
-      parent,
-      track,
-      new T.MeshLambertMaterial({ color: 0xf5f2e7 }),
-      [sign * (w - 0.9) - 0.089, 0.015],
-      [sign * (w - 0.9) + 0.089, 0.015],
-    )
+    ribbon(parent, track, whiteLine, [sign * (w - 0.9) - 0.089, 0.015], [sign * (w - 0.9) + 0.089, 0.015])
     const A = sign * (w - 0.71),
       B = sign * (w - 0.23)
     ribbon(parent, track, edge, [A, 0.009], [B, 0.084], 5)
@@ -393,12 +410,13 @@ function building(parent, city, materials, rng) {
     if (rng() > 0.3) {
       const awning = rng() > 0.5 ? 0x982e1c : 0x326458
       for (let j = 0; j < 11; j++)
-        box(parent, j % 2 ? 0xeddcc4 : awning, (j - 5) * 0.51, 2.78, 0.762, 0.512, 0.11, 1.32).rotation.x = 0.29
+        box(parent, j % 2 ? 0xeddcc4 : awning, (j - 5) * 0.51, 2.78, 0.762, 0.512, 0.11, 1.32).rotation.x =
+          0.29
       plane(parent, signs[Math.floor(rng() * signs.length)], 0, 3.53, 0.256, 5, 0.65)
     }
   }
 }
-function scenery(scene, track) {
+function scenery(scene, track, halos) {
   const rng = random(track.seed),
     w = track.width
   const city = track.id === 1 || track.id === 3,
@@ -497,6 +515,7 @@ function scenery(scene, track) {
         box(face, 0x84613b, 0, 22.43, 3.09, 6.8, 0.39, 0.39)
       }
     }
+    halos.collect(part)
     bake(part)
     chunks.push({ part, s: (start + end) * 0.5 })
   }
@@ -511,10 +530,12 @@ function scenery(scene, track) {
     for (let i = 0; i < 2; i++) {
       const x = ((j + 0.5) * w) / 13,
         p = track.at(-0.23 + i * 0.45, x, 0.017)
-      box(gate, (i + j) % 2 === 0 ? 0xf9f3e5 : 0x343435, p.x, p.y, p.z, w / 13, 0.01, 0.45).rotation.z = p.bank
+      box(gate, (i + j) % 2 === 0 ? 0xf9f3e5 : 0x343435, p.x, p.y, p.z, w / 13, 0.01, 0.45).rotation.z =
+        p.bank
     }
+  halos.collect(gate)
   bake(gate)
-  const animate = track.stunt ? festival(scene, track, chunks, tree, conifer) : null
+  const animate = track.stunt ? festival(scene, track, chunks, tree, conifer, halos) : null
   const roadsideProps = roadside(scene, track, materials, tree, conifer)
   return { chunks, animate, roadsideProps, tree }
 }
@@ -530,8 +551,10 @@ export function createWorld(scene, track) {
   floor.rotation.x = -Math.PI * 0.5
   const { road, soil, groundMap } = pavement(root, track)
   const lights = illuminate(road, track)
-  reflective(road, 0.62, true)
-  const { chunks, animate, roadsideProps, tree } = scenery(root, track)
+  reflective(road, 0.62, 'road')
+  const halos = neon(root, track)
+  const { chunks, animate, roadsideProps, tree } = scenery(root, track, halos)
+  const glowLights = halos.finish()
   const colors = new T.Color(0xd9ffd6),
     snowColor = new T.Color(0xe4f6ff)
   let winter = false
@@ -545,6 +568,7 @@ export function createWorld(scene, track) {
       light.update(center, time, weather, settings)
       lights(c || track.at(s, -1.47), rain, wet, race?.lights ?? (night ? 1 : 0), night, snow)
       flakes(center, time, snow, settings.particles)
+      glowLights(settings.halos, weather)
       animate?.(time)
       roadsideProps.update(s, time, race, settings.particles)
       if (winter !== snow > 0.16) {

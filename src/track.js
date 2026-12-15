@@ -14,6 +14,10 @@ export const courses = [
   {
     name: 'Alpine Crest',
     type: 'Mountain',
+    gravel: [
+      [18, 410],
+      [1390, 1840],
+    ],
     sky: 'alps_field',
     width: 6.4,
     seed: 42,
@@ -141,6 +145,10 @@ export const courses = [
   {
     name: 'Frostwood Run',
     type: 'Forest',
+    gravel: [
+      [801, 1620],
+      [2070, 2790],
+    ],
     sky: 'alps_field',
     width: 7.6,
     seed: 991,
@@ -211,6 +219,16 @@ const smooth = (t) => {
 }
 const Y = new Vector3(0, 1, 0),
   Z = new Vector3(0, 0, 1)
+// Surface boundaries in metres from the line. Ease the compacted edges
+// over 12 m so grip, material and wheel spray all change together.
+export function dirtAt(track, distance) {
+  if (!track.gravel) return 0
+  const s = distance >= 0 && distance < track.length ? distance : mod(distance, track.length)
+  for (const [a, b] of track.gravel) {
+    if (s >= a && s <= b) return smooth(Math.min(s - a, b - s) / 12)
+  }
+  return 0
+}
 export class Track {
   constructor(id) {
     Object.assign(this, courses[id])
@@ -363,6 +381,17 @@ export class Track {
     for (let i = 0; i < this.nodes.length; i += 6) ctx.lineTo(X(this.nodes[i]), Y(this.nodes[i]))
     ctx.closePath()
     ctx.stroke()
+    if (this.gravel) {
+      ctx.strokeStyle = '#e2b275'
+      for (const [a, b] of this.gravel) {
+        ctx.beginPath()
+        for (let d = a; d <= b; d += 8) {
+          const p = this.at(d)
+          ctx.lineTo(X(p), Y(p))
+        }
+        ctx.stroke()
+      }
+    }
     for (let i = progress.length - 1; i >= 0; i--) {
       const p = this.at(progress[i])
       ctx.fillStyle = i ? '#bbd5e0' : '#ff602b'

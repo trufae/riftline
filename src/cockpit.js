@@ -17,11 +17,13 @@ import {
 } from './mesh.js'
 import { suspension, switches } from './interior.js'
 import { mirrors } from './mirrors.js'
-import { driver } from './driver.js'
-import { reflective } from './reflection.js'
+import { driver, torso } from './driver.js'
+import { passthrough } from './passthrough.js'
+import { reflective, bodyPaint } from './reflection.js'
 import { clamp } from './track.js'
 import { STICK, LEVER, WHEEL, TILT, RADIUS } from './controls.js'
 import { LAPS } from './race.js'
+import { TouchPlane } from './touch.js'
 
 const charcoal = 0x191b21,
   trim = 0x383c46,
@@ -152,6 +154,7 @@ function createWheel(parent, leather) {
   const mount = group(parent, ...WHEEL.toArray())
   mount.rotation.x = TILT
   const wheel = group(mount)
+  const keys = []
   torus(wheel, leather, 0, 0, 0, RADIUS, 0.018, 72)
   torus(wheel, 0x87513d, 0, 0, 0.011, RADIUS - 0.013, 0.0017, 64)
   for (const side of [-1, 1]) {
@@ -161,9 +164,13 @@ function createWheel(parent, leather) {
     box(b, trim, side * 0.11, 0, 0, 0.119, 0.053, 0.024, 0.009)
     box(b, black, side * 0.112, 0.003, 0.014, 0.073, 0.043, 0.01, 0.004)
     for (let i = -1; i <= 1; i++) {
+      const local = V(side * 0.112 + i * 0.02, 0.004, 0.029).applyQuaternion(b.quaternion)
+      const action = (side < 0 ? ['lower', 'menu', 'raise'] : ['downshift', 'lights', 'upshift'])[i + 1]
+      keys.push({ local, action })
       const button = cyl(b, i ? trim : orange, side * 0.112 + i * 0.02, 0.004, 0.023, 0.007, 0.007, 0.01, 12)
       button.rotation.x = Math.PI / 2
       box(b, white, side * 0.112 + i * 0.02, 0.004, 0.029, 0.006, 0.001, 0.001)
+      if (i === 1) box(b, white, side * 0.112 + i * 0.02, 0.004, 0.029, 0.001, 0.006, 0.001)
     }
     pipe(
       wheel,
@@ -205,38 +212,81 @@ function createWheel(parent, leather) {
       ).rotation.z = -a
     }
   bake(wheel)
-  return { mount, wheel }
+  const pad = new TouchPlane(),
+    matrix = new T.Matrix4()
+  function tap(g, action) {
+    if (!g) {
+      pad.reset()
+      return
+    }
+    wheel.updateWorldMatrix(true, false)
+    matrix.copy(wheel.matrixWorld).invert().multiply(parent.matrixWorld)
+    matrix.elements[14] -= 0.029
+    const { press } = pad.sample(g.hands, matrix, (x, y) =>
+      keys.find((k) => Math.hypot(x - k.local.x, y - k.local.y) < 0.0095),
+    )
+    if (press) {
+      action(press.hit.action)
+      g.pulse(press.i, 0.45, 35)
+    }
+  }
+  return { mount, wheel, tap }
 }
-function makeHands(parent) {
+export function makeHands(parent) {
   const joint = new T.SphereGeometry(1, 8, 6)
   const bone = new T.CylinderGeometry(1, 1, 1, 7)
   const cursor = new T.MeshBasicMaterial({ color: 0xd9e4ed, transparent: true, opacity: 0.83 })
   const glove = new T.MeshLambertMaterial({ color: 0x454954 })
-  const colors = [0xd5e1ed, 0x53ffbe, 0xff882f]
+  const colors = [0xd5e1ed, 0x53ffbe, 0xff882f, 0x525765]
   const obj = new T.Object3D(),
     up = V(0, 1, 0),
     dir = V()
   const links = []
   let index = 1
   for (const n of [4, 5, 5, 5, 5]) for (let k = 0; k < n; k++, index++) links.push([k ? index - 1 : 0, index])
-  const hands = [0, 1].map(() => {
+  const hands = [0, 1].map((i) => {
     const balls = new T.InstancedMesh(joint, cursor, 28)
     const bones = new T.InstancedMesh(bone, glove, 24)
     balls.frustumCulled = bones.frustumCulled = false
     const handle = group(parent)
-    box(handle, glove, 0, -0.015, 0, 0.057, 0.118, 0.074, 0.026)
-    box(handle, trim, 0, 0.026, -0.018, 0.069, 0.041, 0.063, 0.016)
+    const palm = group(parent)
+    const side = i ? 1 : -1
+    mesh(palm, new T.SphereGeometry(1, 18, 12), glove).scale.set(0.048, 0.061, 0.025)
+    cyl(palm, black, 0, -0.045, 0, 0.037, 0.035, 0.038, 18)
+    cyl(palm, orange, 0, -0.059, 0, 0.036, 0.036, 0.007, 18)
+    for (const sign of [-1, 1]) {
+      box(palm, black, 0, 0.005, sign * 0.019, 0.054, 0.051, 0.011, 0.005)
+      for (let j = -1; j < 2; j++)
+        box(palm, j === -1 ? orange : white, j * 0.01, 0.005, sign * 0.025, 0.005, 0.021, 0.002).rotation.z =
+          -0.42
+    }
+    bake(palm)
+    box(handle, glove, 0, -0.009, 0, 0.081, 0.112, 0.079, 0.032)
+    box(handle, black, 0, -0.052, 0, 0.083, 0.031, 0.082, 0.015)
+    box(handle, orange, 0, -0.048, 0, 0.085, 0.008, 0.084, 0.004)
+    box(handle, trim, -side * 0.031, 0.018, 0.026, 0.031, 0.072, 0.036, 0.015).rotation.z = side * 0.51
+    for (let j = 0; j < 4; j++)
+      box(handle, black, -side * 0.009, 0.036 - j * 0.02, -0.026, 0.082, 0.019, 0.042, 0.009)
+    bake(handle)
     parent.add(balls, bones)
-    return { balls, bones, handle }
+    return { balls, bones, handle, palm }
   })
-  return (g) => {
+  return (g, cursorsOnly = false) => {
     for (let i = 0; i < 2; i++) {
-      const { balls, bones, handle } = hands[i],
+      const { balls, bones, handle, palm } = hands[i],
         h = g?.hands[i],
         sample = h?.raw
       balls.visible = !!sample
-      bones.visible = !!sample?.joints
-      handle.visible = !!sample?.orientation
+      bones.visible = !cursorsOnly && !!sample?.joints
+      handle.visible = !cursorsOnly && !!sample?.orientation
+      palm.visible = !cursorsOnly && !!(sample?.joints?.[6] && sample.joints[21] && sample.joints[11])
+      if (palm.visible) {
+        const j = sample.joints
+        palm.position.lerpVectors(j[0], j[11], 0.57)
+        const y = dir.subVectors(j[11], j[0]).normalize()
+        const z = V().subVectors(j[6], j[21]).cross(y).normalize()
+        palm.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(V().crossVectors(y, z), y, z))
+      }
       if (!sample) continue
       const { p, joints, orientation } = sample
       if (orientation) {
@@ -251,19 +301,22 @@ function makeHands(parent) {
         balls.setMatrixAt(cnt, obj.matrix)
         balls.setColorAt(cnt++, new T.Color(colors[mode]))
       }
-      ball(p, h.target ? 0.02 : 0.014, h.target ? 1 : h.hover ? 2 : 0)
-      if (joints) {
+      if (cursorsOnly || !joints || h.target || h.hover)
+        ball(p, h.target ? 0.014 : 0.01, h.target ? 1 : h.hover ? 2 : 0)
+      if (!joints && sample.tips) for (const point of sample.tips) if (point) ball(point, 0.008, 0)
+      if (cursorsOnly && sample.tip) ball(sample.tip, 0.007, 0)
+      if (joints && !cursorsOnly) {
         let n = 0
         for (const [a, b] of links) {
           if (!joints[a] || !joints[b]) continue
           dir.subVectors(joints[b], joints[a])
           obj.position.copy(joints[a]).lerp(joints[b], 0.5)
-          const r = a === 0 ? 0.013 : 0.0086
+          const r = a === 0 ? 0.013 : b <= 4 ? 0.012 : 0.0095
           obj.scale.set(r, dir.length(), r)
           obj.quaternion.setFromUnitVectors(up, dir.normalize())
           obj.updateMatrix()
           bones.setMatrixAt(n++, obj.matrix)
-          ball(joints[b], r + 0.0004, h.target ? 1 : 0)
+          ball(joints[b], r + 0.0004, b === 9 ? (h.target ? 1 : 0) : 3)
         }
         bones.count = n
         bones.instanceMatrix.needsUpdate = true
@@ -297,10 +350,7 @@ export function cockpit(rig) {
   weave.repeat.set(8, 3)
   const carbon = new T.MeshStandardMaterial({ map: weave, roughness: 0.32, metalness: 0.31 })
   // Bonnet, wheel wells and windscreen frame.
-  const bonnet = reflective(
-    new T.MeshStandardMaterial({ color: 0xf94513, metalness: 0.36, roughness: 0.19 }),
-    0.51,
-  )
+  const bonnet = bodyPaint(0xf94513)
   const glazing = reflective(
     new T.MeshStandardMaterial({
       color: 0xbad6ef,
@@ -315,6 +365,13 @@ export function cockpit(rig) {
   )
   plane(eye, glazing, 0.346, 0.044, -0.765, 1.744, 0.652).rotation.x = 0.67
   plane(eye, glazing, 0.346, 0.044, 1.031, 1.65, 0.571)
+  const stripes = group(eye)
+  const lacquer = new T.MeshStandardMaterial({ metalness: 0.03, roughness: 0.47 })
+  const bands = [-1, 1].map((s) => box(stripes, lacquer, 0, -0.304, -1.62, 1, 0.005, 1.278))
+  for (const band of bands) band.rotation.x = 0.062
+  const scoop = group(eye, 0.34, -0.255, -1.77)
+  box(scoop, charcoal, 0, 0, 0, 0.469, 0.115, 0.541, 0.041).rotation.x = 0.16
+  box(scoop, black, 0, -0.011, 0.259, 0.412, 0.048, 0.03, 0.013)
   box(shell, bonnet, 0.34, -0.394, -1.621, 1.81, 0.171, 1.395, 0.079).rotation.x = 0.062
   for (const s of [-1, 1]) {
     const x = 0.346 + s * 0.842
@@ -407,10 +464,13 @@ export function cockpit(rig) {
   bake(shell)
   bake(brake)
   bake(shifter)
-  const { mount, wheel } = createWheel(eye, leather)
+  const { mount, wheel, tap } = createWheel(eye, leather)
   const hands = makeHands(eye)
   const views = mirrors(eye)
-  const legs = driver(eye)
+  const suit = group(eye)
+  const legs = driver(suit)
+  const upper = torso(suit)
+  const room = passthrough(eye)
   const dampers = suspension(views.mirror)
   const hud = panel(eye, 0, 0.018, -1.26, 0.74, 0.212, 1024)
   hud.screen.material.transparent = true
@@ -442,24 +502,58 @@ export function cockpit(rig) {
   let interval = 0
   return {
     eye,
+    nearControls: controls.near,
+    grabMirrors: views.grab,
+    resetMirrors: views.reset,
+    room,
     announce,
-    update(dt, race, weather, input, g, phase, simTime, settings, action) {
+    update(dt, race, weather, input, g, phase, simTime, settings, action, body, head) {
       const c = race.player
       race.track.pose(c, rig)
       const diff = c.h - c.road.h
       dampers(rig, c, dt, settings)
-      bonnet.color.setHex(c.model.color)
+      bonnet.color.setHex(settings.carColor ?? c.model.color)
+      scoop.visible = c.model.photo === 'boss'
+      stripes.visible = !!c.model.bands
+      if (stripes.visible) {
+        const [inner, outer] = c.model.bands
+        lacquer.color.setHex(c.model.stripe)
+        bands.forEach((band, i) => {
+          band.position.x = 0.34 + (i - 0.5) * (outer + inner)
+          band.scale.x = outer - inner
+        })
+      }
       views.paint.color.copy(bonnet.color)
-      controls.update(g, race, eye, action)
+      controls.update(phase === 'race' || phase === 'finish' ? g : null, race, eye, action, dt)
       eye.position.x = -0.345 + c.hit * c.impactSide * Math.sin(simTime * 58) * 0.009
       eye.position.y = 1.172 + c.hit * Math.sin(simTime * 49) * 0.012
       wheel.rotation.z = g ? -g.angle : -c.steer * 1.35
       mount.position.z =
-        WHEEL.z + (g ? clamp(g.headZ, -0.05, 0.08) - g.travel : -0.048 * (input.gas - input.brake))
-      shifter.rotation.x = -(g ? g.stick : c.cut > 0 ? Math.sin(c.cut * 19) : 0) * 0.61
+        WHEEL.z +
+        (settings.stickThrottle
+          ? 0
+          : g
+            ? clamp(g.headZ, -0.05, 0.08) - g.travel
+            : -0.048 * (input.gas - input.brake))
+      tap(phase === 'race' ? g : null, action)
+      shifter.rotation.x =
+        -(g
+          ? g.stick
+          : settings.stickThrottle
+            ? input.gas - input.brake
+            : c.cut > 0
+              ? Math.sin(c.cut * 19)
+              : 0) * 0.61
       brake.rotation.x = input.hand * 0.69
-      hands(g)
-      legs(c)
+      const real = settings.room && settings.roomBody
+      suit.visible = !real
+      hands(g, real && phase === 'race')
+      if (!real) upper(g, head, c, wheel.rotation.z, mount.position.z, simTime)
+      const preview = phase === 'ready' || race.time < 0
+      const trigger = (i) => g?.hands[i].raw?.buttons?.[0]?.value || 0
+      const brakeFoot = preview ? Math.max(input.pull || 0, trigger(0), input.pedalBrake || 0) : c.brake
+      const gasFoot = preview ? Math.max(input.gas, trigger(1)) : c.gas
+      legs(c, dt, simTime, settings.bodyPose ? body : null, brakeFoot, gasFoot)
       interval -= dt
       if (interval <= 0) {
         interval = 1 / 25
@@ -477,11 +571,13 @@ export function cockpit(rig) {
           : phase === 'race' && race.time > 1 && g && !grip && hover !== 'stick'
             ? 'GRIP THE WHEEL'
             : hover === 'stick'
-              ? c.stopped
-                ? 'PULL FOR REVERSE'
-                : race.auto
-                  ? 'PULL TO BRAKE'
-                  : 'PUSH  +     /     PULL  −'
+              ? settings.stickThrottle
+                ? 'PUSH GAS   /   PULL BRAKE'
+                : c.stopped
+                  ? 'PULL FOR REVERSE'
+                  : race.auto
+                    ? 'PULL TO BRAKE'
+                    : 'PUSH  +     /     PULL  −'
               : input.hand > 0.15
                 ? 'HANDBRAKE'
                 : !race.auto && c.rpm > 6750 && c.gear < c.model.ratios.length - 1
@@ -492,6 +588,8 @@ export function cockpit(rig) {
       if (c.airborne) msg = 'AIR   ' + c.elevation.toFixed(1) + ' M'
       else if (c.boost > 0) msg = 'TURBO   ' + Math.round((c.boost * 100) / 1.38) + '%'
       else if (c.loopPitch) msg = 'LOOP'
+      else if (!msg && c.dirt > 0.45)
+        msg = weather.snow > 0.4 ? 'SNOW   /   GRAVEL' : weather.wet > 0.4 ? 'WET GRAVEL' : 'GRAVEL'
       if (phase !== 'race') msg = ''
       if (hint !== msg) {
         hint = msg
@@ -502,9 +600,8 @@ export function cockpit(rig) {
         text(badge.c, 256, 64, msg, 46, '#ffae79')
         badge.map.needsUpdate = true
       }
-      if (phase === 'ready')
-        announce('GRAB THE WHEEL', 'Hold both sides to start   /   Push away to accelerate')
-      else if (phase === 'pause') announce('PAUSED', g ? 'Grip both sides to resume' : 'P   /   Resume race')
+      if (phase === 'ready') announce('', '')
+      else if (phase === 'pause') announce(g ? '' : 'PAUSED', g ? '' : 'P   /   Resume race')
       else if (phase === 'finish')
         announce(
           'FINISH   ' + race.rank + ' / 6',

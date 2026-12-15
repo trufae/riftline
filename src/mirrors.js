@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { clamp } from './track.js'
 import { group, plane, box, V } from './mesh.js'
 
 // Put the lens behind the glass at the reflection of the current viewer.
@@ -28,6 +29,7 @@ export function aimMirror(camera, glass, viewer, capture, span, w, h, curvature)
 function silverGlass(target, width, height, side) {
   return new T.ShaderMaterial({
     uniforms: {
+      highlight: { value: 0 },
       image: { value: target.texture },
       depths: { value: target.depthTexture },
       capture: { value: V(0, 0, 1) },
@@ -47,7 +49,7 @@ function silverGlass(target, width, height, side) {
       uniform sampler2D image,depths;
       uniform vec3 capture;
       uniform vec2 span,size;
-      uniform float curvature;
+      uniform float curvature,highlight;
       varying vec3 observer;
       varying vec2 surface;
       vec2 projectGlass(vec2 p){return .5+vec2(-.5,.5)*p/span;}
@@ -68,6 +70,7 @@ function silverGlass(target, width, height, side) {
         vec3 color=texture2D(image,coord).rgb*vec3(.864,.918,.965);
         float rim=1.-smoothstep(.0004,.002,edge);
         color=mix(color,vec3(.095,.12,.15),rim*.65);
+        color=mix(color,vec3(1.,.32,.045),highlight*(1.-smoothstep(.002,.005,edge)));
         float border=max(abs(coord.x-.5),abs(coord.y-.5));
         gl_FragColor=vec4(mix(color,vec3(.021,.03,.044),smoothstep(.48,.5,border)),1.);
         #include <colorspace_fragment>
@@ -89,7 +92,29 @@ export function mirrors(eye) {
     const face = plane(parent, glass, 0, 0, depth, w, h)
     const cam = new T.PerspectiveCamera(45, 1, 0.1, 400)
     const { capture, span, curvature } = glass.uniforms
+    const pivot = parent.position.clone().addScaledVector(normal, depth)
+    const home = parent.rotation.clone()
+    const offset = new T.Vector2()
+    const key = 'rl-mirror-' + side
+    try {
+      const pair = JSON.parse(localStorage.getItem(key))
+      if (pair?.length === 2 && pair.every(Number.isFinite)) offset.fromArray(pair)
+    } catch {}
+    function adjust(x, y, save = false) {
+      offset.set(clamp(x, -0.27, 0.27), clamp(y, -0.18, 0.18))
+      parent.rotation.set(home.x + offset.y, home.y + offset.x, 0, 'YXZ')
+      parent.position.copy(pivot).add(V(0, 0, -depth).applyQuaternion(parent.quaternion))
+      if (save)
+        try {
+          localStorage.setItem(key, JSON.stringify(offset.toArray()))
+        } catch {}
+    }
+    adjust(offset.x, offset.y)
     views.push({
+      pivot,
+      offset,
+      adjust,
+      halo: glass.uniforms.highlight,
       face,
       target,
       cam,
@@ -107,7 +132,7 @@ export function mirrors(eye) {
   box(mirror, 0x080a0c, 0, 0, 0, 0.282, 0.091, 0.025, 0.012)
   box(mirror, 0x080a0c, 0, 0.088, -0.04, 0.024, 0.143, 0.035)
   add(mirror, 0, 0.263, 0.074, 0.014)
-  const paint = new T.MeshStandardMaterial({ color: 0xfd4716, metalness: 0.4, roughness: 0.22 })
+  const paint = new T.MeshStandardMaterial({ color: 0xfd4716, metalness: 0, roughness: 0.51 })
   for (const s of [-1, 1]) {
     const pod = group(eye, 0.346 + s * 1.032, -0.106, -0.535)
     box(pod, paint, 0, 0, -0.021, 0.239, 0.14, 0.132, 0.047)
@@ -118,7 +143,65 @@ export function mirrors(eye) {
   const head = V(),
     forward = V(),
     toMirror = V()
+  const holds = [null, null],
+    previously = [false, false]
+  const ray = new T.Ray(),
+    inv = new T.Quaternion(),
+    tip = V()
+  function grab(samples, gestures, enabled, blocks) {
+    for (const v of views) v.halo.value = 0
+    for (const [i, s] of samples.entries()) {
+      const hand = gestures.hands[i]
+      const closed = !!s?.closed
+      const start = closed && !previously[i]
+      previously[i] = closed
+      const held = holds[i]
+      if (held) {
+        const { v, origin, offset } = held
+        if (!closed || !enabled) {
+          v.adjust(v.offset.x, v.offset.y, true)
+          holds[i] = null
+          hand.target = ''
+        } else {
+          const delta = tip.subVectors(s.p, origin)
+          v.adjust(offset.x + delta.x * 1.65, offset.y - delta.y * 1.35)
+          v.age = 100
+          v.halo.value = 1
+          s.mirror = true
+        }
+        continue
+      }
+      if (!enabled || !s || hand.target || s.touching || blocks?.(s)) continue
+      for (const v of views) {
+        if (holds[1 - i]?.v === v) continue
+        inv.copy(v.face.parent.quaternion).invert()
+        tip.subVectors(s.tip ?? s.p, v.pivot).applyQuaternion(inv)
+        let hit =
+          Math.abs(tip.x) < v.w / 2 + 0.045 && Math.abs(tip.y) < v.h / 2 + 0.038 && Math.abs(tip.z) < 0.075
+        if (!hit && s.ray && s.p.y > -0.29) {
+          ray.origin.subVectors(s.ray.position, v.pivot).applyQuaternion(inv)
+          ray.direction.set(0, 0, -1).applyQuaternion(s.ray.orientation).applyQuaternion(inv)
+          if (ray.origin.z > 0 && ray.direction.z < -0.08) {
+            ray.at(-ray.origin.z / ray.direction.z, tip)
+            hit = Math.abs(tip.x) < v.w / 2 + 0.028 && Math.abs(tip.y) < v.h / 2 + 0.022
+          }
+        }
+        if (!hit) continue
+        v.halo.value = 0.72
+        if (start) {
+          holds[i] = { v, origin: s.p.clone(), offset: v.offset.clone() }
+          s.mirror = true
+        }
+        break
+      }
+    }
+  }
   return {
+    grab,
+    reset() {
+      holds.fill(null)
+      for (const v of views) v.adjust(0, 0, true)
+    },
     mirror,
     paint,
     reflect(renderer, scene, sky, enabled, pose) {
@@ -133,7 +216,7 @@ export function mirrors(eye) {
       for (const v of views) {
         const facing = toMirror.setFromMatrixPosition(v.face.matrixWorld).sub(head).normalize().dot(forward)
         v.age = Math.min(v.age + 1, 100)
-        const priority = v.age * Math.max(0, facing - 0.19) ** 2
+        const priority = v.age * (0.12 + Math.max(0, facing - 0.19) ** 2)
         if (priority > score && facing > 0.23) {
           score = priority
           view = v

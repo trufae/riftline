@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Riftline · Foot controls</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: #0b1019;
+        color: #eff4fa;
+        margin: auto;
+        max-width: 620px;
+        padding: 20px;
+        font: 16px/1.35 system-ui;
+      }
+      h1 {
+        font-size: clamp(23px, 6vw, 36px);
+        margin: 0;
+      }
+      strong {
+        color: #ff7140;
+        font-style: italic;
+      }
+      p {
+        color: #b4c4d6;
+      }
+      section {
+        position: relative;
+        background: #141e2e;
+        border-radius: 16px;
+        overflow: hidden;
+      }
+      video {
+        display: block;
+        width: 100%;
+        height: min(41vh, 390px);
+        object-fit: fill;
+      }
+      section:after {
+        content: '';
+        position: absolute;
+        inset: 0 50%;
+        border-left: 2px dashed #ff7949;
+      }
+      div {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 12px 0;
+      }
+      input,
+      button {
+        padding: 14px;
+        border: 0;
+        border-radius: 9px;
+        font: inherit;
+        font-weight: 700;
+        min-width: 0;
+        background: #233145;
+        color: white;
+      }
+      input {
+        width: 37%;
+      }
+      button {
+        flex: 1;
+        background: #ff6733;
+        color: #130e0b;
+        cursor: pointer;
+      }
+      button:last-child {
+        background: #293549;
+        color: white;
+      }
+      label {
+        flex: 1;
+        font-weight: 600;
+      }
+      progress {
+        width: 100%;
+        accent-color: #52dfbf;
+      }
+      label:first-child progress {
+        accent-color: #ff783d;
+      }
+      output {
+        display: block;
+        min-height: 48px;
+        color: #ffb58f;
+        font-size: 19px;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <h1><strong>RIFTLINE</strong> &nbsp; Foot controls</h1>
+    <p>
+      In the game, choose <b>Pair camera</b> under Driver or Settings. Enter its code here. Keep this camera
+      still, with one shoe on each side of the line.
+    </p>
+    <section><video muted playsinline autoplay></video></section>
+    <div>
+      <label>Left · Brake<progress id="brake" value="0"></progress></label
+      ><label>Right · Throttle<progress id="gas" value="0"></progress></label>
+    </div>
+    <output role="status">Only pedal values go to the game. Video stays on this device.</output>
+    <div>
+      <input inputmode="numeric" placeholder="8 digits" maxlength="8" aria-label="Pairing code" /><button
+        id="start"
+      >
+        Use camera</button
+      ><button id="stop">Stop</button>
+    </div>
+    <script type="module" src="/src/feet-page.js"></script>
+  </body>
+</html>

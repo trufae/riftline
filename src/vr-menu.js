@@ -1,0 +1,483 @@
+import * as T from 'three'
+import { V, mesh, plane, picture, texture } from './mesh.js'
+import { TouchPlane } from './touch.js'
+import { fleet } from './fleet.js'
+
+const el = (id) => document.getElementById(id)
+const accent = '#ff682c',
+  pale = '#f6f7fa',
+  muted = '#b8c5d5'
+const modes = ['Web', 'VR', 'XR']
+const pages = ['Race', 'Settings', 'Driver']
+const W = 1200,
+  H = 864
+const hit = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
+
+// Both panels share the same controls and settings as the browser garage.
+// Geometry stays in seat space. No DOM overlay or head-locked UI is needed.
+export function vrMenu(api) {
+  const map = texture(W, H)
+  map.generateMipmaps = false
+  map.minFilter = T.LinearFilter
+  const ctx = map.image.getContext('2d')
+  const panel = plane(
+    null,
+    picture(map, { transparent: true, fog: false, depthWrite: false }),
+    0,
+    0,
+    0,
+    1,
+    H / W,
+  )
+  panel.renderOrder = 8
+  const touch = new TouchPlane()
+  let zones = [],
+    page = 0,
+    mode = '',
+    dirty = true,
+    status = '',
+    hovered = '',
+    lock = 0
+  const photos = fleet.map(({ photo }) => {
+    if (!photo) return null
+    const img = new Image()
+    img.onload = () => {
+      dirty = true
+    }
+    img.src = './assets/' + photo + '.jpg'
+    return img
+  })
+  let width = 1
+  const pointers = [0, 1].map(() => {
+    const dot = mesh(
+      panel,
+      new T.CircleGeometry(0.012, 24),
+      new T.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, fog: false }),
+    )
+    dot.renderOrder = 10
+    dot.visible = false
+    return { dot, down: true }
+  })
+  const matrix = new T.Matrix4(),
+    inverse = new T.Matrix4(),
+    ray = new T.Ray(),
+    point = V()
+  function show(next, parent) {
+    if (next === mode) return
+    mode = next
+    panel.removeFromParent()
+    if (!mode) return
+    parent.add(panel)
+    page = 0
+    lock = 0.26
+    hovered = ''
+    dirty = true
+    touch.reset()
+    for (const p of pointers) {
+      p.down = true
+      p.dot.visible = false
+    }
+    const garage = mode === 'garage'
+    width = garage ? 0.588 : 0.306
+    panel.scale.setScalar(width)
+    panel.position.set(...(garage ? [-0.064, -0.119, -0.426] : [0.349, -0.044, -0.409]))
+    panel.rotation.set(garage ? -0.17 : -0.075, garage ? 0.14 : -0.67, 0, 'YXZ')
+    panel.updateMatrix()
+    inverse.copy(panel.matrix).invert()
+    matrix.copy(inverse).premultiply(new T.Matrix4().makeScale(width, width, width))
+  }
+  function rect(x, y, w, h, fill, border, r = 15) {
+    ctx.beginPath()
+    ctx.roundRect(x, y, w, h, r)
+    ctx.fillStyle = fill
+    ctx.fill()
+    if (border) {
+      ctx.strokeStyle = border
+      ctx.lineWidth = 4
+      ctx.stroke()
+    }
+  }
+  function label(x, y, str, size = 30, color = pale, align = 'left', max = 1080, display = false) {
+    ctx.textAlign = align
+    ctx.textBaseline = 'middle'
+    ctx.font = display
+      ? 'italic 900 ' + size + 'px "Barlow Condensed",sans-serif'
+      : '700 ' + size + 'px Barlow,sans-serif'
+    ctx.fillStyle = color
+    ctx.fillText(str, x, y, max)
+  }
+  function button(x, y, w, h, title, fn, active = false, size = 32) {
+    const id = x + '-' + y
+    const hot = hovered === id
+    const ink = active === 'primary' ? '#171015' : !fn ? '#758394' : active ? '#ff8b57' : pale
+    rect(
+      x,
+      y,
+      w,
+      h,
+      active === 'primary' ? accent : active ? '#3b2927' : hot ? '#354861' : '#202e40',
+      hot ? pale : active ? accent : '#344253',
+    )
+    label(x + w / 2, y + h / 2, title, size, ink, 'center', w - 26)
+    if (fn) zones.push({ id, x, y, w, h, fn })
+  }
+  function step(x, y, w, title, value, fn, h = 92) {
+    rect(x, y, w, h, '#162132')
+    const b = h - 4
+    button(x + 2, y + 2, b, b, '−', () => fn(-1), false, 46)
+    button(x + w - b - 2, y + 2, b, b, '+', () => fn(1), false, 46)
+    label(x + w / 2, y + h * 0.29, title.toUpperCase(), 24, muted, 'center', w - 2 * b - 18)
+    label(x + w / 2, y + h * 0.68, value, 37, pale, 'center', w - 2 * b - 18)
+  }
+  function modeButtons(x, y, w, h) {
+    const b = (w - 24) / 3
+    modes.forEach((key, i) => {
+      const on = key === api.mode()
+      button(x + i * (b + 12), y, b, h, key, api.supports(key) ? () => api.switchMode(key) : null, on, 34)
+    })
+  }
+  const toggle = (id) => {
+    if (!el(id).disabled) el(id).click()
+  }
+  function seat(y) {
+    const height = api.tracking.height
+    step(
+      40,
+      y,
+      659,
+      'Seat height',
+      (height > 0 ? '+' : '') + height + ' cm',
+      (d) => api.tracking.setHeight(height + d * 2),
+      108,
+    )
+    button(717, y, 443, 108, 'Recenter seat', () => api.tracking.center(false), false, 39)
+  }
+  function draw() {
+    zones = []
+    ctx.clearRect(0, 0, W, H)
+    rect(3, 3, W - 6, H - 6, '#0c121dfc', '#485060', 33)
+    const garage = mode === 'garage'
+    label(
+      40,
+      66,
+      garage ? 'RIFTLINE' : mode === 'ready' ? 'SEAT FIT' : mode === 'finish' ? 'FINISH' : 'PIT MENU',
+      62,
+      pale,
+      'left',
+      440,
+      true,
+    )
+    modeButtons(609, 28, 551, 80)
+    if (!garage && page === 0) {
+      seat(151)
+      button(
+        40,
+        291,
+        541,
+        109,
+        'Settings',
+        () => {
+          page = 1
+        },
+        false,
+        43,
+      )
+      button(
+        604,
+        291,
+        556,
+        109,
+        'Driver & pedals',
+        () => {
+          page = 2
+        },
+        false,
+        43,
+      )
+      button(40, 434, 541, 94, 'Reset mirrors', api.resetMirrors, false, 36)
+      button(
+        604,
+        434,
+        556,
+        94,
+        api.mode() === 'XR' ? (api.real() ? 'Body · Room' : 'Body · Virtual') : 'XR for passthrough',
+        api.mode() === 'XR'
+          ? api.toggleBody
+          : api.supports('XR')
+            ? () => {
+                if (!api.real()) api.toggleBody()
+                api.switchMode('XR')
+              }
+            : null,
+        api.real(),
+        35,
+      )
+      button(40, 568, 431, 125, 'Garage', api.garage, false, 47)
+      button(
+        493,
+        568,
+        667,
+        125,
+        mode === 'ready' ? 'Start race' : mode === 'finish' ? 'Race again' : 'Resume',
+        api.run,
+        'primary',
+        49,
+      )
+      label(
+        600,
+        750,
+        el('stickThrottle').checked
+          ? 'Left hand on wheel · Right hand on stick'
+          : 'Grip the wheel with both hands to drive',
+        38,
+        pale,
+        'center',
+      )
+      label(600, 806, 'X recenters    /    B opens this menu', 31, muted, 'center')
+    } else {
+      const tabs = garage ? pages : ['Pit menu', 'Settings', 'Driver']
+      tabs.forEach((title, i) =>
+        button(
+          40 + i * 379,
+          129,
+          361,
+          75,
+          title,
+          () => {
+            page = i
+          },
+          i === page,
+          35,
+        ),
+      )
+      if (page === 0) {
+        const index = api.selection(),
+          model = fleet[index],
+          img = photos[index]
+        rect(40, 228, 1120, 111, '#162132')
+        button(42, 230, 121, 107, '‹', () => api.choose(index - 1), false, 62)
+        button(1037, 230, 121, 107, '›', () => api.choose(index + 1), false, 62)
+        const hasPhoto = img?.naturalWidth > 0
+        if (hasPhoto) ctx.drawImage(img, 180, 232, 154, 103)
+        const x = hasPhoto ? 356 : 196
+        label(x, 264, model.name.toUpperCase(), 48, pale, 'left', 540, true)
+        label(x, 310, model.engine + '   /   ' + model.spec, 27, model.accent, 'left', 520)
+        label(995, 282, index + 1 + ' / ' + fleet.length, 33, muted, 'right', 105)
+        api.tracks.forEach((track, i) => {
+          const x = 40 + (i % 3) * 379,
+            y = 357 + Math.floor(i / 3) * 110,
+            selected = api.track() === i
+          button(x, y, 361, 96, '', () => api.select(i), selected)
+          track.map(ctx, x + 17, y + 14, 88, 68, [], selected ? accent : muted, 4)
+          label(x + 122, y + 32, track.name, 30, pale, 'left', 218)
+          label(x + 122, y + 68, (track.length / 1000).toFixed(2) + ' km', 25, muted)
+        })
+        ;['period', 'weather', 'gearing', 'difficulty'].forEach((id, i) => {
+          const select = el(id)
+          const x = 40 + i * 284
+          button(x, 578, 267, 94, '', () => {
+            select.selectedIndex = (select.selectedIndex + 1) % select.options.length
+            select.dispatchEvent(new Event('change'))
+          })
+          label(x + 16, 606, ['TIME OF DAY', 'WEATHER', 'GEARS', 'DIFFICULTY'][i], 21, muted)
+          label(x + 16, 644, select.value, 32, pale, 'left', 210)
+          label(x + 240, 628, '›', 41, accent, 'center')
+        })
+      } else if (page === 1) {
+        const ids = [
+          'mirrors',
+          'reflections',
+          'trace',
+          'distance',
+          'particles',
+          'motion',
+          'v8',
+          'toy',
+          'audio',
+          'bodyPose',
+          'halos',
+          'stickThrottle',
+        ]
+        const names = [
+          'Live mirrors',
+          'Moving reflections',
+          'Ray-traced reflections',
+          'Distant scenery',
+          'Weather and debris',
+          'Motion effects',
+          'V8 on all cars',
+          'Fox charm',
+          'Game sound',
+          'Body poses',
+          'Neon glow',
+          'Right-hand stick throttle',
+        ]
+        ids.forEach((id, i) => {
+          const on = id === 'audio' ? api.audio.enabled : el(id).checked
+          const x = 40 + (i % 2) * 566,
+            y = 229 + Math.floor(i / 2) * 61
+          const available = !el(id).disabled
+          button(x, y, 552, 52, '', available ? () => toggle(id) : null)
+          label(x + 19, y + 27, names[i], 29, available ? pale : '#838b96')
+          label(
+            x + 525,
+            y + 27,
+            available && on ? 'ON' : 'OFF',
+            28,
+            available && on ? '#63e4b7' : muted,
+            'right',
+          )
+        })
+        ;['sunlight', 'warmth'].forEach((id, i) => {
+          const slider = el(id)
+          step(
+            40 + i * 566,
+            597,
+            552,
+            i ? 'Blue to yellow' : 'Sunlight',
+            slider.value + '%',
+            (d) => {
+              slider.valueAsNumber += 10 * d
+              slider.oninput()
+            },
+            84,
+          )
+        })
+      } else {
+        seat(232)
+        button(40, 361, 538, 78, 'Reset mirrors', api.resetMirrors)
+        button(
+          596,
+          361,
+          564,
+          78,
+          api.real() ? 'XR body · Room' : 'XR body · Virtual',
+          api.toggleBody,
+          api.real(),
+        )
+        label(40, 480, api.bodyStatus(), 28, muted)
+        button(40, 510, 371, 77, el('pairFeet').textContent, () => el('pairFeet').click())
+        button(425, 510, 370, 77, 'Calibrate pedals', () => el('calibrate').click())
+        button(809, 510, 351, 77, 'Clear pedals', () => el('clearPedals').click())
+        label(40, 621, el('cameraStatus').textContent, 29, '#7ce7c7')
+        label(40, 667, el('pedalStatus').textContent, 27, pale)
+      }
+      if (page === 0 || page === 2) {
+        label(40, 718, 'PAINT', 26, muted)
+        api.paintColors.forEach((hex, i) => {
+          const x = 150 + i * 85
+          const active = el('paint').value === hex
+          button(x, 688, 73, 58, '', () => api.applyPaint(hex), active)
+          rect(x + 7, 695, 59, 44, hex, active ? pale : null, 10)
+        })
+        button(1005, 688, 155, 58, 'Factory', () => api.applyPaint(null), false, 27)
+      } else
+        label(
+          40,
+          720,
+          el('stickThrottle').checked
+            ? 'Stick forward · Gas      Back · Brake or reverse      Wheel − / + · Shift'
+            : 'Touch a button or aim and pinch   /   XR shows your room',
+          26,
+          muted,
+        )
+      if (garage) {
+        button(40, 759, 453, 77, 'Recenter seat', () => api.tracking.center(false))
+        button(510, 759, 650, 77, 'Enter cockpit   ›', api.drive, 'primary', 37)
+      } else {
+        button(40, 759, 453, 77, 'Gears · ' + el('gearing').value, api.transmission)
+        button(
+          510,
+          759,
+          650,
+          77,
+          mode === 'ready' ? 'Start race' : mode === 'finish' ? 'Race again' : 'Resume',
+          api.run,
+          'primary',
+          37,
+        )
+      }
+    }
+    map.needsUpdate = true
+    dirty = false
+  }
+  function find(x, y) {
+    return zones.find((r) => hit(r, W / 2 + (x * W) / width, H / 2 - (y * W) / width))
+  }
+  function aim(s) {
+    if (!s.ray) return
+    ray.origin.copy(s.ray.position).applyMatrix4(matrix)
+    ray.direction.set(0, 0, -1).applyQuaternion(s.ray.orientation).transformDirection(matrix)
+    if (ray.origin.z < 0 || ray.direction.z > -0.06) return
+    ray.at(-ray.origin.z / ray.direction.z, point)
+    return find(point.x, point.y)
+  }
+  return {
+    show,
+    near(s) {
+      if (!mode) return false
+      return (s.tips ?? [s.p]).some((tip) => {
+        if (!tip) return false
+        point.copy(tip).applyMatrix4(matrix)
+        return (
+          Math.abs(point.z) < 0.085 && Math.abs(point.x) < width * 0.52 && Math.abs(point.y) < width * 0.38
+        )
+      })
+    },
+    get inSettings() {
+      return !!mode && page !== 0
+    },
+    get calibrating() {
+      return !!mode && page === 2
+    },
+    blocks(s) {
+      if (!mode) return false
+      point.copy(s.tip ?? s.p).applyMatrix4(matrix)
+      return (Math.abs(point.z) < 0.09 && !!find(point.x, point.y)) || !!aim(s)
+    },
+    update(g, dt) {
+      if (!mode) return
+      const info =
+        api.bodyStatus() +
+        el('cameraStatus').textContent +
+        el('pedalStatus').textContent +
+        api.mode() +
+        api.tracking.height
+      if (info !== status) {
+        status = info
+        dirty = true
+      }
+      if (dirty) draw()
+      lock = Math.max(0, lock - dt)
+      const { press, hover } = touch.sample(g.hands, matrix, find)
+      let active = press,
+        over = hover?.hit
+      for (const [i, p] of pointers.entries()) {
+        const s = g.hands[i].raw
+        const down = !!(s?.pinched || s?.buttons?.[0]?.pressed)
+        const rising = down && !p.down
+        p.down = down
+        p.dot.visible = false
+        if (!s || g.hands[i].target || hover?.i === i) continue
+        const item = aim(s)
+        if (!item) continue
+        p.dot.visible = true
+        p.dot.position.set(point.x / width, point.y / width, 0.008)
+        p.dot.material.color.setHex(down ? 0xff681b : 0xffffff)
+        over ??= item
+        if (rising && !active) active = { hit: item, i }
+      }
+      if (hovered !== (over?.id ?? '')) {
+        hovered = over?.id ?? ''
+        dirty = true
+      }
+      if (active && !lock) {
+        g.pulse(active.i, 0.45, 35)
+        lock = 0.19
+        active.hit.fn()
+        dirty = true
+      }
+      if (dirty && mode) draw()
+    },
+  }
+}

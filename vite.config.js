@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite'
+import { footLink } from './foot-link.mjs'
 import { networkInterfaces } from 'node:os'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, existsSync } from 'node:fs'
@@ -44,9 +45,12 @@ function getCerts() {
 
 export default defineConfig({
   base: './',
+  plugins: [footLink()],
   server: {
     host: '0.0.0.0',
     https: getCerts(),
   },
-  build: { rollupOptions: { output: { manualChunks: { three: ['three'] } } } },
+  build: {
+    rollupOptions: { input: ['index.html', 'feet.html'], output: { manualChunks: { three: ['three'] } } },
+  },
 })

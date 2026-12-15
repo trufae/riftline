@@ -1,6 +1,6 @@
 import { fleet } from './fleet.js'
 import { resetStunts, stuntStep } from './stunts.js'
-import { clamp, damp, mod, wrap, strike, shoulder } from './track.js'
+import { clamp, damp, mod, wrap, strike, shoulder, dirtAt } from './track.js'
 
 export const LAPS = 2
 export const STEP = 1 / 120
@@ -36,6 +36,7 @@ export class Car {
     resetStunts(this)
     const p = track.at(s, offset)
     this.s = s
+    this.dirt = dirtAt(track, s)
     this.x = p.x
     this.z = p.z
     this.h = p.h
@@ -135,9 +136,11 @@ export class Car {
     const gravity = -G * this.road.bank * Math.cos(this.h - this.road.h)
     // Snow sacrifices both acceleration and lateral grip. The winter tread
     // sheds some slush at speed but braking distances remain longer.
+    const rain = Math.max(0, wet - 0.6 * snow)
     const mu =
       this.model.grip *
-      (1.79 - 0.49 * wet - 0.68 * snow) *
+      (1.79 - 0.15 * rain - 0.974 * snow) *
+      (1 - 0.116 * this.dirt * (1 - snow)) *
       (Math.abs(this.road.offset) > this.trackWidth - 0.5 ? 0.72 : 1)
     const weight = MASS * G + 0.97 * u * u
     const frontLoad = clamp(
@@ -147,15 +150,18 @@ export class Car {
     )
     const rearLoad = weight - frontLoad
     const sign = clamp(u * 3, -1, 1)
+    // Reserve lateral grip when trail-braking or powering out of wet turns.
+    // Leave the dry setup, snow handling and deliberate handbrake slides alone.
+    const reserve = rain * (1 - this.hand) * clamp(Math.abs(delta * u * u) / 39, 0, 1)
     const fxF = clamp(
       0.24 * thrust - this.brake * 19400 * sign,
-      -frontLoad * mu * 0.91,
-      frontLoad * mu * 0.91,
+      -frontLoad * mu * (0.91 - 0.18 * reserve),
+      frontLoad * mu * (0.91 - 0.15 * reserve),
     )
     const fxR = clamp(
       0.76 * thrust - (this.brake * 13200 + this.hand * 13300) * sign,
-      -rearLoad * mu * (0.8 + 0.2 * this.hand),
-      rearLoad * mu * 0.86,
+      -rearLoad * mu * (0.8 + 0.2 * this.hand - 0.13 * reserve),
+      rearLoad * mu * (0.86 - 0.24 * reserve),
     )
     // Friction circles couple longitudinal traction and cornering at each contact axle.
     const slipF = Math.atan2(v + this.yaw * FRONT, Math.max(3, Math.abs(u))) - delta * clamp(u / 3, -1, 1)
@@ -166,7 +172,7 @@ export class Car {
       Math.sqrt(Math.max(0, (mu * rearLoad) ** 2 - fxR * fxR)) *
       (1 - 0.83 * this.hand)
     const sideF = fyF * Math.cos(delta) + fxF * Math.sin(delta)
-    const drag = 0.414 * u * Math.abs(u) + sign * (180 + (1 - gas) * this.rpm * 0.065)
+    const drag = 0.414 * u * Math.abs(u) + sign * (180 + this.dirt * 238 + (1 - gas) * this.rpm * 0.065)
     // Turbo jets and the magnetic loop rails work independently of tire traction.
     const jet = this.boost > 0 && u < 76 ? 18.5 * (1 - this.brake) * (1 - this.hand) : 0
     const rail = this.loopPitch ? Math.max(0, (30 - u) * 4) : 0
@@ -185,7 +191,8 @@ export class Car {
       (mu * G) / Math.max(3, Math.abs(u)),
     )
     const assist = this.airborne ? 0 : clamp((Math.abs(u) - 5) / 10, 0, 1) * (1 - this.hand)
-    this.yaw += clamp((desired - this.yaw) * 7.6 + slipR * 4, -3.4, 3.4) * dt * assist
+    const correction = (desired - this.yaw) * (7.6 + 4 * rain) + slipR * (4 + 3 * rain)
+    this.yaw += clamp(correction, -3.4, 3.4) * dt * assist
     this.yaw = clamp(this.yaw, -3.3, 3.3)
     this.skid =
       clamp((Math.max(Math.abs(slipF), Math.abs(slipR)) - 0.105) * 4 + this.hand, 0, 1) *
@@ -319,7 +326,12 @@ function cornerSpeed(c, track, wet, snow, pace) {
   for (let d = 0; d < 235; d += 9) {
     const bend = Math.abs(track.at(c.s + d).curve)
     if (bend < 0.001) continue
-    const corner = ((9.6 + c.id * 0.29) * pace * pace * (1 - 0.34 * wet - 0.37 * snow)) / bend
+    const corner =
+      ((9.6 + c.id * 0.29) *
+        pace *
+        pace *
+        (1 - 0.15 * wet - 0.48 * snow - 0.11 * dirtAt(track, c.s + d) * (1 - snow))) /
+      bend
     target = Math.min(target, Math.sqrt(corner + Math.max(0, d - 19) * (16 - 5 * wet - 6 * snow)))
   }
   return target
@@ -375,7 +387,10 @@ export class Race {
     this.lights = 0
     this.hits = []
     for (const b of track.bays) b.broken = false
-    this.cars = Array.from({ length: 6 }, (_, i) => new Car(track, i, fleet[i === 0 ? selection : i % 3]))
+    this.cars = Array.from(
+      { length: 6 },
+      (_, i) => new Car(track, i, fleet[i === 0 ? selection : i % fleet.length]),
+    )
     this.player = this.cars[0]
     this.player.damageRate = this.level.damage
     this.time = -3
@@ -410,6 +425,7 @@ export class Race {
           cmd = { ...input, gas: 0, brake: Math.max(input.brake, clamp(excess * 0.19, 0, 0.91)) }
       }
       if (ai) cmd.gas *= Math.min(1, this.level.pace)
+      c.dirt = dirtAt(this.track, c.s)
       c.drive(dt, cmd, wet, ai || this.auto, snow)
     }
     for (let i = 0; i < this.cars.length; i++) {

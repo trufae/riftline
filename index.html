@@ -42,6 +42,14 @@
       </symbol>
     </svg>
     <canvas id="view"></canvas>
+    <div id="playModes" hidden>
+      <button id="pit">Pause</button>
+      <button id="pitSettings">Settings</button>
+      <button id="webVR">VR</button>
+      <button id="webXR">XR</button>
+      <button id="backGarage">Garage</button>
+    </div>
+    <div id="notice" role="status" hidden></div>
     <main id="garage">
       <header>
         <div class="brand">
@@ -54,6 +62,7 @@
           >RIFTLINE
         </div>
         <nav>
+          <button id="enterXR" title="Mixed reality with room passthrough">Enter XR</button>
           <button id="options" aria-label="Settings" title="Settings">
             <svg viewBox="0 0 24 24">
               <path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10" />
@@ -82,7 +91,12 @@
       </section>
       <div class="carname">
         <button id="prev" aria-label="Previous car">‹</button>
+        <img id="carPhoto" alt="" hidden />
         <div><strong id="model"></strong><small id="spec"></small></div>
+        <label class="paintChip" title="Custom paint">
+          <input type="color" id="paint" aria-label="Car color" />
+          Paint
+        </label>
         <button id="next" aria-label="Next car">›</button>
       </div>
       <footer>
@@ -140,11 +154,27 @@
           </button>
         </div>
       </footer>
-      <div id="notice" role="status" hidden></div>
     </main>
     <dialog id="settings">
       <button class="dismiss" aria-label="Close settings">×</button>
       <h2>Settings</h2>
+      <h3>Car paint</h3>
+      <section id="paintTools">
+        <label class="paintChip"
+          >Custom<input type="color" id="pitPaint" aria-label="Custom car color"
+        /></label>
+        <div id="swatches"></div>
+        <button id="factory">Factory</button>
+      </section>
+      <h3>Driving controls</h3>
+      <section id="driving">
+        <label>Right-hand stick throttle<input id="stickThrottle" type="checkbox" /></label>
+        <p>
+          Steer with the wheel. Grip the silver stick, push forward to accelerate and pull back to brake. Hold
+          back at rest for reverse. Use the wheel’s − and + buttons for manual shifts.
+        </p>
+        <label>Automatic transmission<input id="automatic" type="checkbox" /></label>
+      </section>
       <h3 id="lightingTitle">Lighting</h3>
       <section id="lighting">
         <label
@@ -160,6 +190,7 @@
       </section>
       <h3>Graphics and sound</h3>
       <section id="visuals">
+        <label>Neon glow<input id="halos" type="checkbox" checked /></label>
         <label>Live mirrors<input id="mirrors" type="checkbox" checked /></label>
         <label>Moving reflections<input id="reflections" type="checkbox" checked /></label>
         <label>Ray-traced local reflections<input id="trace" type="checkbox" checked /></label>
@@ -168,7 +199,16 @@
         <label>Boost streaks and body motion<input id="motion" type="checkbox" checked /></label>
         <label>V8 sound on every car<input id="v8" type="checkbox" checked /></label>
         <label>Fox charm<input id="toy" type="checkbox" checked /></label>
+        <label>Show my real body in XR<input id="roomBody" type="checkbox" /></label>
+        <label>Use available leg and foot poses<input id="bodyPose" type="checkbox" checked /></label>
       </section>
+      <h3>Foot camera</h3>
+      <p>
+        Point a laptop or phone camera at your feet. Open <b>/feet.html</b> on the same game server from that
+        device. Video stays on the camera device.
+      </p>
+      <div class="pedalTools"><button id="pairFeet">Pair camera</button></div>
+      <p id="cameraStatus" role="status">Camera off</p>
       <h3>Foot pedals</h3>
       <p>
         Use pedals mapped to W and S, or calibrate a gamepad-style pair with separate axes. Release both,
@@ -183,14 +223,25 @@
     <dialog id="guide">
       <button id="close" aria-label="Close controls">×</button>
       <h2>Controls</h2>
+      <h3>Garage and seat fit</h3>
+      <p>
+        Enter VR or XR to choose a car, circuit and settings in the headset. Touch through a button or point
+        and pinch. In the cockpit, sit back, use Recenter seat and adjust the height with − and +. To see your
+        lap in mixed reality, select XR and switch Body to Room.
+      </p>
+      <p>
+        Use MENU, B or two pinches near your chest for one second to pause and switch between Web, VR and XR.
+        Garage leaves the current race. If the browser requests a second tap, choose the new mode again.
+      </p>
       <h3>Quest 3 · seated</h3>
       <p>
         Face forward when entering VR. Pinch or curl your fingers near each side of the wheel. With Touch,
         hold grip or trigger. Orange means in reach. Green means grabbed.
       </p>
       <p>
-        Turn the rim to steer. Neutral is about 40 cm in front of your headset. Push or pull 5 cm for full
-        throttle or braking. Keep your left hand on the wheel while you release your right.
+        Turn the rim to steer. In Settings, enable Right-hand stick throttle to drive with the silver stick
+        and steer with the wheel. In wheel mode, neutral is about 40 cm in front of your headset. Push or pull
+        5 cm for full throttle or braking. Keep your left hand on the wheel while you release your right.
       </p>
       <p>
         In automatic, pull back with the right hand on the wheel or stick to brake. In manual, push the silver
@@ -204,11 +255,13 @@
       </p>
       <p>
         Hold both hands above eye level for one second. Open hands recover the car, two pinches recenter your
-        seat. On Touch, X recenters, Y recovers and B exits.
+        seat. On Touch, X recenters and Y recovers. To aim any mirror, grab its edge or point and pinch, move
+        your hand, then release.
       </p>
       <p>
-        Tap the three switches under the map with your index fingertip or controller. LOW and HI toggle the
-        lights. A/M switches transmission. The three stunt circuits turn the entire cockpit upside down.
+        Touch the switches under the map with a fingertip or controller. LOW and HI toggle the lights. A/M
+        switches transmission. The orange wheel buttons open the menu on the left and toggle the lights on the
+        right. The three stunt circuits turn the entire cockpit upside down.
       </p>
       <h3>Difficulty</h3>
       <p>
@@ -219,9 +272,9 @@
       <p>
         <b>W A S D</b> or arrows drive &nbsp; · &nbsp; <b>Q / E</b> shift &nbsp; · &nbsp;
         <b>Space</b> handbrake<br /><b>R</b> recover &nbsp; · &nbsp; <b>P</b> pause &nbsp; · &nbsp;
-        <b>Esc</b> garage &nbsp; · &nbsp; Drag to look<br /><b>L / K</b> lights and high beams &nbsp; · &nbsp;
-        <b>T</b> transmission<br />Hold <b>S / ↓</b> after stopping to reverse. Hold <b>W / ↑</b> to drive
-        forward.
+        <b>Esc</b> pause / resume &nbsp; · &nbsp; Drag to look<br /><b>L / K</b> lights and high beams &nbsp;
+        · &nbsp; <b>T</b> transmission<br />Hold <b>S / ↓</b> after stopping to reverse. Hold <b>W / ↑</b> to
+        drive forward.
       </p>
       <button id="ok">
         Got it <svg><use href="#arrow" /></svg>
