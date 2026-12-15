@@ -9,8 +9,7 @@ const MASS = 1390,
   FRONT = 1.18,
   REAR = 1.49,
   G = 9.81
-const HALF_WIDTH = 0.945,
-  HALF_LENGTH = 2.18
+const maxRadius = Math.max(...fleet.map(({ chassis }) => Math.hypot(chassis.halfWidth, chassis.halfLength)))
 const rpmAt = (speed, gear, model) =>
   (Math.abs(speed * model.ratios[gear]) * model.final * 30) / (Math.PI * 0.332)
 export const idle = () => ({ steer: 0, gas: 0, brake: 0, hand: 0, shift: 0, pull: 0, stop: 0, stick: 0 })
@@ -224,14 +223,12 @@ function axes(c) {
   const x = Math.cos(c.h),
     z = Math.sin(c.h)
   return [
-    [x, z, HALF_WIDTH],
-    [z, -x, HALF_LENGTH],
+    [x, z, c.model.chassis.halfWidth],
+    [z, -x, c.model.chassis.halfLength],
   ]
 }
 function radius(b, nx, nz) {
-  return (
-    Math.abs(b[0][0] * nx + b[0][1] * nz) * HALF_WIDTH + Math.abs(b[1][0] * nx + b[1][1] * nz) * HALF_LENGTH
-  )
+  return Math.abs(b[0][0] * nx + b[0][1] * nz) * b[0][2] + Math.abs(b[1][0] * nx + b[1][1] * nz) * b[1][2]
 }
 function support(c, base, nx, nz) {
   let x = c.x,
@@ -280,7 +277,7 @@ function resolve(a, b, nx, nz, px, pz, depth) {
 function collide(a, b) {
   const dx = a.x - b.x,
     dz = a.z - b.z
-  if (dx * dx + dz * dz > 23 || Math.abs(a.elevation - b.elevation) > 1.38) return
+  if (dx * dx + dz * dz > 4 * maxRadius ** 2 || Math.abs(a.elevation - b.elevation) > 1.38) return
   const A = axes(a),
     B = axes(b)
   let depth = Infinity,
@@ -304,7 +301,7 @@ function collide(a, b) {
 }
 function barrier(c, track) {
   const p = c.road
-  if (Math.abs(p.offset) < track.width - 2.45) return
+  if (Math.abs(p.offset) < track.width - maxRadius) return
   const sign = -Math.sign(p.offset),
     nx = sign * Math.cos(p.h),
     nz = sign * Math.sin(p.h)
@@ -387,10 +384,7 @@ export class Race {
     this.lights = 0
     this.hits = []
     for (const b of track.bays) b.broken = false
-    this.cars = Array.from(
-      { length: 6 },
-      (_, i) => new Car(track, i, fleet[i === 0 ? selection : i % fleet.length]),
-    )
+    this.cars = Array.from({ length: 6 }, (_, i) => new Car(track, i, fleet[(selection + i) % fleet.length]))
     this.player = this.cars[0]
     this.player.damageRate = this.level.damage
     this.time = -3

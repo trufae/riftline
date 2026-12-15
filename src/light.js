@@ -44,7 +44,14 @@ const periods = {
 export function daylight(root, track, scene) {
   const sun = new T.DirectionalLight(),
     ambient = new T.HemisphereLight()
-  root.add(ambient, sun)
+  root.add(ambient, sun, sun.target)
+  // Fit the static shadow frustum around one car. No shadow pass in a race.
+  Object.assign(sun.shadow.camera, { left: -3.5, right: 3.5, top: 3.5, bottom: -3.5, near: 86, far: 113 })
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.mapSize.set(1024, 1024)
+  sun.shadow.bias = -0.00015
+  sun.shadow.normalBias = 0.007
+  let caster, shadowPeriod
   const fog = (scene.fog = new T.FogExp2(0xbdd7eb, 0.002))
   const uniforms = {
     sky: { value: photo(track.sky) },
@@ -90,6 +97,17 @@ export function daylight(root, track, scene) {
   let previous = ''
   return {
     sky,
+    dispose: () => sun.shadow.dispose(),
+    showroomShadow(car) {
+      sun.castShadow = !!car
+      if (car === caster && shadowPeriod === previous) return false
+      caster = car
+      shadowPeriod = previous
+      if (!car) return false
+      sun.target.position.copy(car.position)
+      sun.position.copy(car.position).addScaledVector(uniforms.sunDir.value, 100)
+      return true
+    },
     update(center, time, weather, { sunlight, warmth }) {
       const { rain, snow, mist, period, night } = weather
       const light = periods[period]
@@ -107,9 +125,9 @@ export function daylight(root, track, scene) {
         uniforms.sky.value = photo(name)
         uniforms.sky.value.mapping = T.EquirectangularReflectionMapping
         scene.environment = uniforms.sky.value
-        sun.position.set(...light.dir)
+        uniforms.sunDir.value.set(...light.dir).normalize()
+        sun.position.copy(sun.target.position).addScaledVector(uniforms.sunDir.value, 100)
         ambient.groundColor.setHex(night ? 0x464466 : 0x9e8776)
-        uniforms.sunDir.value.copy(sun.position).normalize()
         uniforms.tint.value.set(...light.tint)
         dryFog.setHex(light.fog)
       }
@@ -149,9 +167,12 @@ export function headlamps(rig) {
   reverse.position.set(0, 0.61, 2.24)
   reverse.target.position.set(0, -0.36, 5.3)
   rig.add(reverse, reverse.target)
-  return (level, night, backing) => {
+  return (level, night, backing, chassis) => {
+    const [x, y, z] = chassis.lamps
+    reverse.position.z = chassis.tail[2]
     reverse.intensity = backing ? 17 : 0
     for (const light of beams) {
+      light.position.set(Math.sign(light.position.x) * x, y, z)
       light.intensity = level === 0 ? 0 : level === 1 ? 116 : 245
       light.angle = level === 2 ? 0.224 : 0.32
       light.distance = level === 2 ? 128 : 68

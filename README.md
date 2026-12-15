@@ -2,7 +2,7 @@
 
 An original seated racing game for Quest 3, built with Three.js and WebXR like the neighboring r3 project. Race five rivals for two laps. All textures, audio and game code load from the game server.
 
-![Black Mustang Boss 429 and the car paint selector](docs/garage.jpg)
+![Porsche 911 GT3 R on Frostwood Run](docs/garage.jpg)
 
 ## Start playing
 
@@ -59,6 +59,10 @@ The driver has a torso, harness and articulated arms, knees and ankles. In Seat 
 
 ## Cars and races
 
+Each car has its own body, wheelbase, track widths, wheels and collision dimensions. The hood and rear deck you see from the seat come from the garage model. The six drivers on the grid always have different cars.
+
+![All seven in-game cars from the front quarter, side and rear quarter](docs/lineup.jpg)
+
 Use **Paint** beside the car name to pick any color on Web. The **Race** and **Driver** panels in the headset offer ten swatches. Each car remembers its own finish. Choose **Factory** in Settings on Web or next to the headset swatches to restore the original color. Paint applies to the body, hood and mirror housings while the racing stripes retain their own colors.
 
 | Car | Drivetrain | Character |
@@ -94,7 +98,7 @@ Dynamic weather brings snow to Alpine Crest and Frostwood Run, with rain and fog
 
 ## Rendering and build
 
-Settings can disable neon glow, the three live mirrors, moving reflections, ray-traced reflections, extended draw distance, particles, boost streaks, suspension motion intensity and the swinging fox. For better performance, try disabling ray-traced reflections and extended distance first. The renderer combines rasterization with an updating environment cubemap and a secondary reflection ray against simplified nearby vehicles, storefronts and vegetation. Each mirror reflects the live viewer position across its own glass. Each eye samples the reflection using its own sightline and the depth of the reflected scenery. The mirrors share a budget of one scene capture per frame, prioritizing the direction you face. The scene uses a mix of scanned material maps, photography, generated meshes and procedural detailing.
+Settings can disable neon glow, the three live mirrors, moving reflections, ray-traced reflections, extended draw distance, particles, boost streaks, suspension motion intensity and the swinging fox. For better performance, try disabling ray-traced reflections and extended distance first. The renderer combines rasterization with an updating environment cubemap and a secondary reflection ray against simplified nearby vehicles, storefronts and vegetation. Each mirror reflects the live viewer position across its own glass. Each eye samples the reflection using its own sightline and the depth of the reflected scenery. The mirrors share a budget of one scene capture per frame, prioritizing the direction you face. The garage caches the selected car’s sun shadow. The forests use instanced conifers with tapered trunks and staggered branches. Distant trees switch to simpler 3D crowns, and snow settles on the upper branches.
 
 The 120 Hz physics simulation models combined tire forces, load transfer, assisted steering, banking and yaw, oriented-box contact impulses, ballistic ramps and a track-relative loop. Suspension and the charm use damped springs. These are arcade physics. Vehicle deformation and building destruction are localized. Physical Quest comfort, sustained frame rate and peripheral compatibility still need hardware evaluation.
 

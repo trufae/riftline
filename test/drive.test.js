@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { Gestures, WHEEL, STICK, RADIUS } from '../src/controls.js'
 import { Track, dirtAt } from '../src/track.js'
+import { fleet } from '../src/fleet.js'
 import { Race, STEP, idle } from '../src/race.js'
 
 test('wheel, one-handed shifts, lift brake and tracking loss', () => {
@@ -196,5 +197,14 @@ test('gravel transitions repeat each lap and stay clear of the loop', () => {
       assert.equal(dirtAt(t, (a + b) / 2 + t.length), 1)
       assert.ok(dirtAt(t, b) < 1e-8)
     }
+  }
+})
+
+test('every player selection gets five distinct rival bodies', () => {
+  const track = new Track(0)
+  for (const [index, model] of fleet.entries()) {
+    const race = new Race(track, true, index)
+    assert.equal(race.player.model, model)
+    assert.equal(new Set(race.cars.map((c) => c.model.chassis.body)).size, 6)
   }
 })

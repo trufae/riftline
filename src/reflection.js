@@ -67,15 +67,15 @@ vec3 reflectedWorld(vec3 o, vec3 ray){
 export function bodyPaint(color, grain = null) {
   const paint = new T.MeshPhysicalMaterial({
     color,
-    metalness: 0,
-    roughness: 0.48,
+    metalness: 0.23,
+    roughness: 0.398,
     roughnessMap: grain,
-    clearcoat: 0.1,
-    clearcoatRoughness: 0.39,
-    specularIntensity: 0.38,
+    clearcoat: 0.32,
+    clearcoatRoughness: 0.184,
+    specularIntensity: 0.56,
     side: T.DoubleSide,
   })
-  return reflective(paint, 0.21, 'paint')
+  return reflective(paint, 0.294, 'paint')
 }
 export function reflective(material, strength, surface = 'glass') {
   const painted = surface === 'paint'
@@ -83,6 +83,43 @@ export function reflective(material, strength, surface = 'glass') {
   material.onBeforeCompile = function (shader, renderer) {
     before.call(this, shader, renderer)
     Object.assign(shader.uniforms, uniforms)
+    if (painted) {
+      // A translucent colour coat over a fine metallic base. Dark pigments
+      // retain a softer finish, including when a player repaints the car.
+      shader.vertexShader =
+        'varying float panelHeight;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\n panelHeight=position.y;',
+        )
+      shader.fragmentShader =
+        'varying float panelHeight;\n' +
+        shader.fragmentShader
+          .replace(
+            '#include <color_fragment>',
+            `
+          #include <color_fragment>
+          float baseLuma=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+          float flakeStrength=smoothstep(.002,.119,baseLuma);
+          diffuseColor.rgb*=mix(.42,.91,smoothstep(.04,.93,panelHeight));
+        `,
+          )
+          .replace(
+            '#include <metalnessmap_fragment>',
+            `
+          #include <metalnessmap_fragment>
+          metalnessFactor*=flakeStrength;
+        `,
+          )
+          .replace(
+            '#include <lights_physical_fragment>',
+            `
+          #include <lights_physical_fragment>
+          material.clearcoat*=mix(.2,1.,flakeStrength);
+          material.specularColor*=mix(.64,1.,flakeStrength);
+        `,
+          )
+    }
     shader.fragmentShader =
       trace +
       shader.fragmentShader.replace(
@@ -99,10 +136,24 @@ export function reflective(material, strength, surface = 'glass') {
           painted
             ? `
         float pigment=smoothstep(.002,.12,max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)));
-        float glint=(.025+.58*fresnel)*mix(.38,1.,pigment)*(1.+.47*rlWet);
+        float glint=(.143+.746*fresnel)*mix(.14,1.,pigment)*(1.+.37*rlWet);
+        float sky=clamp(ray.y*.5+.5,0.,1.);
+        float roll=mix(.34,1.,smoothstep(.32,.68,sky));
+        outgoingLight*=mix(.92,roll,flakeStrength*.77);
+        outgoingLight+=light*diffuseColor.rgb*rlFactor*.53;
         outgoingLight=mix(outgoingLight,light,rlFactor*glint);`
             : 'outgoingLight=mix(outgoingLight,light,clamp(rlFactor*(.37+fresnel),0.,.9));'
         }
+      }
+      ${
+        painted
+          ? `
+      // Compress highlights in linear light while preserving the pigment hue.
+      float peak=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
+      float shoulder=max(peak-.62,0.);
+      outgoingLight*=(min(peak,.62)+.38*shoulder/(.38+shoulder))/max(.00001,peak);
+      `
+          : ''
       }
       #include <opaque_fragment>`,
       )
@@ -139,7 +190,16 @@ export function reflections() {
         for (const v of vehicles) {
           if (!v.root.visible || v.root.position.distanceToSquared(rig.position) > 75 ** 2) continue
           forward.set(0, 0, -1).applyQuaternion(v.root.quaternion)
-          add(v.root.position, Math.atan2(forward.x, -forward.z), 0.96, 0.68, 2.18, v.color, 0)
+          const { halfWidth, halfLength, height } = v.chassis
+          add(
+            v.root.position,
+            Math.atan2(forward.x, -forward.z),
+            halfWidth,
+            height / 2,
+            halfLength,
+            v.color,
+            0,
+          )
         }
         for (const o of world.objects) {
           if (i >= limit) break

@@ -15,8 +15,6 @@ The panoramic photography and texture maps are [CC0 assets from Poly Haven](http
 | [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004) | Dario Barresi and Charlotte Baglioni |
 | [Clay Roof Tiles](https://polyhaven.com/a/clay_roof_tiles) | Amal Kumar |
 
-The conifer atlas is from [High-res tree textures by rubberduck](https://opengameart.org/content/high-res-tree-textures), released under CC0.
-
 The game uses [Three.js](three.txt) and the [Barlow](barlow.txt) and [Barlow Condensed](barlow-condensed.txt) fonts. Their licenses accompany this file.
 
 ## Additional CC0 textures and skies

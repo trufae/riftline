@@ -14,6 +14,7 @@ import {
   photo,
   bake,
 } from './mesh.js'
+import { conifers } from './conifers.js'
 import { daylight, snowfall } from './light.js'
 import { reflective } from './reflection.js'
 import { festival } from './festival.js'
@@ -132,7 +133,7 @@ function pavement(parent, track) {
   }
   const pavementMesh = geometry(pos, uv, index, colors)
   pavementMesh.setAttribute('earth', new T.Float32BufferAttribute(dirt, 1))
-  mesh(parent, pavementMesh, road)
+  mesh(parent, pavementMesh, road).receiveShadow = true
   ribbon(parent, track, stripe, [-0.069, 0.012], [0.069, 0.012], 10)
   const rail = new T.MeshStandardMaterial({
     color: 0xb4bdc4,
@@ -225,29 +226,6 @@ function pavement(parent, track) {
     }
   }
   return { road, soil, groundMap: soil.map }
-}
-
-// A layered, cutout tree atlas keeps the forest to one draw per stand.
-function foliage() {
-  const map = photo('tree_collection_1K', true, 'png')
-  return new T.MeshLambertMaterial({ map, alphaTest: 0.32, side: T.DoubleSide, color: 0xd9ffd6 })
-}
-function conifer(parent, mat, rng, height) {
-  // Select an individual photographed tree in the CC0 atlas.
-  const [l, r] = [
-    [0, 0.155],
-    [0.16, 0.299],
-    [0.631, 0.778],
-    [0.781, 0.869],
-    [0.87, 1],
-  ][Math.floor(rng() * 5)]
-  const a = rng() * 0.83
-  for (const angle of [a, a + Math.PI * 0.5]) {
-    const card = plane(parent, mat, 0, height * 0.5, 0, height * 3.082 * (r - l), height)
-    card.rotation.y = angle
-    const uv = card.geometry.attributes.uv
-    for (let i = 0; i < 4; i++) uv.setX(i, mix(l, r, uv.getX(i)))
-  }
 }
 
 function facade(city, rng) {
@@ -421,7 +399,7 @@ function scenery(scene, track, halos) {
     w = track.width
   const city = track.id === 1 || track.id === 3,
     town = track.id === 2
-  const tree = foliage()
+  const tree = conifers()
   const signals = [-1, 1].map((s) => banner(s > 0 ? '❯' : '❮', '#ffb816', '#101116', 128))
   const materials = {
     windows: facade(city, rng),
@@ -486,7 +464,9 @@ function scenery(scene, track, halos) {
       if (track.id === 0 && side === 1 && (start === 0 || end > track.length - 70)) {
         for (let i = 0; i < 34; i++) {
           const g = anchor(start + i * 3.1, w + 11 + rng() * 5, -1.7)
-          conifer(g, tree, rng, 4 + rng() * 3)
+          tree.plant(g, rng, 4 + rng() * 3)
+          const back = anchor(start + i * 3.1 + rng() * 2, w + 16 + rng() * 3, -3.5)
+          tree.plant(back, rng, 6.1 + rng() * 3.3)
         }
       }
       for (let k = 0; k < (city ? 3 : town ? 6 : 42); k++) {
@@ -500,7 +480,7 @@ function scenery(scene, track, halos) {
           continue
         const h = city || town ? 4 + rng() * 4 : 6 + rng() * 16
         const g = anchor(s, dist, dist > w + 14 ? -4 : -0.39)
-        conifer(g, tree, rng, h)
+        tree.plant(g, rng, h)
       }
     }
     if (town && start % 560 === 0) {
@@ -517,6 +497,7 @@ function scenery(scene, track, halos) {
     }
     halos.collect(part)
     bake(part)
+    tree.flush(part)
     chunks.push({ part, s: (start + end) * 0.5 })
   }
   const gate = group(scene)
@@ -535,8 +516,8 @@ function scenery(scene, track, halos) {
     }
   halos.collect(gate)
   bake(gate)
-  const animate = track.stunt ? festival(scene, track, chunks, tree, conifer, halos) : null
-  const roadsideProps = roadside(scene, track, materials, tree, conifer)
+  const animate = track.stunt ? festival(scene, track, chunks, tree, halos) : null
+  const roadsideProps = roadside(scene, track, materials, tree)
   return { chunks, animate, roadsideProps, tree }
 }
 
@@ -555,12 +536,15 @@ export function createWorld(scene, track) {
   const halos = neon(root, track)
   const { chunks, animate, roadsideProps, tree } = scenery(root, track, halos)
   const glowLights = halos.finish()
-  const colors = new T.Color(0xd9ffd6),
-    snowColor = new T.Color(0xe4f6ff)
   let winter = false
   return {
     root,
     sky: light.sky,
+    dispose() {
+      tree.dispose()
+      light.dispose()
+    },
+    showroomShadow: light.showroomShadow,
     objects: roadsideProps.objects,
     update(s, center, time, weather, race, settings) {
       const { wet, rain, snow, night } = weather
@@ -575,10 +559,7 @@ export function createWorld(scene, track) {
         winter = snow > 0.16
         if (groundMap) soil.map = winter ? photo('snow_02_diff') : groundMap
       }
-      tree.color
-        .copy(colors)
-        .lerp(snowColor, snow)
-        .multiplyScalar(1 + snow * 1.35)
+      tree.update(center, snow)
       road.roughness = mix(0.96, 0.35, wet)
       road.metalness = mix(0.04, 0.27, wet)
       road.color.setScalar(track.id === 5 ? 3.5 : 1.04 - 0.36 * wet)

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { box, group, plane, cyl, rod, mesh, glow, bake, V } from './mesh.js'
+import { box, group, plane, cyl, mesh, glow, bake, V } from './mesh.js'
 import { random, clamp } from './track.js'
 
 function storefront(g, type, windows, material, signs, rng) {
@@ -29,7 +29,7 @@ function storefront(g, type, windows, material, signs, rng) {
   }
   return front
 }
-export function roadside(root, track, materials, tree, conifer) {
+export function roadside(root, track, materials, tree) {
   const rng = random(track.seed * 7),
     objects = []
   for (const b of track.bays) {
@@ -38,7 +38,7 @@ export function roadside(root, track, materials, tree, conifer) {
     if (p.q) g.quaternion.copy(p.q)
     else g.rotation.y = -p.h
     g.rotateY(-b.side * Math.PI * 0.5)
-    let front
+    let front, treeHeight
     const tint =
       b.type === 'tree' ? 0x365335 : b.type === 'sweet' ? 0xfa468b : track.id === 3 ? 0x5154c5 : 0x8c949d
     if (b.type === 'building') {
@@ -48,19 +48,7 @@ export function roadside(root, track, materials, tree, conifer) {
       front = group(g, 0, 0.41)
       if (b.type === 'tree') {
         cyl(g, 0x644b35, 0, 0.23, 0, 0.41, 0.54, 0.79, 9)
-        cyl(front, 0x503522, 0, 2.53, 0, 0.23, 0.39, 5.1, 11)
-        const crown = group(front, 0, 1.5, 0)
-        conifer(crown, tree, rng, 12 + rng() * 6)
-        for (let i = 0; i < 12; i++) {
-          const a = i * 2.39
-          rod(
-            front,
-            0x432916,
-            V(0, 2.3 + i * 0.3, 0),
-            V(Math.cos(a) * 1.51, 2.6 + i * 0.3, Math.sin(a) * 1.51),
-            0.078,
-          )
-        }
+        treeHeight = 12 + rng() * 6
       } else {
         cyl(front, 0xfabccf, 0, 2, 0, 0.28, 0.26, 5)
         mesh(front, new T.SphereGeometry(1.63, 18, 12), tint, 0, 5, 0)
@@ -69,7 +57,8 @@ export function roadside(root, track, materials, tree, conifer) {
     }
     g.remove(front)
     bake(g)
-    bake(front)
+    if (treeHeight) tree.falling(front, treeHeight)
+    else bake(front)
     g.add(front)
     objects.push({ b, g, front, tint, pos: V(p.x, p.y, p.z), fall: 0 })
   }

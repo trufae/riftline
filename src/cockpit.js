@@ -59,26 +59,70 @@ function instruments(panel, race, weather) {
     car = race.player
   c.fillStyle = '#070d13'
   c.fillRect(0, 0, 1024, 480)
-  c.beginPath()
-  c.arc(512, 250, 217, Math.PI, Math.PI * 2)
-  c.strokeStyle = '#1f2c37'
-  c.lineWidth = 19
-  c.stroke()
-  const rpm = car.rpm / 8000
-  for (let i = 0; i < 64; i++) {
-    const a = Math.PI * (1 + i / 63)
-    const outer = 221,
-      inner = i % 8 ? 204 : 192
-    c.strokeStyle = i > rpm * 64 ? '#354553' : i > 51 ? '#ff3e1e' : '#f9eacf'
-    c.lineWidth = 6
+  const rpm = Math.min(1, car.rpm / 8000)
+  const { chassis, accent } = car.model
+  const flat = chassis.race || chassis.body === 'vela'
+  const speed = Math.round(Math.abs(car.speed) * 3.6)
+  if (flat) {
+    // The top strip is visible above the rim at the default seat height.
+    for (let i = 0; i < 24; i++) {
+      const red = i >= 20,
+        height = 18 + i * 0.9
+      c.fillStyle = i >= rpm * 24 ? '#26303b' : red ? '#ff3e1e' : i > 15 ? '#ffce44' : '#4cf19e'
+      c.fillRect(371 + i * 12, 73 - height, 9, height)
+    }
+    text(c, 225, 77, speed, 66)
+    text(c, 312, 72, 'KM/H', 29, '#c0cbd8')
+    text(c, 762, 73, Math.round(car.rpm) + ' RPM', 39, accent)
+  } else if (chassis.body === 'fastback') {
+    for (let i = 0; i <= 40; i++) {
+      const a = Math.PI * (1 + i / 40)
+      const mark = i % 5 === 0,
+        ink = i >= 34 ? '#fa6d36' : '#ffe6b4'
+      const inner = mark ? 198 : 212
+      c.strokeStyle = ink
+      c.lineWidth = mark ? 5 : 3
+      c.beginPath()
+      c.moveTo(512 + inner * Math.cos(a), 254 + inner * Math.sin(a))
+      c.lineTo(512 + 224 * Math.cos(a), 254 + 224 * Math.sin(a))
+      c.stroke()
+      if (mark) text(c, 512 + 177 * Math.cos(a), 261 + 177 * Math.sin(a), i / 5, 27, ink)
+    }
     c.beginPath()
-    c.moveTo(512 + inner * Math.cos(a), 250 + inner * Math.sin(a))
-    c.lineTo(512 + outer * Math.cos(a), 250 + outer * Math.sin(a))
+    c.arc(512, 254, 232, Math.PI, 2 * Math.PI)
+    c.lineWidth = 4
+    c.strokeStyle = '#927963'
     c.stroke()
-    if (i % 8 === 0) text(c, 512 + 175 * Math.cos(a), 259 + 175 * Math.sin(a), i / 8, 27, '#c5ced8')
+    const angle = Math.PI * (1 + rpm)
+    c.strokeStyle = '#ff4e21'
+    c.lineWidth = 9
+    c.beginPath()
+    c.moveTo(512 + 131 * Math.cos(angle), 254 + 131 * Math.sin(angle))
+    c.lineTo(512 + 231 * Math.cos(angle), 254 + 231 * Math.sin(angle))
+    c.stroke()
+  } else {
+    c.beginPath()
+    c.arc(512, 250, 217, Math.PI, Math.PI * 2)
+    c.strokeStyle = '#1f2c37'
+    c.lineWidth = 19
+    c.stroke()
+    for (let i = 0; i < 64; i++) {
+      const a = Math.PI * (1 + i / 63)
+      const outer = 221,
+        inner = i % 8 ? 204 : 192
+      c.strokeStyle = i > rpm * 64 ? '#354553' : i > 51 ? '#ff3e1e' : '#f9eacf'
+      c.lineWidth = 6
+      c.beginPath()
+      c.moveTo(512 + inner * Math.cos(a), 250 + inner * Math.sin(a))
+      c.lineTo(512 + outer * Math.cos(a), 250 + outer * Math.sin(a))
+      c.stroke()
+      if (i % 8 === 0) text(c, 512 + 175 * Math.cos(a), 259 + 175 * Math.sin(a), i / 8, 27, '#c5ced8')
+    }
   }
-  text(c, 512, 235, Math.round(Math.abs(car.speed) * 3.6), 158)
-  text(c, 512, 278, 'KM/H', 34, '#c0cbd8')
+  if (!flat) {
+    text(c, 512, 235, speed, 158)
+    text(c, 512, 278, 'KM/H', 34, '#c0cbd8')
+  }
   text(c, 91, 102, 'POS', 35, '#9babbf')
   text(c, 73, 185, race.rank + ' / 6', 51)
   text(c, 68, 238, 'L' + Math.max(1, car.lap) + ' / ' + LAPS, 34, '#ff6926')
@@ -99,8 +143,8 @@ function instruments(panel, race, weather) {
         ? 'HANDBRAKE'
         : car.damage > 0.16
           ? 'DAMAGE  ' + Math.round(car.damage * 100) + '%'
-          : 'R I F T L I N E',
-    34,
+          : car.model.name.toUpperCase(),
+    32,
     car.hand > 0.2 || car.damage > 0.16 ? '#ff501b' : '#bbc4cd',
   )
   for (const [x, v, ink] of [
@@ -150,13 +194,131 @@ function navigation(panel, race) {
   map.needsUpdate = true
 }
 
-function createWheel(parent, leather) {
+// The 9 and 3 o'clock grip centres and switch planes stay fixed for hand tracking.
+function wheelTrim(model, leather, carbon) {
+  const { body, race } = model.chassis
+  const vintage = body === 'fastback',
+    gt = body === 'bison',
+    rally = body === 'vector'
+  const flat = race || body === 'vela'
+  const trimRoot = group()
+  const color = new T.Color(model.accent).getHex()
+  const top = { neunelf: 0.133, mustangGT: 0.148, maranello: 0.119, vela: 0.151 }[body] ?? RADIUS
+  const bottom = flat ? top - 0.008 : RADIUS
+  function loop(radius, z, mat, r) {
+    const pts = Array.from({ length: 96 }, (_, i) => {
+      const a = (i / 96) * 2 * Math.PI
+      const x = Math.sin(a),
+        y = Math.cos(a)
+      const h = y > 0 ? top : bottom
+      // Blend the edges into a flattened top and bottom with rounded corners.
+      const ry = flat ? (y * h) / ((0.61 * x) ** 4 + y ** 4) ** 0.25 : RADIUS * y
+      return V(radius * x, (ry * radius) / RADIUS, z)
+    })
+    mesh(trimRoot, new T.TubeGeometry(new T.CatmullRomCurve3(pts, true), 96, r, 10, true), mat)
+  }
+  loop(RADIUS, 0, vintage ? 0x68351b : leather, vintage ? 0.014 : 0.018)
+  loop(RADIUS - 0.013, vintage ? 0.005 : 0.011, vintage ? silver : gt ? trim : color, 0.00165)
+  if (!vintage) box(trimRoot, color, 0, top, 0, 0.018, 0.039, 0.037, 0.005)
+  if (flat) {
+    box(trimRoot, carbon, 0, 0, 0.002, 0.175, 0.133, 0.037, 0.017)
+    for (const s of [-1, 1]) {
+      const post = group(trimRoot, s * 0.055, -bottom * 0.61)
+      post.rotation.z = s * 0.235
+      box(post, carbon, 0, 0, 0, 0.027, bottom * 0.802, 0.017, 0.007)
+      box(post, color, 0, 0, 0.01, 0.004, bottom * 0.695, 0.002)
+      for (const y of [-0.038, 0.042]) {
+        cyl(trimRoot, silver, s * 0.061, y, 0.022, 0.0045, 0.0045, 0.005, 6).rotation.x = Math.PI / 2
+        cyl(trimRoot, black, s * 0.061, y, 0.025, 0.002, 0.002, 0.002, 6).rotation.x = Math.PI / 2
+      }
+      const dial = group(trimRoot, s * 0.042, -0.031, 0.026)
+      cyl(dial, trim, 0, 0, 0, 0.016, 0.018, 0.014, 16).rotation.x = Math.PI / 2
+      torus(dial, s > 0 ? color : silver, 0, 0, 0.008, 0.014, 0.0014, 24)
+      box(dial, white, 0, 0.006, 0.009, 0.002, 0.012, 0.002).rotation.z = -s * 0.217
+    }
+    box(trimRoot, black, 0, 0.021, 0.022, 0.107, 0.068, 0.009, 0.004)
+  } else {
+    if (vintage) {
+      for (const angle of [0, Math.PI * 0.635, -Math.PI * 0.635]) {
+        const arm = group(trimRoot)
+        arm.rotation.z = angle
+        box(arm, silver, 0, -0.106, 0, 0.038, 0.129, 0.012, 0.005)
+        for (let i = 0; i < 3; i++)
+          cyl(arm, black, 0, -0.081 - i * 0.03, 0.006, 0.01 - i * 0.001, 0.01, 0.003, 20).rotation.x =
+            Math.PI / 2
+      }
+      torus(trimRoot, silver, 0, 0, 0.027, 0.049, 0.004, 40)
+    } else {
+      for (const s of [-1, 1]) {
+        const spread = gt ? 0.068 : 0.023
+        pipe(
+          trimRoot,
+          gt ? silver : trim,
+          [
+            [s * 0.14, -0.018, 0.006],
+            [s * 0.073, -0.041, 0.014],
+            [s * spread, -0.102, 0.003],
+            [s * spread, -Math.sqrt(RADIUS ** 2 - spread ** 2), 0],
+          ],
+          gt ? 0.006 : 0.012,
+        )
+        if (rally) box(trimRoot, silver, s * 0.023, -0.113, 0.016, 0.004, 0.094, 0.003)
+      }
+    }
+    const hub = vintage ? 0.052 : 0.073
+    cyl(trimRoot, vintage ? trim : leather, 0, 0, 0.011, hub, hub + 0.004, 0.036, 40).rotation.x = Math.PI / 2
+    torus(trimRoot, gt || vintage ? silver : color, 0, 0, 0.031, 0.038, 0.002, 40)
+    cyl(trimRoot, black, 0, 0, 0.031, 0.036, 0.036, 0.006, 40).rotation.x = Math.PI / 2
+    const emblem = texture(256, 96, (c) => {
+      c.textAlign = 'center'
+      c.font = 'italic 900 78px sans-serif'
+      c.fillStyle = model.accent
+      c.fillText(vintage ? '429' : gt ? 'GT' : 'RS', 128, 76, 240)
+    })
+    plane(trimRoot, picture(emblem, { alphaTest: 0.47 }), 0, 0, 0.035, 0.06, 0.023)
+    for (const s of [-1, 1])
+      for (let i = 0; i < 19; i++) {
+        const a = s * (0.143 + i * 0.055)
+        box(
+          trimRoot,
+          vintage ? 0xdfb472 : 0x9a8f80,
+          Math.sin(a) * 0.169,
+          Math.cos(a) * 0.169,
+          vintage ? 0.011 : 0.016,
+          0.005,
+          0.0015,
+          0.0015,
+        ).rotation.z = -a
+      }
+  }
+  bake(trimRoot)
+  if (flat) {
+    const readout = panel(trimRoot, 0, 0.021, 0.027, 0.099, 0.06, 384)
+    trimRoot.userData.update = (car) => {
+      const { c, map } = readout
+      c.fillStyle = '#080d11'
+      c.fillRect(0, 0, 384, 240)
+      for (let j = 0; j < 14; j++) {
+        c.fillStyle = car.rpm < (j + 1) * 535 ? '#273644' : j < 8 ? '#58efb9' : j < 12 ? '#ffbf3b' : '#ff4322'
+        c.fillRect(12 + j * 26, 13, 20, 19)
+      }
+      text(c, 94, 84, model.number ? '#' + model.number : 'R10', 42, model.accent)
+      text(c, 94, 165, Math.round(Math.abs(car.speed) * 3.6), 89)
+      text(c, 94, 208, 'KM/H', 32, '#92a7b3')
+      text(c, 268, 194, car.reverse ? 'R' : car.gear, 182)
+      map.needsUpdate = true
+    }
+  }
+  return trimRoot
+}
+
+function createWheel(parent, leather, carbon) {
   const mount = group(parent, ...WHEEL.toArray())
   mount.rotation.x = TILT
   const wheel = group(mount)
-  const keys = []
-  torus(wheel, leather, 0, 0, 0, RADIUS, 0.018, 72)
-  torus(wheel, 0x87513d, 0, 0, 0.011, RADIUS - 0.013, 0.0017, 64)
+  const keys = [],
+    styles = new Map()
+  let style
   for (const side of [-1, 1]) {
     const b = group(wheel)
     b.rotation.z = side * 0.095
@@ -172,45 +334,8 @@ function createWheel(parent, leather) {
       box(b, white, side * 0.112 + i * 0.02, 0.004, 0.029, 0.006, 0.001, 0.001)
       if (i === 1) box(b, white, side * 0.112 + i * 0.02, 0.004, 0.029, 0.001, 0.006, 0.001)
     }
-    pipe(
-      wheel,
-      silver,
-      [
-        [side * 0.155, -0.011, 0.012],
-        [side * 0.088, -0.028, 0.018],
-        [side * 0.046, -0.074, 0.02],
-        [side * 0.034, -0.164, 0.002],
-      ],
-      0.006,
-    )
-    box(wheel, trim, side * 0.029, -0.102, 0.003, 0.024, 0.138, 0.016, 0.006).rotation.z = side * 0.136
     box(wheel, silver, side * 0.134, 0.031, -0.032, 0.029, 0.111, 0.008, 0.004)
   }
-  for (const [r, z, d, m] of [
-    [0.078, 0.011, 0.04, black],
-    [0.071, 0.029, 0.018, leather],
-    [0.038, 0.039, 0.004, trim],
-    [0.034, 0.042, 0.005, black],
-  ]) {
-    cyl(wheel, m, 0, 0, z, r, r, d, 36).rotation.x = Math.PI / 2
-  }
-  for (let i = -1; i < 2; i++)
-    box(wheel, i === -1 ? orange : white, i * 0.011, 0, 0.046, 0.006, 0.028, 0.002).rotation.z = -0.42
-  box(wheel, orange, 0, RADIUS, 0, 0.019, 0.04, 0.039, 0.005)
-  for (const s of [-1, 1])
-    for (let i = 0; i < 18; i++) {
-      const a = s * (0.158 + i * 0.06)
-      box(
-        wheel,
-        0xab694d,
-        Math.sin(a) * 0.168,
-        Math.cos(a) * 0.168,
-        0.016,
-        0.005,
-        0.0015,
-        0.0015,
-      ).rotation.z = -a
-    }
   bake(wheel)
   const pad = new TouchPlane(),
     matrix = new T.Matrix4()
@@ -230,7 +355,16 @@ function createWheel(parent, leather) {
       g.pulse(press.i, 0.45, 35)
     }
   }
-  return { mount, wheel, tap }
+  function updateWheel(car) {
+    if (style !== styles.get(car.model) || !style) {
+      style?.removeFromParent()
+      if (!styles.has(car.model)) styles.set(car.model, wheelTrim(car.model, leather, carbon))
+      style = styles.get(car.model)
+      wheel.add(style)
+    }
+    style.userData.update?.(car)
+  }
+  return { mount, wheel, tap, updateWheel }
 }
 export function makeHands(parent) {
   const joint = new T.SphereGeometry(1, 8, 6)
@@ -349,8 +483,8 @@ export function cockpit(rig) {
   weave.wrapS = weave.wrapT = T.RepeatWrapping
   weave.repeat.set(8, 3)
   const carbon = new T.MeshStandardMaterial({ map: weave, roughness: 0.32, metalness: 0.31 })
-  // Bonnet, wheel wells and windscreen frame.
-  const bonnet = bodyPaint(0xf94513)
+  // Painted door sills and windscreen frame.
+  const sill = bodyPaint(0xf94513)
   const glazing = reflective(
     new T.MeshStandardMaterial({
       color: 0xbad6ef,
@@ -365,17 +499,8 @@ export function cockpit(rig) {
   )
   plane(eye, glazing, 0.346, 0.044, -0.765, 1.744, 0.652).rotation.x = 0.67
   plane(eye, glazing, 0.346, 0.044, 1.031, 1.65, 0.571)
-  const stripes = group(eye)
-  const lacquer = new T.MeshStandardMaterial({ metalness: 0.03, roughness: 0.47 })
-  const bands = [-1, 1].map((s) => box(stripes, lacquer, 0, -0.304, -1.62, 1, 0.005, 1.278))
-  for (const band of bands) band.rotation.x = 0.062
-  const scoop = group(eye, 0.34, -0.255, -1.77)
-  box(scoop, charcoal, 0, 0, 0, 0.469, 0.115, 0.541, 0.041).rotation.x = 0.16
-  box(scoop, black, 0, -0.011, 0.259, 0.412, 0.048, 0.03, 0.013)
-  box(shell, bonnet, 0.34, -0.394, -1.621, 1.81, 0.171, 1.395, 0.079).rotation.x = 0.062
   for (const s of [-1, 1]) {
     const x = 0.346 + s * 0.842
-    box(shell, bonnet, x, -0.318, -1.566, 0.17, 0.126, 1.29, 0.061).rotation.x = 0.063
     pipe(
       shell,
       charcoal,
@@ -413,12 +538,12 @@ export function cockpit(rig) {
   box(shell, charcoal, 0.346, -0.563, 1.009, 1.86, 0.782, 0.228)
   // Open rear window, parcel shelf and quarter panels visible in the glass.
   box(shell, black, 0.346, 0.337, 1.04, 1.79, 0.118, 0.16, 0.034)
-  box(shell, bonnet, 0.346, -0.254, 1.518, 1.78, 0.13, 0.881, 0.047)
+  box(shell, black, 0.346, -0.378, 1.223, 1.695, 0.102, 0.479, 0.033)
   box(shell, black, 0.346, -0.162, 0.859, 1.57, 0.049, 0.38, 0.018)
   for (const s of [-1, 1]) {
     box(shell, charcoal, 0.346 + s * 0.796, 0.046, 0.97, 0.183, 0.589, 0.317, 0.038)
-    box(shell, bonnet, 0.346 + s * 0.841, -0.355, 1.162, 0.213, 0.422, 1.54, 0.079)
-    box(shell, bonnet, 0.346 + s * 0.892, -0.35, 0.025, 0.084, 0.393, 1.307, 0.038)
+    box(shell, sill, 0.346 + s * 0.841, -0.355, 1.162, 0.213, 0.422, 1.54, 0.079)
+    box(shell, sill, 0.346 + s * 0.892, -0.35, 0.025, 0.084, 0.393, 1.307, 0.038)
   }
   for (const x of [0, 0.709]) {
     box(shell, leather, x, -0.652, 0.154, 0.508, 0.139, 0.589, 0.058)
@@ -427,10 +552,11 @@ export function cockpit(rig) {
     for (const s of [-1, 1])
       box(shell, leather, x + s * 0.204, -0.361, 0.304, 0.086, 0.491, 0.16, 0.042).rotation.x = 0.207
   }
-  box(shell, leather, 0.352, -0.382, -0.917, 1.685, 0.38, 0.641, 0.083)
+  box(shell, leather, 0.352, -0.406, -0.917, 1.685, 0.38, 0.641, 0.083).rotation.x = -0.103
   box(shell, carbon, 0.352, -0.288, -0.636, 1.611, 0.142, 0.118, 0.031)
   box(shell, trim, 0.352, -0.347, -0.574, 1.58, 0.013, 0.028, 0.005)
-  box(shell, glow(0xf05224), 0.352, -0.337, -0.564, 1.55, 0.004, 0.01)
+  const piping = new T.MeshBasicMaterial({ side: T.DoubleSide })
+  box(shell, piping, 0.352, -0.337, -0.564, 1.55, 0.004, 0.01)
   box(shell, leather, 0, -0.197, -0.752, 0.568, 0.248, 0.199, 0.047)
   box(shell, black, 0, -0.181, -0.648, 0.543, 0.206, 0.032, 0.014)
   const speedo = panel(eye, 0, -0.175, -0.617, 0.519, 0.198, 1024)
@@ -464,7 +590,7 @@ export function cockpit(rig) {
   bake(shell)
   bake(brake)
   bake(shifter)
-  const { mount, wheel, tap } = createWheel(eye, leather)
+  const { mount, wheel, tap, updateWheel } = createWheel(eye, leather, carbon)
   const hands = makeHands(eye)
   const views = mirrors(eye)
   const suit = group(eye)
@@ -499,9 +625,16 @@ export function cockpit(rig) {
   }
   hud.screen.visible = false
   badge.screen.visible = false
-  let interval = 0
+  let interval = 0,
+    exterior
   return {
     eye,
+    setCar(next) {
+      interval = 0
+      exterior?.removeFromParent()
+      exterior = next
+      rig.add(exterior)
+    },
     nearControls: controls.near,
     grabMirrors: views.grab,
     resetMirrors: views.reset,
@@ -512,18 +645,9 @@ export function cockpit(rig) {
       race.track.pose(c, rig)
       const diff = c.h - c.road.h
       dampers(rig, c, dt, settings)
-      bonnet.color.setHex(settings.carColor ?? c.model.color)
-      scoop.visible = c.model.photo === 'boss'
-      stripes.visible = !!c.model.bands
-      if (stripes.visible) {
-        const [inner, outer] = c.model.bands
-        lacquer.color.setHex(c.model.stripe)
-        bands.forEach((band, i) => {
-          band.position.x = 0.34 + (i - 0.5) * (outer + inner)
-          band.scale.x = outer - inner
-        })
-      }
-      views.paint.color.copy(bonnet.color)
+      sill.color.setHex(settings.carColor ?? c.model.color)
+      piping.color.set(c.model.accent)
+      views.paint.color.copy(sill.color)
       controls.update(phase === 'race' || phase === 'finish' ? g : null, race, eye, action, dt)
       eye.position.x = -0.345 + c.hit * c.impactSide * Math.sin(simTime * 58) * 0.009
       eye.position.y = 1.172 + c.hit * Math.sin(simTime * 49) * 0.012
@@ -557,6 +681,7 @@ export function cockpit(rig) {
       interval -= dt
       if (interval <= 0) {
         interval = 1 / 25
+        updateWheel(c)
         instruments(speedo, race, weather)
         navigation(nav, race)
       }

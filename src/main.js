@@ -22,6 +22,9 @@ const renderer = new T.WebGLRenderer({
   alpha: true,
   powerPreference: 'high-performance',
 })
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = T.PCFSoftShadowMap
+renderer.shadowMap.autoUpdate = false
 renderer.xr.enabled = true
 renderer.xr.setReferenceSpaceType('local')
 renderer.xr.setFramebufferScaleFactor(0.94)
@@ -95,7 +98,7 @@ function chooseCar(index) {
   } catch {}
   applyPaint(saved, false)
   const info = fleet[selection]
-  orbit = info.photo ? Math.PI - 1.31 : 0
+  orbit = Math.PI - 1.41
   const photo = el('carPhoto')
   photo.hidden = !info.photo
   if (info.photo) {
@@ -168,7 +171,8 @@ el('period').onchange = () => {
 }
 const weatherAt = (t) =>
   climate(phase === 'garage' ? el('weather').value : mode, t, track.id, el('period').value)
-const cars = Array.from({ length: 5 }, (_, i) => vehicle(scene, i + 1))
+const opponents = new Map()
+let cars = []
 const tracks = courses.map((_, i) => new Track(i))
 const audio = new Sound(),
   tracking = new Tracking(renderer.xr)
@@ -269,6 +273,7 @@ function select(i) {
   if (track === tracks[i]) return
   if (world) {
     scene.remove(world.root)
+    world.dispose()
     const release = new Set()
     world.root.traverse((m) => {
       if (!m.geometry || !m.material) return
@@ -362,7 +367,14 @@ function grid(inVR) {
   keyboard.shift = keyboard.turn = 0
   rig.visible = true
   showroom.root.visible = false
-  cars.forEach((v) => (v.root.visible = true))
+  cabin.setCar(showroom.exterior())
+  cars.forEach((v) => (v.root.visible = false))
+  cars = race.cars.slice(1).map(({ model }) => {
+    if (!opponents.has(model)) opponents.set(model, vehicle(scene, fleet.indexOf(model)))
+    const rival = opponents.get(model)
+    rival.root.visible = true
+    return rival
+  })
   updatePanel()
   document.activeElement?.blur()
   cabin.eye.add(camera)
@@ -538,16 +550,22 @@ el('view').onlostpointercapture = () => (drag = null)
 function preview() {
   const short = camera.aspect < 0.94
   const a = orbit + (short ? 0.59 : 0.654 + 0.039 * Math.sin(time * 0.23))
-  const distance = short ? 6.65 / camera.aspect ** 0.54 : Math.max(5.5, 10.85 / camera.aspect)
+  const distance = short
+    ? 6.65 / camera.aspect ** 0.54
+    : Math.max(5.91, 11.39 / camera.aspect) * Math.max(1, fleet[selection].chassis.halfLength / 2.29)
   const p = showroom.root.position
   const side = -Math.sin(a),
     back = Math.cos(a)
   camera.position.set(
     p.x + side * distance,
-    p.y + (short ? 1.4 : (fleet[selection].photo ? 1.42 : 1.05) + 0.067 * Math.sin(time * 0.31)),
+    p.y + (short ? 1.4 : 1.42 + 0.067 * Math.sin(time * 0.31)),
     p.z + back * distance,
   )
-  camera.lookAt(p.x - (short ? 0 : back * 1.01), p.y + (short ? 0.59 : 0.84), p.z + (short ? 0 : side * 1.01))
+  camera.lookAt(
+    p.x - (short ? 0 : back * 1.01),
+    p.y + (short ? 0.59 : 0.764),
+    p.z + (short ? 0 : side * 1.01),
+  )
   const weather = weatherAt(time * 0.22)
   pedals.update()
   world.update(34, camera.position, time, weather, null, settings)
@@ -670,7 +688,7 @@ function gameplay(frame, dt) {
     vr ? tracking.pose.position : camera.position,
   )
   if (phase === 'garage') return
-  lamps(race.lights, weather.night, c.reverse)
+  lamps(race.lights, weather.night, c.reverse, c.model.chassis)
   speedFX(time, c, settings.motion)
   const distance = mod(c.s, track.length)
   world.update(distance, rig.position, time, weather, race, settings)
@@ -703,5 +721,9 @@ renderer.setAnimationLoop((now, frame) => {
   if (phase === 'garage' && xr()) immersiveGarage(frame, dt)
   else if (phase === 'garage') preview()
   else gameplay(frame, dt)
+  // The stationary car only needs a new depth map after a model or sun change.
+  renderer.shadowMap.needsUpdate = world.showroomShadow(
+    phase === 'garage' && !(xr() && settings.room) ? showroom.root : null,
+  )
   renderer.render(scene, camera)
 })
