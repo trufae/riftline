@@ -14,6 +14,7 @@ import { reflections } from './reflection.js'
 import { fleet } from './fleet.js'
 import { Pedals } from './pedals.js'
 import { effects, rush } from './effects.js'
+import { standalone } from './platform.js'
 
 const el = (id) => document.getElementById(id)
 const renderer = new T.WebGLRenderer({
@@ -138,10 +139,14 @@ function loadLighting() {
     }
   }
 }
+if (standalone) {
+  for (const id of ['bodyPose', 'v8']) el(id).disabled = true
+  el('bodyPose').checked = false
+}
 for (const option of document.querySelectorAll('#visuals input, #stickThrottle')) {
   try {
     const stored = localStorage.getItem('rl-' + option.id)
-    if (stored != null) option.checked = stored === 'true'
+    if (!option.disabled && stored != null) option.checked = stored === 'true'
   } catch {}
   settings[option.id] = option.checked
   option.onchange = () => {
@@ -196,7 +201,7 @@ let mode = 'Dynamic',
 const xr = () => renderer.xr.isPresenting
 let display = 'Web',
   changing = false
-const supports = { Web: true, VR: !!navigator.xr, XR: !!navigator.xr }
+const supports = { Web: !standalone, VR: !!navigator.xr, XR: !!navigator.xr }
 const stage = group(scene),
   garageHands = makeHands(stage)
 stage.visible = false
@@ -221,7 +226,8 @@ const panel = vrMenu({
   garage,
   resetMirrors: cabin.resetMirrors,
   real: () => settings.roomBody,
-  toggleBody: () => el('roomBody').click(),
+  toggleBody: () => toggleSetting('roomBody'),
+  toggleSetting,
   bodyStatus: () =>
     !settings.bodyPose
       ? 'Body poses off · Pedal animation'
@@ -231,6 +237,14 @@ const panel = vrMenu({
           ? 'Leg poses available · Pedal animation'
           : 'No leg poses · Pedal animation',
 })
+// Native DOM clicks dispatch events but don't toggle checkboxes.
+function toggleSetting(id) {
+  const option = el(id)
+  if (option.disabled) return
+  if (!standalone || option.type !== 'checkbox') return option.click()
+  option.checked = !option.checked
+  option.dispatchEvent(new Event('change'))
+}
 tracking.mirrors = (samples, g) => cabin.grabMirrors(samples, g, settings.mirrors, panel.blocks)
 tracking.nearPanel = (s) => panel.near(s) || (phase === 'race' && cabin.nearControls(s))
 function updateModeUI() {
@@ -474,12 +488,15 @@ async function switchMode(key) {
     updatePanel()
   } catch (e) {
     if (session) await session.end().catch(() => {})
+    if (standalone) console.error('Could not enter ' + key, e)
     notice(
       fromHeadset ? 'Tap ' + key + ' here to finish switching modes.' : key + ' unavailable. ' + e.message,
     )
   } finally {
     changing = false
   }
+  // A failed passthrough switch would otherwise leave the headset without a UI.
+  if (standalone && key === 'XR' && !xr()) return switchMode('VR')
 }
 for (const key of ['VR', 'XR'])
   navigator.xr
@@ -727,3 +744,6 @@ renderer.setAnimationLoop((now, frame) => {
   )
   renderer.render(scene, camera)
 })
+
+// The standalone headset runtime only displays immersive frames.
+if (standalone) switchMode('VR')

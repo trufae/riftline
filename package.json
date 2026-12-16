@@ -17,6 +17,7 @@
     "three": "0.171.0"
   },
   "devDependencies": {
+    "@iwer/native": "2.9.2",
     "vite": "^6.4.0"
   }
 }

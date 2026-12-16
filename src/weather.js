@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { exhaust } from './exhaust.js'
+import { standalone } from './platform.js'
 import { group, rod, box, plane, V, bake } from './mesh.js'
 import { clamp, random } from './track.js'
 
@@ -140,6 +141,16 @@ export class Sound {
     const ctx = (this.ctx = new AudioContext())
     const out = (this.out = ctx.createGain())
     out.gain.value = 0
+    exhaust(ctx, out)
+      .then((play) => {
+        this.samples = play
+      })
+      .catch((error) => console.warn('Engine samples unavailable', error))
+    // IWER Native supports sampled audio and gain, but not the synth/effects graph.
+    if (standalone) {
+      out.connect(ctx.destination)
+      return
+    }
     const compressor = ctx.createDynamicsCompressor()
     compressor.threshold.value = -12
     compressor.knee.value = 9
@@ -147,11 +158,6 @@ export class Sound {
     compressor.attack.value = 0.004
     compressor.release.value = 0.14
     out.connect(compressor).connect(ctx.destination)
-    exhaust(ctx, out)
-      .then((play) => {
-        this.samples = play
-      })
-      .catch(() => {})
     this.pipeGain = ctx.createGain()
     this.pipeGain.connect(out)
     ctx.audioWorklet
@@ -215,6 +221,10 @@ export class Sound {
     const set = (v, x, k = 0.046) => v.setTargetAtTime(x, t, k)
     set(this.out.gain, this.enabled && active ? 0.47 : 0)
     if (!active) return
+    if (standalone) {
+      this.samples?.(car, true)
+      return
+    }
     const speed = clamp(Math.abs(car.speed) / 76, 0, 1)
     set(this.turbo.filter, 920 + car.boost * 530, 0.072)
     set(this.turbo.gain, car.boost * 0.092)

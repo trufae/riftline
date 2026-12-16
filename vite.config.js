@@ -43,14 +43,17 @@ function getCerts() {
   }
 }
 
-export default defineConfig({
+export default defineConfig(({ command, mode }) => ({
   base: './',
   plugins: [footLink()],
   server: {
     host: '0.0.0.0',
-    https: getCerts(),
+    https: command === 'serve' ? getCerts() : undefined,
   },
   build: {
-    rollupOptions: { input: ['index.html', 'feet.html'], output: { manualChunks: { three: ['three'] } } },
+    rollupOptions: {
+      input: mode === 'metavr' ? 'index.html' : ['index.html', 'feet.html'],
+      output: { manualChunks: { three: ['three'] } },
+    },
   },
-})
+}))

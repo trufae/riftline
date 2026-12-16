@@ -136,9 +136,6 @@ export function vrMenu(api) {
       button(x + i * (b + 12), y, b, h, key, api.supports(key) ? () => api.switchMode(key) : null, on, 34)
     })
   }
-  const toggle = (id) => {
-    if (!el(id).disabled) el(id).click()
-  }
   function seat(y) {
     const height = api.tracking.height
     step(
@@ -317,12 +314,12 @@ export function vrMenu(api) {
           const x = 40 + (i % 2) * 566,
             y = 229 + Math.floor(i / 2) * 61
           const available = !el(id).disabled
-          button(x, y, 552, 52, '', available ? () => toggle(id) : null)
+          button(x, y, 552, 52, '', available ? () => api.toggleSetting(id) : null)
           label(x + 19, y + 27, names[i], 29, available ? pale : '#838b96')
           label(
             x + 525,
             y + 27,
-            available && on ? 'ON' : 'OFF',
+            available ? (on ? 'ON' : 'OFF') : '—',
             28,
             available && on ? '#63e4b7' : muted,
             'right',
@@ -356,7 +353,8 @@ export function vrMenu(api) {
           api.real(),
         )
         label(40, 480, api.bodyStatus(), 28, muted)
-        button(40, 510, 371, 77, el('pairFeet').textContent, () => el('pairFeet').click())
+        const pair = el('pairFeet')
+        button(40, 510, 371, 77, pair.textContent, pair.disabled ? null : () => pair.click())
         button(425, 510, 370, 77, 'Calibrate pedals', () => el('calibrate').click())
         button(809, 510, 351, 77, 'Clear pedals', () => el('clearPedals').click())
         label(40, 621, el('cameraStatus').textContent, 29, '#7ce7c7')

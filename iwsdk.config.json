@@ -1,0 +1,10 @@
+{
+  "native": {
+    "packageId": "com.riftline.vrcar",
+    "appName": "Riftline",
+    "features": {
+      "handTracking": true,
+      "passthrough": true
+    }
+  }
+}

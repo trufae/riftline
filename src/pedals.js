@@ -1,3 +1,5 @@
+import { standalone } from './platform.js'
+
 // Device indexes vary. Save the gamepad ID and learn both rest and pressed
 // values, so inverted and split axes work without assumptions about a brand.
 export class Pedals {
@@ -5,7 +7,10 @@ export class Pedals {
     this.status = document.getElementById('pedalStatus')
     this.cameraStatus = document.getElementById('cameraStatus')
     this.pair = document.getElementById('pairFeet')
-    this.pair.onclick = () => (this.link ? this.disconnect() : this.connect())
+    if (standalone) {
+      this.pair.disabled = true
+      this.cameraStatus.textContent = 'Camera pairing requires the web server.'
+    } else this.pair.onclick = () => (this.link ? this.disconnect() : this.connect())
     this.received = -Infinity
     try {
       this.mapping = JSON.parse(localStorage.getItem('rift-pedals'))
@@ -17,7 +22,7 @@ export class Pedals {
       this.pending = {}
       this.status.textContent = this.baseline.length
         ? 'Press the right accelerator fully, then release.'
-        : 'Activate a pedal device and try again. W and S always work.'
+        : 'Activate a pedal device and try again.' + (standalone ? '' : ' W and S always work.')
       if (!this.baseline.length) this.baseline = null
     }
     document.getElementById('clearPedals').onclick = () => {
@@ -29,6 +34,7 @@ export class Pedals {
     }
   }
   connect() {
+    if (standalone) return
     this.pair.textContent = 'Disconnect camera'
     this.cameraStatus.textContent = 'Waiting for the local game server…'
     const link = (this.link = new EventSource('./__pedals'))
@@ -54,7 +60,7 @@ export class Pedals {
   message() {
     this.status.textContent = this.mapping
       ? 'Calibrated for ' + this.mapping.gas.id
-      : 'Keyboard pedal input is ready.'
+      : standalone ? 'No pedals calibrated.' : 'Keyboard pedal input is ready.'
   }
   read() {
     const out = []

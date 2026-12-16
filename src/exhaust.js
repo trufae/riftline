@@ -1,12 +1,8 @@
 import bands from './exhaust.json'
 import { clamp } from './track.js'
+import { standalone } from './platform.js'
 
-// The source bank is indexed in 24 kHz samples. AudioContext decodes at the
-// output device's rate, so use seconds for all loop and seek boundaries.
-export async function exhaust(ctx, out) {
-  const response = await fetch('./assets/exhaust.wav')
-  if (!response.ok) throw Error('Exhaust unavailable')
-  const bank = await ctx.decodeAudioData(await response.arrayBuffer())
+function filters(ctx, out) {
   const lowpass = ctx.createBiquadFilter(),
     growl = ctx.createBiquadFilter()
   lowpass.type = 'lowpass'
@@ -32,6 +28,16 @@ export async function exhaust(ctx, out) {
     side.pan.value = pan
     growl.connect(delay).connect(shade).connect(level).connect(side).connect(out)
   }
+  return { lowpass, growl }
+}
+
+// The source bank is indexed in 24 kHz samples. AudioContext decodes at the
+// output device's rate, so use seconds for all loop and seek boundaries.
+export async function exhaust(ctx, out) {
+  const response = await fetch('./assets/exhaust.wav')
+  if (!response.ok) throw Error('Exhaust unavailable')
+  const bank = await ctx.decodeAudioData(await response.arrayBuffer())
+  const fx = standalone ? null : filters(ctx, out)
   const start = ctx.currentTime + 0.012
   const loops = bands.map(([rpm, index, n]) => {
     const source = ctx.createBufferSource(),
@@ -41,7 +47,7 @@ export async function exhaust(ctx, out) {
     source.loop = true
     source.loopStart = index / 24000
     source.loopEnd = (index + n) / 24000
-    source.connect(amp).connect(lowpass)
+    source.connect(amp).connect(fx?.lowpass ?? out)
     source.playbackRate.value = 950 / rpm
     source.start(start, source.loopStart)
     return { rpm, rate: source.playbackRate, gain: amp.gain }
@@ -67,8 +73,9 @@ export async function exhaust(ctx, out) {
       l.rate.setTargetAtTime(rpm / l.rpm, t, car.cut > 0 ? 0.032 : 0.018)
       l.gain.setTargetAtTime(gain * level, t, car.cut > 0 ? 0.009 : 0.029)
     }
-    lowpass.frequency.setTargetAtTime(830 + rpm * 0.12 + load * (3850 - high * 1120) + surge * 820, t, 0.038)
-    growl.frequency.setTargetAtTime(155 + high * 66, t, 0.06)
-    growl.gain.setTargetAtTime(3.2 + load * 1.6, t, 0.045)
+    if (!fx) return
+    fx.lowpass.frequency.setTargetAtTime(830 + rpm * 0.12 + load * (3850 - high * 1120) + surge * 820, t, 0.038)
+    fx.growl.frequency.setTargetAtTime(155 + high * 66, t, 0.06)
+    fx.growl.gain.setTargetAtTime(3.2 + load * 1.6, t, 0.045)
   }
 }

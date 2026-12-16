@@ -1,10 +1,22 @@
 # Riftline
 
-An original seated racing game for Quest 3, built with Three.js and WebXR like the neighboring r3 project. Race five rivals for two laps. All textures, audio and game code load from the game server.
+An original seated racing game for Quest 3, built with Three.js and WebXR like the neighboring r3 project. Race five rivals for two laps. Play standalone on the headset or in a browser.
 
 ![Porsche 911 GT3 R on Frostwood Run](docs/garage.jpg)
 
-## Start playing
+## Standalone Quest 3 APK
+
+Use Make, npm and Node.js 22.12+ on the 22.x line or Node.js 24+. Run `make apk` to install dependencies and build `dist-metavr/Riftline.apk`. To sideload it, connect a developer-mode Quest 3 over USB, authorize debugging in the headset and run
+
+```sh
+adb install -r dist-metavr/Riftline.apk
+```
+
+Unplug USB and open **Riftline** under **Unknown Sources** in the headset library. The APK includes the game and assets and opens directly in the VR garage. It needs no browser, network or computer to play. Rebuild on the same machine to reuse the local debug signing key for updates.
+
+The APK uses the experimental [IWER Native runtime](https://meta-quest.github.io/immersive-web-emulation-runtime/native.html). It plays recorded V8 audio for all cars. Synthesized effects, body tracking, keyboard input and foot-camera pairing are available only in the browser build.
+
+## Play in a browser
 
 Use Node.js 22 or newer and npm. In this directory, install dependencies once with `npm ci` on a fresh checkout. Pick one launch command and leave it running.
 
