@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Quaternion, Vector3 } from 'three'
-import { Tracking, WHEEL, RADIUS } from '../src/controls.js'
+import { Tracking, WHEEL, RADIUS, TILT } from '../src/controls.js'
 import { Race, STEP } from '../src/race.js'
 import { Track } from '../src/track.js'
 
@@ -91,6 +91,53 @@ test('Touch menu presses do not leak into gas, handbrake, shifts or repeated act
     read()
     assert.equal(action(), '')
   }
+})
+
+test('Touch follows both controllers at the rim and keeps the triggers and grips independent', () => {
+  const { frame, read, left, right, tracking } = setup()
+  let angle = 0,
+    depth = 0,
+    missing = false
+  frame.getPose = (side) => {
+    if (missing && side === 'right') return null
+    const r = side === 'left' ? -RADIUS : RADIUS
+    const p = new Vector3(r * Math.cos(angle), -r * Math.sin(angle), 0)
+    p.applyAxisAngle(new Vector3(1, 0, 0), TILT).add(WHEEL)
+    p.z += depth
+    return { transform: { position: p, orientation: new Quaternion() } }
+  }
+  const settle = (phase) => {
+    for (let i = 0; i < 24; i++) read(phase)
+    return read(phase)
+  }
+  assert.equal(read('ready').steer, 0)
+  assert.ok(tracking.gestures.rim)
+  angle = 0.71
+  depth = -0.05
+  const rightTurn = settle()
+  assert.ok(rightTurn.steer > 0.5 && rightTurn.steer < 0.53)
+  assert.equal(rightTurn.gas + rightTurn.brake + rightTurn.hand, 0)
+  right.buttons[0].value = 1
+  right.buttons[1].pressed = true
+  assert.equal(read().shift, 1)
+  assert.equal(read().gas, 1)
+  missing = true
+  assert.ok(read().steer > 0.5)
+  assert.ok(settle().steer < 0.01 && !tracking.gestures.rim)
+  missing = false
+  angle = -0.71
+  assert.ok(Math.abs(settle().steer + rightTurn.steer) < 0.001)
+  left.axes[2] = 1
+  assert.ok(settle().steer > 0.98)
+  left.axes[2] = 0
+  depth = 0.3
+  assert.ok(settle().steer < 0.01 && !tracking.gestures.rim)
+  depth = 0
+  for (const phase of ['pause', 'garage']) {
+    assert.ok(Math.abs(settle(phase).steer) < 0.001)
+    assert.ok(!tracking.gestures.rim)
+  }
+  assert.equal(read('race').gas, 0)
 })
 
 test('Touch triggers brake, reverse and return to first without grabbing the rim', () => {

@@ -44,7 +44,8 @@ Sit comfortably facing forward, with room to move your hands. Choose **Start rac
 
 | Input | Action |
 | --- | --- |
-| Left thumbstick | Steer. Full travel gives tighter turns at low speed. |
+| Both controllers at the wheel | Reach to 9 and 3 o’clock. A short pulse confirms contact. Turn both arms together to steer without pressing any buttons. The triggers and grips keep working. |
+| Left thumbstick | Steer with your arms down or override the wheel. Full travel gives tighter turns at low speed. |
 | Right trigger | Accelerate. In reverse, brake and hold to return to first. |
 | Left trigger | Brake. Hold firmly for 0.4 seconds at rest to reverse. |
 | Left / right grip | Shift down / up. Release between shifts. In Seat Fit or the pit menu, point and hold grip to adjust a mirror. |
@@ -53,7 +54,7 @@ Sit comfortably facing forward, with room to move your hands. Choose **Start rac
 | X / Y | Recenter / recover. |
 | Right thumbstick click | Cycle low beams, high beams and off. |
 
-Both controllers must be connected to drive this way. Supported controllers vibrate during slides, impacts and landings. Turn off **Touch controller driving** in Settings to use the virtual wheel with controllers. Bare hands always use the virtual wheel.
+Both controllers must be connected to drive this way. Supported controllers vibrate during slides, impacts and landings. Turn off **Touch controller driving** in Settings for one-handed grabs and push/pull throttle with controllers. Bare hands always use the virtual wheel.
 
 ### Virtual wheel
 

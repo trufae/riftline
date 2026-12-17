@@ -15,7 +15,7 @@ export class TouchDrive {
     this.rumble = 0
     this.landing = 0
   }
-  read(dt, pads, speed, phase) {
+  read(dt, pads, speed, phase, rim = null) {
     const [left, right] = pads
     const driving = phase === 'race'
     const now = {
@@ -49,8 +49,9 @@ export class TouchDrive {
       const travel = (Math.sign(x) * Math.max(0, Math.abs(x) - 0.1)) / 0.9
       // Fine adjustments near centre, full lock when manoeuvring.
       const lock = 1 / (1 + 0.021 * Math.abs(speed))
-      const target = travel * (0.72 + 0.28 * travel ** 2) * lock
-      this.turn = damp(this.turn, target, target * this.turn > 0 ? 13 : 20, dt)
+      const onRim = rim !== null && !travel
+      const target = onRim ? rim : travel * (0.72 + 0.28 * travel ** 2) * lock
+      this.turn = damp(this.turn, target, onRim ? 32 : target * this.turn > 0 ? 13 : 20, dt)
       cmd.steer = this.turn
       cmd.brake = cmd.pull = values[0]
       cmd.gas = cmd.brake > 0.03 ? 0 : values[1]

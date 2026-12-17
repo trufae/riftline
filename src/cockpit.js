@@ -696,7 +696,7 @@ export function cockpit(rig) {
       piping.color.set(c.model.accent)
       views.paint.color.copy(sill.color)
       const pad = g?.controller
-      const tracked = pad && phase === 'race' ? null : g
+      const tracked = pad && phase === 'race' && !g.rim ? null : g
       controls.update(phase === 'race' && !pad ? g : null, race, eye, action, dt)
       eye.position.x = -0.345 + c.hit * c.impactSide * Math.sin(simTime * 58) * 0.009
       eye.position.y = 1.172 + c.hit * Math.sin(simTime * 49) * 0.012
@@ -708,7 +708,7 @@ export function cockpit(rig) {
           : g
             ? clamp(g.headZ, -0.05, 0.08) - g.travel
             : -0.048 * (input.gas - input.brake))
-      tap(phase === 'race' ? tracked : null, action)
+      tap(phase === 'race' && !pad ? tracked : null, action)
       shifter.rotation.x =
         -(g && !pad
           ? g.stick

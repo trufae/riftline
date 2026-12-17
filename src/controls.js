@@ -12,6 +12,14 @@ export const LEVER = new Vector3(0.215, -0.422, -0.166)
 const point = (p) => new Vector3(p.x, p.y, p.z)
 const distance = (a, b) => a.distanceTo(b)
 const dead = (v, limit) => Math.sign(v) * Math.max(0, Math.abs(v) - limit)
+const wheelSteer = (angle) => clamp(dead(angle, 0.018) / 1.34, -1, 1)
+function rimPoint(p, reach = 0) {
+  const x = p.x,
+    y = (p.y - WHEEL.y) / Math.cos(TILT)
+  const z = WHEEL.z - p.z
+  const distance = Math.hypot(Math.hypot(x, y) - RADIUS, z + y * Math.sin(TILT) + reach)
+  return { x, y, distance }
+}
 const newHand = () => ({ target: '', hover: '', lost: 0, anchor: 0, closed: false, raw: null })
 
 // Seat coordinates have the eyes at (0,0,0) and the windscreen along -Z.
@@ -28,6 +36,37 @@ export class Gestures {
     this.prevButtons = []
     this.headZ = 0
     this.menuHold = 0
+    this.rim = false
+    this.rimLost = 0
+  }
+  // Both controllers reach the wheel together. The line between them gives
+  // the turn angle without steering when both arms move in the same direction.
+  controllerRim(dt, samples, enabled) {
+    if (enabled && samples.every((s) => s?.gripPose && !s.mirror)) {
+      const [left, right] = samples.map((s) => rimPoint(s.p))
+      const dx = right.x - left.x,
+        dy = right.y - left.y
+      const radius = this.rim ? 0.175 : 0.119
+      if (
+        Math.max(left.distance, right.distance) < radius &&
+        Math.hypot(dx, dy) > 0.16 &&
+        (this.rim || dx > 0.12)
+      ) {
+        if (!this.rim) {
+          this.angle = 0
+          for (let i = 0; i < 2; i++) this.pulse(i, 0.22, 38)
+        }
+        this.rim = true
+        this.rimLost = 0
+        this.angle = clamp(this.angle + wrap(-Math.atan2(dy, dx) - this.angle), -2.42, 2.42)
+        return wheelSteer(this.angle)
+      }
+    } else if (enabled && this.rim && samples.some((s) => !s?.gripPose)) {
+      this.rimLost += dt
+      if (this.rimLost < 0.115) return wheelSteer(this.angle)
+    }
+    this.rim = false
+    return null
   }
   update(dt, samples, headZ = 0, automatic = false, stickThrottle = false) {
     this.headZ = headZ
@@ -55,12 +94,11 @@ export class Gestures {
       hand.lost = 0
       const { p } = sample
       const closed = sample.closed && !sample.touching
-      const x = p.x,
-        y = (p.y - WHEEL.y) / Math.cos(TILT)
       // Absolute reach along the seat axis. Looking sideways must not steer or throttle.
-      const z = (stickThrottle ? 0 : headZ) + WHEEL.z - p.z
+      const reach = stickThrottle ? 0 : headZ
+      const { x, y, distance: wheelDist } = rimPoint(p, reach - this.travel)
+      const z = reach + WHEEL.z - p.z
       const a = -Math.atan2(y, x)
-      const wheelDist = Math.hypot(Math.hypot(x, y) - RADIUS, z + y * Math.sin(TILT) - this.travel)
       const stickDist = i ? distance(p, STICK) : 100
       const brakeDist = i ? distance(p, LEVER) : 100
       hand.hover = sample.mirror
@@ -128,7 +166,7 @@ export class Gestures {
       this.travel = damp(this.travel, weight ? clamp(depth / weight, -0.055, 0.055) : 0, weight ? 34 : 24, dt)
     }
     if (stickThrottle) this.travel = 0
-    cmd.steer = clamp(dead(this.angle, 0.018) / 1.34, -1, 1)
+    cmd.steer = wheelSteer(this.angle)
     cmd.gas = stickThrottle ? Math.max(0, cmd.stick) : clamp(dead(this.travel, 0.009) / 0.041, 0, 1)
     cmd.pull = Math.max(rightPull, weight ? clamp(-dead(this.travel, 0.009) / 0.041, 0, 1) : 0)
     if (!weight && !grace && !cmd.stick) {
@@ -290,6 +328,7 @@ export class Tracking {
         const transform = pose?.transform ?? ray
         samples[i] = {
           p: point(transform.position),
+          gripPose: !!pose && !pose.emulatedPosition,
           ray,
           closed: !garage && !!(pad?.buttons[1]?.pressed || pad?.buttons[0]?.pressed),
           buttons: pad?.buttons,
@@ -309,7 +348,9 @@ export class Tracking {
         if (h.raw) h.raw.closed = phase !== 'race' && !garage && !!pads[i]?.buttons[1]?.pressed
       }
       if (!garage) this.mirrors?.(phase === 'race' ? [null, null] : samples, g)
-      g.command = this.touch.read(dt, pads, speed, phase)
+      const enabled = pads.every(Boolean) && (phase === 'race' || phase === 'ready')
+      const rim = g.controllerRim(dt, samples, enabled)
+      g.command = this.touch.read(dt, pads, speed, phase, rim)
       g.action = this.touch.action
       return g.command
     }
