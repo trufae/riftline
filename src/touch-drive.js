@@ -2,7 +2,21 @@ import { clamp, damp } from './track.js'
 import { idle } from './race.js'
 
 // WebXR reserves axes 0/1 for the touchpad, even on Touch controllers.
-const horizontal = (pad) => pad.axes[pad.axes.length >= 4 ? 2 : 0] || 0
+function horizontal(pad) {
+  const x = clamp(pad.axes[pad.axes.length >= 4 ? 2 : 0] || 0, -1, 1)
+  return (Math.sign(x) * Math.max(0, Math.abs(x) - 0.1)) / 0.9
+}
+
+// Filter each stick independently so a resting thumb cannot bias the other.
+// Either stick can make a normal turn. At speed, reserve the outer part of
+// the wheel for pushing both together. The tire model limits road-wheel lock.
+function stickSteer(left, right, speed) {
+  const sum = horizontal(left) + horizontal(right)
+  const travel = Math.min(1, Math.abs(sum))
+  const extra = Math.max(0, Math.abs(sum) - 1)
+  const reserve = 0.08 * Math.min(1, Math.abs(speed) / 20)
+  return Math.sign(sum) * (travel * (0.84 + 0.16 * travel ** 2) * (1 - reserve) + extra * reserve)
+}
 const pressed = (pad, i) => !!pad?.buttons[i]?.pressed
 const trigger = (pad) => clamp(((pad?.buttons[0]?.value || 0) - 0.035) / 0.965, 0, 1)
 
@@ -46,13 +60,12 @@ export class TouchDrive {
       return driving && this.blocked[i] ? 0 : value
     })
     if (left && right) {
-      const x = clamp(horizontal(left), -1, 1)
-      const travel = (Math.sign(x) * Math.max(0, Math.abs(x) - 0.1)) / 0.9
-      // Fine adjustments near centre, full lock when manoeuvring.
-      const lock = 1 / (1 + 0.021 * Math.abs(speed))
-      const onRim = (this.onRim = rim !== null && !travel)
-      const target = onRim ? rim : travel * (0.72 + 0.28 * travel ** 2) * lock
-      this.turn = damp(this.turn, target, onRim ? 32 : target * this.turn > 0 ? 13 : 20, dt)
+      const stick = stickSteer(left, right, speed)
+      // Blend into a tracked turn instead of dropping the rim on first movement.
+      const target = stick + (rim ?? 0) * (1 - Math.abs(stick))
+      const onRim = rim !== null && !stick
+      this.turn = damp(this.turn, target, onRim ? 32 : target * this.turn > 0 ? 19 : 26, dt)
+      this.onRim = onRim && Math.abs(this.turn - rim) < 0.01
       cmd.steer = this.turn
       cmd.brake = cmd.pull = values[0]
       cmd.gas = cmd.brake > 0.03 ? 0 : values[1]

@@ -224,7 +224,7 @@ export function vrMenu(api) {
         600,
         750,
         api.tracking.gestures.controller
-          ? 'Turn both hands at the rim or use the left stick'
+          ? 'Turn the rim or steer with either stick · Both for tighter turns'
           : el('stickThrottle').checked
             ? 'Left hand on wheel · Right hand on stick'
             : 'Grip the wheel with both hands to drive',
@@ -391,7 +391,7 @@ export function vrMenu(api) {
           40,
           720,
           el('touchDrive').checked && api.tracking.gestures.controller
-            ? 'Reach for the rim or steer with the left stick   /   L brake   /   R gas'
+            ? 'Rim or either stick · Push both to turn more   /   L brake   /   R gas'
             : el('stickThrottle').checked
               ? 'Stick forward · Gas      Back · Brake or reverse      Wheel − / + · Shift'
               : 'Touch a button or aim and pinch   /   XR shows your room',

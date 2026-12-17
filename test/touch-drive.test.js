@@ -40,7 +40,8 @@ test('Touch drives from the lap without grip poses and filters stick drift', () 
   assert.equal(cmd.brake, 0)
   left.axes[2] = -1
   for (let i = 0; i < 50; i++) read('race', 60)
-  assert.ok(read('race', 60).steer < -0.3 && read('race', 60).steer > -0.5)
+  const single = read('race', 60).steer
+  assert.ok(single < -0.85 && single > -1)
   left.buttons[0].value = 0.7
   assert.ok(read().brake > 0.6 && !read().gas)
   left.buttons[0].value = 0
@@ -48,6 +49,27 @@ test('Touch drives from the lap without grip poses and filters stick drift', () 
   assert.ok(!read().gas && read().stop > 0 && !read().pull)
   frame.session.inputSources.length = 0
   assert.ok(read().stop && !tracking.gestures.controller)
+})
+
+test('either thumbstick steers and matching sticks reach full wheel travel at speed', () => {
+  const { read, left, right } = setup()
+  const steer = (a, b) => {
+    left.axes = [1, 0, a, -1]
+    right.axes = [b, 1]
+    for (let i = 0; i < 72; i++) read('race', 38)
+    return read('race', 38).steer
+  }
+  for (const sign of [-1, 1]) {
+    const single = steer(sign, 0.08)
+    assert.ok(sign * single > 0.85 && sign * single < 1)
+    assert.ok(Math.abs(steer(0.08, sign) - single) < 1e-6)
+    assert.ok(sign * steer(sign, sign * 0.6) > sign * single)
+    assert.ok(Math.abs(wheelAngle(steer(sign, sign)) - sign * 2 * Math.PI) < 1e-5)
+    assert.ok(Math.abs(steer(sign, -sign)) < 1e-6)
+  }
+  assert.ok(Math.abs(steer(0.09, 0.09)) < 1e-6)
+  assert.ok(steer(0.45, 0.45) > 1.8 * steer(0.45, 0))
+  assert.ok(Math.abs(steer(0, 0)) < 1e-6)
 })
 
 test('Touch menu presses do not leak into gas, handbrake, shifts or repeated actions', () => {
@@ -169,6 +191,10 @@ test('Touch follows both controllers at the rim and keeps the triggers and grips
   const rightTurn = settle()
   assert.ok(rightTurn.steer > 0.5 && rightTurn.steer < 0.53)
   assert.equal(rightTurn.gas + rightTurn.brake + rightTurn.hand, 0)
+  right.axes[2] = 0.45
+  assert.ok(settle().steer > rightTurn.steer + 0.1)
+  right.axes[2] = 0
+  assert.ok(Math.abs(settle().steer - rightTurn.steer) < 0.001)
   right.buttons[0].value = 1
   right.buttons[1].pressed = true
   assert.equal(read().shift, 1)
