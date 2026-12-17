@@ -484,6 +484,7 @@ function action(key) {
   if (el('guide').open || (el('settings').open && key !== 'gearMode')) return
   if (key === 'audio') {
     audio.enabled = !audio.enabled
+    if (audio.enabled) audio.start()
     el('audio').classList.toggle('off', !audio.enabled)
     el('audio').setAttribute('aria-pressed', String(audio.enabled))
     return
@@ -525,6 +526,10 @@ function action(key) {
   updatePanel()
 }
 el('audio').onclick = () => action('audio')
+// A gesture unlocks the browser's audio context for garage previews.
+el('garage').addEventListener('click', () => {
+  if (!audio.ctx && audio.enabled) audio.start()
+})
 el('how').onclick = () => el('guide').showModal()
 el('close').onclick = el('ok').onclick = () => el('guide').close()
 el('start').onclick = () => {
@@ -667,6 +672,7 @@ function preview() {
     p.z + (short ? 0 : side * 1.01),
   )
   const weather = weatherAt(time * 0.22)
+  audio.ambience?.(track.id, weather, 0, audio.enabled)
   pedals.update()
   world.update(34, camera.position, time, weather, null, settings)
   showroom.paintLights(false, weather.wet, weather.night)
@@ -694,6 +700,7 @@ function immersiveGarage(frame, dt) {
   roomLight.visible = settings.room
   world.root.visible = !settings.room
   const weather = weatherAt(time * 0.22)
+  audio.ambience?.(track.id, weather, 0, audio.enabled)
   world.update(34, stage.position, time, weather, null, settings)
   showroom.paintLights(false, weather.wet, weather.night)
   if (!settings.room) {
@@ -822,6 +829,7 @@ function gameplay(frame, dt) {
   })
   rain(dt, time, weather.rain, c.speed, settings.particles)
   audio.v8 = settings.v8
+  audio.ambience?.(track.id, weather, c.speed, audio.enabled && (phase === 'race' || phase === 'ready'))
   audio.update(race, weather, phase === 'race')
   reflected.update(renderer, scene, rig, world, cars, race, settings, weather.wet, frameCount)
   cabin.reflect(renderer, scene, world.sky, settings.mirrors, vr ? tracking.pose : camera)

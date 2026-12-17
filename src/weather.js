@@ -130,6 +130,42 @@ export function windshield(eye) {
   }
 }
 
+// Six circuit loops and a separate layer of gusts, rendered by tools/ambience.mjs.
+// Use the sampled path on both platforms so the headset needs no synth graph.
+async function ambience(ctx) {
+  const response = await fetch('./assets/ambience.wav')
+  if (!response.ok) throw Error('Circuit audio unavailable')
+  const bank = await ctx.decodeAudioData(await response.arrayBuffer())
+  function loop(index) {
+    const source = ctx.createBufferSource(), gain = ctx.createGain()
+    source.buffer = bank
+    source.loop = true
+    source.loopStart = index * 16
+    source.loopEnd = source.loopStart + 16
+    gain.gain.value = 0
+    source.connect(gain).connect(ctx.destination)
+    source.start(ctx.currentTime, source.loopStart)
+    return { source, gain: gain.gain }
+  }
+  const wind = loop(6)
+  let local, circuit
+  return (id, weather, speed, enabled) => {
+    const t = ctx.currentTime
+    if (id !== circuit) {
+      if (local) {
+        local.gain.setTargetAtTime(0, t, 0.12)
+        local.source.stop(t + 0.7)
+      }
+      local = loop(id)
+      circuit = id
+    }
+    const level = enabled ? 0.19 - 0.075 * clamp(Math.abs(speed) / 55, 0, 1) : 0
+    const quiet = 1 - 0.37 * weather.snow - 0.48 * weather.rain
+    local.gain.setTargetAtTime(level * quiet, t, enabled ? 0.24 : 0.04)
+    wind.gain.setTargetAtTime(level * weather.snow * 1.15, t, enabled ? 0.55 : 0.04)
+  }
+}
+
 // Engine firing harmonics, intake, slip, rain and impact transients. No streamed audio.
 export class Sound {
   enabled = true
@@ -141,6 +177,11 @@ export class Sound {
     const ctx = (this.ctx = new AudioContext())
     const out = (this.out = ctx.createGain())
     out.gain.value = 0
+    ambience(ctx)
+      .then((mix) => {
+        this.ambience = mix
+      })
+      .catch((error) => console.warn('Circuit audio unavailable', error))
     exhaust(ctx, out)
       .then((play) => {
         this.samples = play
