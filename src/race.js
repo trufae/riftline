@@ -52,7 +52,7 @@ export class Car {
     this.road = track.project(this.x, this.z, s)
     this.vx = this.vz = this.speed = this.yaw = this.ax = this.ay = this.skid = this.steer = 0
     this.tireAx = 0
-    this.steerAngle = this.draft = 0
+    this.steerAngle = this.turnDemand = this.draft = 0
     this.drift = this.driftSide = this.frontSlip = this.rearSlip = 0
     this.frontSpin = this.rearSpin = 0
     this.gear = 1
@@ -189,8 +189,8 @@ export class Car {
     // Brake distribution follows axle load. As slip builds, ease longitudinal
     // demand to leave grip for steering, especially on wet corner exits.
     const curvature = Math.tan(delta) / (this.wheelbase + 0.00092 * u * u)
-    const demand = (Math.abs(curvature) * u * u) / (mu * G)
-    const cornering = Math.min(1, demand)
+    this.turnDemand = (Math.abs(curvature) * u * u) / (mu * G)
+    const cornering = Math.min(1, this.turnDemand)
     const reserve = (0.17 + rain * 0.1) * (1 - this.hand) * cornering
     // At the apex, keep enough of each tire's friction circle for the requested
     // turn. Feed torque back in as the wheel unwinds. Let handbrake slides spin.
@@ -471,6 +471,14 @@ function cornerSpeed(c, track, wet, snow, pace, driver) {
   }
   return Math.sqrt(target)
 }
+// Once the requested lateral acceleration exceeds grip, more steering angle
+// alone won't tighten the radius. At deep lock, lift first, then brake lightly.
+function tightTurn(c, input) {
+  if (c.airborne || c.turboBrake || c.turnDemand <= 1 || c.steer * input.steer <= 0) return 0
+  const lock = clamp((Math.abs(c.steer) - 0.64) / 0.36, 0, 1)
+  return lock ** 3 * Math.min(1, c.turnDemand - 1, (c.speed - 10) / 6)
+}
+
 function pilot(c, field, track, wet, dt, snow, pace) {
   const driver = drivers[c.id - 1]
   const v = Math.max(0, c.speed),
@@ -570,9 +578,11 @@ export class Race {
       let cmd = ai ? pilot(c, this.cars, this.track, wet, dt, snow, this.level.pace) : input
       if (!ai && this.level.assist && c.speed > 10 && !c.loopPitch && !c.driftSide && !input.hand) {
         const excess = c.speed - cornerSpeed(c, this.track, wet, snow, this.level.assist)
-        if (excess > -1) {
-          const brake = clamp(excess * 0.27, 0, 0.94)
-          cmd = { ...input, gas: input.gas * clamp(-excess, 0, 1), brake: Math.max(input.brake, brake) }
+        const tight = tightTurn(c, input)
+        if (excess > -1 || tight > 0) {
+          const brake = clamp(Math.max(excess * 0.27, (tight - 0.5) * 0.2), 0, 0.94)
+          const gas = input.gas * clamp(Math.min(-excess, 1 - 2 * tight), 0, 1)
+          cmd = { ...input, gas, brake: Math.max(input.brake, brake) }
         }
       }
       c.dirt = dirtAt(this.track, c.s)

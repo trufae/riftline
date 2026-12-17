@@ -96,6 +96,37 @@ test('Sport can follow the Alpine bends on one stick with the accelerator held',
   assert.ok(car.s >= 1100)
 })
 
+test('adding the second stick at deep lock tightens the actual path on Sport', () => {
+  const track = new Track(1)
+  function turn(both, level) {
+    const { read, left, right } = setup(120)
+    const race = new Race(track, true, 1, level, true)
+    const c = race.player
+    c.place(track, 0, 0)
+    c.h = 0
+    c.vz = -25
+    c.gear = 3
+    race.time = 0
+    left.axes[2] = 1
+    right.axes[2] = Number(both)
+    right.buttons[0].value = 1
+    let heading
+    for (let i = 0; i < 105; i++) {
+      race.tick(STEP, read('race', c.speed), 0)
+      if (i === 80) heading = Math.atan2(c.vx, -c.vz)
+    }
+    assert.equal(c.hit, 0)
+    const angle = Math.atan2(c.vx, -c.vz)
+    assert.ok(Math.abs(c.h - angle) < 0.15)
+    return { radius: (c.speed * 24 * STEP) / (angle - heading), brake: c.brake }
+  }
+  const single = turn(false, 'Sport')
+  const both = turn(true, 'Sport')
+  assert.ok(both.radius > 0 && both.radius < single.radius * 0.95)
+  assert.ok(both.brake > 0 && both.brake <= 0.1)
+  assert.equal(turn(true, 'Expert').brake, 0)
+})
+
 test('Touch menu presses do not leak into gas, handbrake, shifts or repeated actions', () => {
   const { read, left, right, tracking } = setup()
   const action = () => tracking.gestures.action
