@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { Quaternion, Vector3 } from 'three'
 import { Gestures, Tracking, WHEEL, RADIUS, TILT, wheelAngle } from '../src/controls.js'
 import { Race, STEP } from '../src/race.js'
-import { Track } from '../src/track.js'
+import { Track, wrap } from '../src/track.js'
 
-function setup() {
+function setup(hz = 72) {
   const sources = ['left', 'right'].map((handedness) => ({
     handedness,
     gripSpace: handedness,
@@ -22,7 +22,7 @@ function setup() {
     getViewerPose: () => ({ transform: { position: new Vector3(), orientation: new Quaternion() } }),
     getPose: () => null,
   }
-  const read = (phase, speed) => tracking.read(frame, 1 / 72, true, phase, speed)
+  const read = (phase, speed) => tracking.read(frame, 1 / hz, true, phase, speed)
   const [left, right] = sources.map((s) => s.gamepad)
   return { frame, read, left, right, tracking }
 }
@@ -70,6 +70,30 @@ test('either thumbstick steers and matching sticks reach full wheel travel at sp
   assert.ok(Math.abs(steer(0.09, 0.09)) < 1e-6)
   assert.ok(steer(0.45, 0.45) > 1.8 * steer(0.45, 0))
   assert.ok(Math.abs(steer(0, 0)) < 1e-6)
+})
+
+test('Sport can follow the Alpine bends on one stick with the accelerator held', () => {
+  const { read, right } = setup(60)
+  const track = new Track(0)
+  const race = new Race(track, true, 1, 'Sport', true)
+  const car = race.player
+  right.buttons[0].value = 1
+  race.time = 0
+  let command
+  for (let i = 0; i < 120 * 45 && car.s < 1100; i++) {
+    // Aim a short way up the road with coarse thumb movements at 10 Hz.
+    // No brake input, ideal racing line or knowledge of the steering rack.
+    if (i % 12 === 0) {
+      const aim = track.at(car.s + 8 + 0.52 * car.speed)
+      const turn = wrap(Math.atan2(aim.x - car.x, car.z - aim.z) - car.h)
+      const stick = Math.round((turn - 0.08 * car.yaw) * 34) / 25
+      right.axes[2] = 0.9 * stick + Math.sign(stick) * 0.1
+    }
+    if (i % 2 === 0) command = read('race', car.speed)
+    race.tick(STEP, command, 0)
+    assert.equal(car.hit, 0, 'barrier contact at ' + Math.round(car.s) + ' m')
+  }
+  assert.ok(car.s >= 1100)
 })
 
 test('Touch menu presses do not leak into gas, handbrake, shifts or repeated actions', () => {

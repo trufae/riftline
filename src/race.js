@@ -9,7 +9,7 @@ const G = 9.81
 // The pilot inverts the same progressive rack that the tires receive.
 const rackCenter = 0.305,
   rackOuter = 0.625 - rackCenter
-const rackRatio = (model, speed) => model.rack / (1 + 0.00049 * speed * speed)
+const rackRatio = (model, speed) => model.rack / (1 + 0.00035 * speed * speed)
 const rackTravel = (steer) => steer * (rackCenter + rackOuter * steer * steer)
 const maxRadius = Math.max(...fleet.map(({ chassis }) => Math.hypot(chassis.halfWidth, chassis.halfLength)))
 const rpmAt = (speed, gear, model) =>
@@ -389,7 +389,7 @@ function barrier(c, track) {
 
 const levels = {
   Rookie: { pace: 0.73, damage: 0.44, assist: 0.95 },
-  Sport: { pace: 0.94, damage: 1, assist: 1.14 },
+  Sport: { pace: 0.94, damage: 1, assist: 1.09 },
   Expert: { pace: 1.09, damage: 1.52, assist: 0 },
 }
 // Mix the grid so faster drivers have to pass. Speeds are in m/s, lateral
@@ -456,7 +456,8 @@ function cornerSpeed(c, track, wet, snow, pace, driver) {
   const grip = c.model.grip * (1 - 0.19 * wet - 0.48 * snow)
   const lateral = (driver?.lateral ?? 9.6) * pace ** 2 * grip
   const decel = (driver?.decel ?? 9.2) * (1 - 0.31 * wet - 0.38 * snow)
-  const margin = driver?.margin ?? 13
+  // Give the player time to turn in after braking, even on a fast approach.
+  const margin = driver?.margin ?? clamp(c.speed * 0.55, 13, 30)
   let target = Infinity
   // Sample fixed road nodes so a sharp apex doesn't move in and out of the
   // braking plan between frames. Compare squared speeds until the last step.
