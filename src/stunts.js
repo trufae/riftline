@@ -15,7 +15,7 @@ export function resetStunts(c) {
 export function stuntStep(c, track, dt, previous) {
   if (!track.stunt) return
   const s = mod(c.s, track.length),
-    lap = c.s - s
+    lap = Math.floor(c.s / track.length) * track.length
   c.boost = Math.max(0, c.boost - dt)
   c.landing = Math.max(0, c.landing - dt * 3)
   const { start, end, radius } = track.loop
@@ -43,7 +43,12 @@ export function stuntStep(c, track, dt, previous) {
     }
     if (previous < lap + r.lip && c.s >= lap + r.lip && !c.airborne) {
       c.elevation = r.rise
-      c.vertical = Math.min(11.6, Math.max(0, c.speed) * rampProfile(r, r.lip).slope)
+      // At turbo speed, cap the launch angle to land before the next pad.
+      // Solve rise + vertical*t - gravity*t²/2 = 0 for the available flight.
+      const pad = track.pads.find((p) => p.s > r.lip)
+      const flight = (pad.s - r.lip - 3) / Math.max(1, c.speed)
+      const limit = 0.5 * GRAVITY * flight - r.rise / flight
+      c.vertical = Math.max(0, Math.min(11.6, limit, c.speed * rampProfile(r, r.lip).slope))
       c.airborne = true
     }
   }

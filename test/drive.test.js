@@ -99,19 +99,25 @@ test('ramp takeoff, turbo, inversion, landing and loop exit on all three stunt t
     race.time = 0
     const input = { ...idle(), gas: 1 }
     let jumps = 0,
-      boost = false,
+      peak = 0,
+      firstJump = 0,
       inverted = false
     for (let i = 0; i < 120 * 20 && c.s < t.loop.end + 263; i++) {
       const flying = c.airborne
       race.tick(STEP, input, 0)
-      if (!flying && c.airborne) jumps++
-      if (c.boost > 0) boost = true
+      if (!flying && c.airborne) {
+        jumps++
+        if (jumps === 1) firstJump = c.speed
+      }
+      if (c.boost > 0) peak = Math.max(peak, c.speed)
+      if (flying && !c.airborne) assert.ok(c.s < t.pads[jumps * 2 - 1].s)
       if (Math.abs(c.loopPitch - Math.PI) < 0.03) {
         const p = t.surface(c.s)
         inverted = new Vector3(0, 1, 0).applyQuaternion(p.q).y < -0.99 && p.y > 55
       }
     }
-    assert.ok(boost && inverted && !c.airborne && c.s > t.loop.end + 251)
+    assert.ok(firstJump > 76 && peak > 110 && peak < 121)
+    assert.ok(inverted && !c.airborne && c.s > t.loop.end + 251)
     assert.equal(jumps, 2)
   }
 })

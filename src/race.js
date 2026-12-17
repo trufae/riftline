@@ -205,7 +205,10 @@ export class Car {
     const aero = drag * u * Math.abs(u) * (1 - 0.38 * this.draft)
     const resistance = sign * (mass * G * (0.013 + this.dirt * 0.019) + (1 - gas) * this.rpm * 0.065)
     // Turbo jets and the magnetic loop rails work independently of tire traction.
-    const jet = this.boost > 0 && u < 76 ? 18.5 * (1 - this.brake) * (1 - this.hand) : 0
+    // Taper the jet over the last 16 m/s so it settles smoothly at peak speed.
+    const jet = this.boost > 0 && !this.reverse
+      ? 46 * clamp((120 - u) / 16, 0, 1) * (1 - this.brake) * (1 - this.hand)
+      : 0
     const rail = this.loopPitch ? Math.max(0, (30 - u) * 4) : 0
     const ax = this.airborne
       ? -aero / mass
