@@ -169,12 +169,23 @@ async function ambience(ctx) {
 // Engine firing harmonics, intake, slip, rain and impact transients. No streamed audio.
 export class Sound {
   enabled = true
-  listen() {
-    if (this.ctx) {
-      this.ctx.resume()
-      return
+  constructor() {
+    // Opening the browser audio device can block the first circuit click.
+    // Do it during initial setup and keep playback suspended until a gesture.
+    if (!standalone && typeof AudioContext !== 'undefined') {
+      try {
+        this.ctx = new AudioContext()
+        this.ctx.suspend()
+      } catch {
+        // Some browsers require creation itself to happen inside the gesture.
+      }
     }
-    const ctx = (this.ctx = new AudioContext())
+  }
+  listen() {
+    const ctx = (this.ctx ??= new AudioContext())
+    if (ctx.state === 'suspended') ctx.resume()
+    if (this.listening) return
+    this.listening = true
     ambience(ctx)
       .then((mix) => {
         this.ambience = mix

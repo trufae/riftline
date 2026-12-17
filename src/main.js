@@ -528,7 +528,7 @@ function action(key) {
 el('audio').onclick = () => action('audio')
 // A gesture unlocks the browser's audio context for garage previews.
 function previewAudio() {
-  if (audio.enabled && (!audio.ctx || audio.ctx.state === 'suspended')) audio.listen()
+  if (audio.enabled && (!audio.listening || audio.ctx.state === 'suspended')) audio.listen()
 }
 el('garage').addEventListener('pointerdown', previewAudio)
 el('garage').addEventListener('click', previewAudio)
