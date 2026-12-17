@@ -111,16 +111,16 @@ The four real-car designs use original geometry, liveries and arcade tuning. The
 
 The Bison GT is selected by default. All cars initially use the V8 sound. Ten loops from [a recorded GranTurismo S V8](https://commons.wikimedia.org/wiki/File:Maserati_GranTurismo_S_Exhaust.ogg) blend with simulated exhaust pulses, intake, shifts and turbo sound. Disable **V8 sound on every car** in Settings for individual firing patterns.
 
-| Circuit | Length | Setting |
-| --- | --- | --- |
-| Alpine Crest | 2.81 km | Mountain pass with a 32 m climb and switchbacks |
-| Neon Harbor | 2.50 km | Night street race through illuminated towers |
-| Porto Sole | 2.42 km | Narrow streets, balconies, shops and bell towers |
-| Ion District | 4.17 km | Cyberpunk skyline and glowing rail arches |
-| Frostwood Run | 3.82 km | Snowy forest, timber gates and pines |
-| Sugar Rush | 4.49 km | Rainbow arches, peppermint trees and giant doughnuts |
+| Circuit | Length | Setting | Ambient sound |
+| --- | --- | --- | --- |
+| Alpine Crest | 2.81 km | Pine shadows, meadows and chalets on a 32 m climb | Ridge wind, distant bells and birds |
+| Neon Harbor | 2.50 km | Waterfront cranes and city lights on rippling water | Waves, gulls and a ship horn |
+| Porto Sole | 2.42 km | Balconies, festival flags and lanterns over narrow streets | Bell towers and cicadas |
+| Ion District | 4.17 km | Neon chevrons, rail arches and a high-rise skyline | Electrical hum and passing traffic |
+| Frostwood Run | 3.82 km | Snowy pines, lit cabins and timber gates | Birdsong and rustling branches |
+| Sugar Rush | 4.49 km | Rainbow arches, gumdrops and giant doughnuts | Glass chimes and bubbles |
 
-Select a circuit to preview it. You can change your selection while scenery loads, or press Start to join the grid as soon as the selected circuit is ready.
+Select a circuit to preview it. You can change your selection while scenery loads, or press Start to join the grid as soon as the selected circuit is ready. In the browser, click or tap the garage to enable sound. The ambience crossfades when you change circuits, softens at speed and fades out on pause. Snow brings stronger gusts to any circuit.
 
 Each of the last three circuits has four blue turbo pads, two full-width launch ramps and a vertical loop. Aim for the chevrons. Chaining boosts can carry you past 400 km/h, so start braking early after the loop. The loop has magnetic assistance at low speeds. Openings in the guardrails lead to breakable shop fronts, trees or candy props. Structural walls and distant set dressing stay in place.
 
@@ -148,6 +148,7 @@ The 120 Hz physics simulation models combined tire forces, load transfer, assist
 
 - `npm run build` creates the static build in `dist/`.
 - `npm start` serves the build locally.
-- `npm test` runs the focused simulation and gesture checks.
+- `node tools/ambience.mjs` regenerates the seven original sound loops in `public/assets/ambience.wav`.
+- `npm test` runs the simulation, gesture, rendering and audio checks.
 
 See [asset credits and licenses](public/licenses/assets.md).
