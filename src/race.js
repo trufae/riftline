@@ -109,7 +109,7 @@ export class Car {
     )
       return false
     this.gear = next
-    this.cut = 0.084
+    this.cut = 0.06
     this.autoDelay = 2
     return true
   }
@@ -148,7 +148,7 @@ export class Car {
     const rpm = rpmAt(u, this.gear, this.model)
     this.rpm = damp(this.rpm, Math.max(950 + gas * 1250, rpm) * (this.cut > 0 ? 0.89 : 1), 18, dt)
     const torque = this.model.torque - 165 * ((this.rpm - 4500) / 3700) ** 2
-    const reverseLimit = this.reverse ? 0.28 * clamp((12 + u) / 3, 0, 1) : 1
+    const reverseLimit = this.reverse ? 0.21 * clamp((12 + u) / 3, 0, 1) : 1
     const thrust =
       (this.cut > 0 || rpm > 7580
         ? 0
@@ -196,18 +196,21 @@ export class Car {
     // turn. Feed torque back in as the wheel unwinds. Let handbrake slides spin.
     const lateral = (0.94 + 0.035 * snow) * cornering * (1 - this.drift) * (1 - this.hand)
     const driveLimit = Math.sqrt(1 - lateral * lateral)
+    // Use more of the tire's grip under straight-line power. Return the
+    // steering reserve as soon as the driver starts turning or sliding.
+    const pull = gas * (1 - cornering) ** 2 * (1 - this.hand) * (1 - this.drift)
     const braking = this.brake * mass * 17 * sign
     const bias = clamp(frontLoad / weight + 0.035, 0.5, 0.84)
     const fxF = clamp(
       frontDrive * thrust - bias * braking,
       -frontGrip * (0.95 - reserve),
-      frontGrip * Math.min(0.94 - reserve, driveLimit),
+      frontGrip * Math.min(0.94 + 0.045 * pull - reserve, driveLimit),
     )
     const rearLimit = rearGrip * (0.91 - reserve + 0.09 * this.hand)
     const fxR = clamp(
       (1 - frontDrive) * thrust * (1 - this.hand) - (1 - bias) * braking - this.hand * rearGrip * sign,
       -rearLimit,
-      Math.min(rearLimit, rearGrip * driveLimit),
+      Math.min(rearLimit + rearGrip * 0.075 * pull, rearGrip * driveLimit),
     )
     // Friction circles couple longitudinal traction and cornering at each contact axle.
     const fyF = -Math.tanh(13.5 * slipF) * Math.sqrt(Math.max(0, frontGrip ** 2 - fxF * fxF))
@@ -395,11 +398,11 @@ const levels = {
 // Mix the grid so faster drivers have to pass. Speeds are in m/s, lateral
 // and braking targets in m/s², and the turn-in margin in metres.
 const drivers = [
-  { speed: 64, lateral: 10.1, decel: 8.6, margin: 15, throttle: 0.96 },
-  { speed: 56, lateral: 8.5, decel: 7.2, margin: 22, throttle: 0.89 },
-  { speed: 72, lateral: 12.2, decel: 10.4, margin: 9, throttle: 1 },
-  { speed: 60, lateral: 9.3, decel: 7.9, margin: 18, throttle: 0.93 },
-  { speed: 68, lateral: 11.1, decel: 9.4, margin: 12, throttle: 1 },
+  { speed: 70, lateral: 10.1, decel: 8.6, margin: 15, throttle: 0.96 },
+  { speed: 62, lateral: 8.5, decel: 7.2, margin: 22, throttle: 0.89 },
+  { speed: 79, lateral: 12.2, decel: 10.4, margin: 9, throttle: 1 },
+  { speed: 66, lateral: 9.3, decel: 7.9, margin: 18, throttle: 0.93 },
+  { speed: 75, lateral: 11.1, decel: 9.4, margin: 12, throttle: 1 },
 ]
 // Only cars immediately behind another car benefit. Test the wake in the
 // leader's frame so adjacent lanes and nearby switchbacks give no tow.

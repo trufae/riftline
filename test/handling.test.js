@@ -13,6 +13,38 @@ function straight(model, speed) {
   return car
 }
 
+test('every car launches hard and pulls through top gear without a tow or turbo pad', () => {
+  // Seconds to 100 and 200 km/h, then minimum km/h after 40 seconds on level tarmac.
+  const targets = {
+    vector: [2.1, 5.5, 330],
+    bison: [3.3, 6.9, 390],
+    vela: [1.9, 5.4, 380],
+    neunelf: [2.15, 5.5, 365],
+    mustangGT: [3.1, 6.3, 385],
+    maranello: [2.55, 5.7, 380],
+    fastback: [3.6, 7.5, 335],
+  }
+  const input = { ...idle(), gas: 1 }
+  for (const model of fleet) {
+    const car = new Car(track, 0, model)
+    car.place(track, 0, 0)
+    const [launch, sprint, top] = targets[model.chassis.body]
+    let steps = 0
+    for (const [seconds, speed] of [
+      [launch, 100],
+      [sprint, 200],
+      [40, top],
+    ]) {
+      while (steps < Math.round(seconds / STEP)) {
+        car.drive(STEP, input, 0, true)
+        steps++
+      }
+      assert.ok(car.speed * 3.6 >= speed, model.name + ' should reach ' + speed + ' km/h in ' + seconds + 's')
+    }
+    assert.equal(car.gear, model.ratios.length - 1)
+  }
+})
+
 test('slipstream reduces drag behind a fast rival, only inside its wake', () => {
   const c = straight(fleet[0], 45),
     leader = straight(fleet[1], 45)
