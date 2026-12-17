@@ -9,6 +9,7 @@ import {
   V,
   geometry,
   texture,
+  windows,
   picture,
   glow,
   photo,
@@ -168,6 +169,10 @@ function* pavement(parent, track) {
     soil.map = null
     soil.color.setHex(0xffc7e1)
     stone.color.setHex(0xff91b7)
+  }
+  for (const material of [soil, rock, stone]) {
+    material.bumpMap = material.map
+    material.bumpScale = material === rock ? 1.55 : 0.72
   }
   for (const sign of [-1, 1]) {
     ribbon(parent, track, whiteLine, [sign * (w - 0.9) - 0.089, 0.015], [sign * (w - 0.9) + 0.089, 0.015])
@@ -329,7 +334,7 @@ function facade(city, rng) {
       }
   })
   img.wrapS = img.wrapT = T.RepeatWrapping
-  return city ? picture(img) : new T.MeshLambertMaterial({ map: img })
+  return windows(img, city ? 'city' : 'town')
 }
 function banner(text, bg, fg, wide = 1024) {
   const map = texture(wide, 128, (c, w, h) => {
@@ -410,10 +415,11 @@ function* scenery(scene, track, halos) {
     town = track.id === 2
   const tree = conifers()
   const signals = [-1, 1].map((s) => banner(s > 0 ? '❯' : '❮', '#ffb816', '#101116', 128))
+  const plaster = photo('white_plaster_02_diff'), tiles = photo('clay_roof_tiles_diff')
   const materials = {
     windows: city || town ? facade(city, rng) : null,
-    wall: new T.MeshLambertMaterial({ map: photo('white_plaster_02_diff') }),
-    roof: new T.MeshLambertMaterial({ map: photo('clay_roof_tiles_diff') }),
+    wall: new T.MeshLambertMaterial({ map: plaster, bumpMap: plaster, bumpScale: 0.61 }),
+    roof: new T.MeshLambertMaterial({ map: tiles, bumpMap: tiles, bumpScale: 1.24 }),
     signs: (city
       ? ['N O V A', 'R I F T L I N E', 'H A R B O R', 'E L E K T R A']
       : ['CAFFÈ', 'AL SOLE', 'PANETTERIA', 'VINI']
@@ -573,7 +579,7 @@ export function* buildWorld(scene, track) {
       roadsideProps.update(s, time, race, settings.particles)
       if (winter !== snow > 0.16) {
         winter = snow > 0.16
-        if (groundMap) soil.map = winter ? photo('snow_02_diff') : groundMap
+        if (groundMap) soil.bumpMap = soil.map = winter ? photo('snow_02_diff') : groundMap
       }
       tree.update(center, snow)
       road.roughness = mix(0.96, 0.35, wet)

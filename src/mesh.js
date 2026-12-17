@@ -63,6 +63,52 @@ export function texture(w, h, draw) {
 export function picture(map, opts = {}) {
   return new T.MeshBasicMaterial({ map, ...opts })
 }
+// Repeat a single relief tile across the painted windows. The frame depth
+// stays the same whether a room is lit, dark or covered by a blind.
+export function windows(map, style) {
+  const town = style === 'town', neon = style === 'neon'
+  const tile = town ? 128 : neon ? 32 : 64
+  const height = texture(tile, town ? 256 : tile, (c, w, h) => {
+    c.fillStyle = '#888'
+    c.fillRect(0, 0, w, h)
+    if (town) {
+      c.fillStyle = '#ccc'
+      c.fillRect(24, 31, 80, 147)
+      c.fillStyle = '#222'
+      c.fillRect(33, 46, 62, 124)
+      c.fillStyle = '#999'
+      c.fillRect(61, 46, 5, 124)
+      c.fillRect(33, 93, 62, 6)
+      c.fillStyle = '#ddd'
+      for (const x of [3, 102]) {
+        c.fillRect(x, 42, 23, 130)
+        c.fillStyle = '#aaa'
+        for (let i = 0; i < 25; i++) c.fillRect(x + 1, 45 + i * 5, 21, 2)
+        c.fillStyle = '#ddd'
+      }
+      c.fillRect(0, 244, w, 12)
+      c.fillStyle = '#fff'
+      c.fillRect(16, 175, 96, 12)
+    } else {
+      c.fillStyle = '#222'
+      c.fillRect(4, neon ? 1 : 2, w - 6, neon ? 18 : 49)
+      c.fillStyle = '#bbb'
+      if (!neon) c.fillRect(31, 2, 3, 49)
+      c.fillRect(0, neon ? 22 : 52, w, neon ? 3 : 6)
+    }
+  })
+  height.colorSpace = T.NoColorSpace
+  height.wrapS = height.wrapT = T.RepeatWrapping
+  height.repeat.set(neon ? 16 : town ? 4 : 8, neon ? 32 : town ? 4 : 16)
+  return new T.MeshLambertMaterial({
+    map,
+    bumpMap: height,
+    bumpScale: 1.65,
+    emissiveMap: town ? null : map,
+    emissive: town ? 0 : 0xffffff,
+    emissiveIntensity: neon ? 0.88 : 0.65,
+  })
+}
 const cache = new Map()
 export function photo(name, srgb = true, extension = 'jpg') {
   if (!cache.has(name)) {
@@ -99,6 +145,7 @@ export function disposeScenery(root) {
     if (shared.has(o.material)) return
     release.add(o.material)
     if (o.material.map?.isCanvasTexture) release.add(o.material.map)
+    if (o.material.bumpMap?.isCanvasTexture) release.add(o.material.bumpMap)
   })
   for (const resource of release) resource.dispose()
 }

@@ -255,8 +255,39 @@ export function effects(scene, eye) {
   }
 }
 
+// One 4.16 m lane of compacted tracks, raised edges and loose stones.
+// The shared red channel stores height, independent of the gravel's colour.
+let rutMap
+function ruts() {
+  const w = 256, h = 512
+  const pixels = new Uint8Array(w * h)
+  const rng = random(968)
+  for (let x = 0; x < w; x++) {
+    const d = Math.abs(Math.abs(((x + 0.5) / w - 0.5) * 4.16) - 0.86)
+    const packed = Math.exp(-34 * d * d)
+    const ridge = Math.exp(-190 * (d - 0.27) ** 2)
+    const bed = 132 - 96 * packed + 53 * ridge
+    for (let y = 0; y < h; y++) {
+      const stones = (rng() ** 3 - 0.25) * 47
+      const ripple = 10 * Math.sin((y * 52 * Math.PI) / h + Math.sin(x * 0.098))
+      pixels[y * w + x] = bed + (stones + ripple) * (1 - 0.78 * packed)
+    }
+  }
+  const map = new T.DataTexture(pixels, w, h, T.RedFormat)
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  map.generateMipmaps = true
+  map.minFilter = T.LinearMipmapLinearFilter
+  map.magFilter = T.LinearFilter
+  map.needsUpdate = true
+  return map
+}
+
 // Headlamp pools and reflected roadside lights on wet asphalt.
 export function illuminate(road, track) {
+  if (track.gravel) {
+    road.bumpMap = rutMap ??= ruts()
+    road.bumpScale = 0.067
+  }
   const car = { value: new T.Vector4() },
     power = { value: 0 },
     wetness = { value: 0 },
@@ -285,15 +316,21 @@ export function illuminate(road, track) {
         float packedTread=1.-smoothstep(.07,.38,abs(rut-.86));
         vec2 gravelUV=vMapUv*1.93;
         float earthMask=0.;
+        float relief=0.;
         if(soil>.001){
           vec3 grain=texture2D(gravel,gravelUV).rgb;
           float variation=texture2D(gravel,vMapUv*.41).r;
           float wobble=sin(along*.24)*.084 + sin(along*.052)*.21 + (variation-.23)*.23;
-          float lane=abs(abs(vMapUv.x*5.5+wobble)-2.08);
+          float across=vMapUv.x*5.5+wobble;
+          float lane=abs(abs(across)-2.08);
           float tread=1.-smoothstep(.06,.32,abs(lane-.86));
           float dirtLine=1.-smoothstep(.13,.5,abs(lane-.86));
           earthMask=smoothstep(.04,.96,soil+(grain.r-.21)*1.3+shoulder*.18);
           vec3 terra=grain*vec3(1.05,.86,.75)*(.74+variation*1.26);
+          #ifdef USE_BUMPMAP
+            relief=texture2D(bumpMap,vec2(across,along*.5)/4.16).r;
+            terra*=.88+.24*relief;
+          #endif
           terra*=1.-dirtLine*.28-tread*.17;
           diffuseColor.rgb=mix(diffuseColor.rgb,terra,earthMask);
           packedTread=mix(packedTread,tread,earthMask);
@@ -303,14 +340,26 @@ export function illuminate(road, track) {
       `,
         )
         .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+           roughnessFactor=mix(roughnessFactor,roughness*(1.-.19*packedTread),earthMask*(1.-frost));`,
+        )
+        .replace(
           '#include <normal_fragment_maps>',
           `
           #include <normal_fragment_maps>
           if(earthMask>0.){
             vec3 grit=texture2D(stones,gravelUV).xyz*2.-1.;
-            grit.xy*=.83;
+            grit.xy*=mix(.91,.42,packedTread);
             normal=normalize(mix(normal,normalize(tbn*grit),earthMask*(1.-frost*.84)));
           }
+          #ifdef USE_BUMPMAP
+            // Three normally picks either a normal or a bump map. Layer the
+            // rut slope over the stone normals, with height in world metres.
+            vec2 span=vec2(length(dFdx(vViewPosition)),length(dFdy(vViewPosition)));
+            vec2 slope=bumpScale*vec2(dFdx(relief),dFdy(relief))/max(span,vec2(.012));
+            normal=perturbNormalArb(-vViewPosition,normal,slope*earthMask*(1.-.92*frost),faceDirection);
+          #endif
         `,
         )
         .replace(

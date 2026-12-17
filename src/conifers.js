@@ -154,8 +154,11 @@ export function conifers() {
   const near = pine(true),
     far = pine(false)
   const snow = { value: 0 }
+  const atlas = needles()
   const material = new T.MeshLambertMaterial({
-    map: needles(),
+    map: atlas,
+    bumpMap: atlas,
+    bumpScale: 0.48,
     alphaTest: 0.39,
     side: T.DoubleSide,
     vertexColors: true,

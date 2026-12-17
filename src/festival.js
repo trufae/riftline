@@ -11,6 +11,7 @@ import {
   bake,
   geometry,
   texture,
+  windows,
   picture,
   glow,
   V,
@@ -175,7 +176,7 @@ function neonWindows(rng) {
     }
   })
   map.wrapS = map.wrapT = T.RepeatWrapping
-  return picture(map)
+  return windows(map, 'neon')
 }
 function holo() {
   return picture(
