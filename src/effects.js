@@ -75,7 +75,7 @@ export function effects(scene, eye) {
       float alpha=1.-smoothstep(.15,1.,r);
       if(type<3.5){
         vec2 uv=mat2(twist.x,twist.y,-twist.y,twist.x)*p+.5;
-        alpha*=texture2D(cloud,uv).a*(type<.5 ? .4:type<1.5 ? .2:.31);
+        alpha*=texture2D(cloud,uv).a*(type<.5 ? .54*tint.a:type<1.5 ? .2:.31);
       }
       gl_FragColor=vec4(tint.rgb,tint.a*alpha);
       #include <colorspace_fragment>
@@ -91,32 +91,40 @@ export function effects(scene, eye) {
   scene.add(particles)
   let next = 0
   const hits = new Float32Array(6),
-    cuts = new Float32Array(6)
+    cuts = new Float32Array(6),
+    smoke = new Float32Array(12)
   const pose = new T.Object3D(),
     point = new T.Vector3(),
     vec = new T.Vector3()
   const tints = [
     0xc3cad1, 0xaccbe3, 0xba9569, 0xecf5ff, 0xffab3d, 0xc0eaff, 0xff742a, 0x4bdcff, 0xae8755,
   ].map((hex) => new T.Color(hex))
-  function emit(car, side, type, night) {
+  function emit(car, side, type, night, axle = 1, age = 0, lateral = 0) {
     const i = next,
       k = 3 * i
     next = (next + 1) % count
     const impact = type === 4,
       jet = type === 6 || type === 7,
       powder = type < 4
-    const sx = side * (impact ? 0.96 : jet ? 0.7 : 0.838)
-    const back = impact ? -1.42 : jet ? 2.36 : 1.55
+    const { hubs, axles } = car.model.chassis
+    const sx = side * (impact ? 0.96 : jet ? 0.7 : hubs[axle])
+    const back = impact ? -1.42 : jet ? 2.36 : axles[axle]
+    // Trace the wheel back through the last frame, including rotation in a slide.
+    const across = lateral - car.yaw * back
     point
-      .set(sx + (rng() - 0.5) * 0.136, impact ? 0.43 : jet ? 0.266 : 0.113, back + rng() * 0.17)
+      .set(
+        sx + (rng() - 0.5) * 0.136 - across * age,
+        impact ? 0.43 : jet ? 0.266 : 0.113,
+        back + rng() * 0.17 + (car.speed - car.yaw * sx) * age,
+      )
       .applyQuaternion(pose.quaternion)
       .add(pose.position)
       .toArray(position, k)
     const drift = impact ? 11 : jet ? 3 : type === 5 ? 5 : 2.6
     vec
       .set(
-        (rng() - 0.5) * drift + side * 0.49,
-        jet ? rng() * 0.67 : rng() * (impact ? 6.7 : powder ? 1.7 : 3.3),
+        (rng() - 0.5) * drift + side * 0.49 + (type === 0 ? across * 0.15 : 0),
+        type === 0 ? 0.35 + rng() * 1.1 : rng() * (jet ? 0.67 : impact ? 6.7 : powder ? 1.7 : 3.3),
         (jet ? 9 : 2) * rng() - car.speed * (jet ? 0.6 : 0.13),
       )
       .applyQuaternion(pose.quaternion)
@@ -126,6 +134,7 @@ export function effects(scene, eye) {
     colors[k + 1] = tints[type].g * light * (impact ? 0.4 + rng() : 1)
     colors[k + 2] = tints[type].b * light
     size[i] = powder ? 0.22 + rng() * 0.32 : jet ? 0.075 + rng() * 0.095 : 0.018 + rng() * 0.042
+    if (type === 0) size[i] += 0.19
     spin[i] = rng() * 6.28
     kind[i] = type
     life[i] = 1
@@ -170,6 +179,7 @@ export function effects(scene, eye) {
       life.fill(0)
       hits.fill(0)
       cuts.fill(0)
+      smoke.fill(0)
       cracks.visible = false
       return
     }
@@ -189,7 +199,7 @@ export function effects(scene, eye) {
       )
       for (let j = k; j < k + 3; j++) position[j] += velocity[j] * dt
       if (cloud) {
-        size[i] += dt * (t === 0 ? 1.76 : 1.28)
+        size[i] += dt * (t === 0 ? 1.1 + 2.4 * life[i] : 1.28)
         velocity[k] *= 1 - dt * 1.4
         velocity[k + 2] *= 1 - dt * 1.4
         velocity[k + 1] += dt * (t === 0 ? 0.55 : -0.76)
@@ -210,11 +220,26 @@ export function effects(scene, eye) {
       if (c.airborne || c.loopPitch) continue
       const speed = clamp(Math.abs(c.speed) / 28, 0, 1)
       const edge = Math.abs(c.road.offset) > race.track.width - 1.42
-      const spin = clamp((c.gas - 0.81) * 5, 0, 1) * clamp(1 - Math.abs(c.speed) / 12, 0, 1)
-      const slip = Math.max(c.skid, c.hand * speed, spin)
+      const slip = c.skid
       const spray = wet * speed * (1 - snow)
       const loose = c.dirt * (1 - snow)
-      burst((slip * 89 + 11 * spin) * (1 - wet) * (1 - snow) * (1 - loose) * dt, 0)
+      const dry = (1 - wet) * (1 - snow) * (1 - c.dirt)
+      for (let axle = 0; axle < 2; axle++) {
+        const index = c.id * 2 + axle
+        const scrub = axle ? c.rearSlip : c.frontSlip
+        const rate = Math.max(0, scrub - 0.07) * dry * (axle ? 68 : 34)
+        if (!rate) {
+          smoke[index] = 0
+          continue
+        }
+        const lateral = c.vx * Math.cos(c.h) + c.vz * Math.sin(c.h)
+        smoke[index] += rate * dt
+        while (smoke[index] >= 1) {
+          const age = --smoke[index] / rate
+          emit(c, -1, 0, night, axle, age, lateral)
+          emit(c, 1, 0, night, axle, age, lateral)
+        }
+      }
       if (loose > 0) {
         burst((speed * 46 + slip * 48) * loose * (1 - wet * 0.84) * dt, 2)
         burst((speed * 63 + slip * 84) * loose * dt, 8)
