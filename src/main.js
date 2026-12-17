@@ -9,7 +9,7 @@ import { vrMenu } from './vr-menu.js'
 import { vehicle, ghostCar } from './cars.js'
 import { climate, windshield, Sound } from './weather.js'
 import { group } from './mesh.js'
-import { headlamps } from './light.js'
+import { headlamps, circuitSky } from './light.js'
 import { reflections } from './reflection.js'
 import { fleet } from './fleet.js'
 import { Pedals } from './pedals.js'
@@ -312,6 +312,9 @@ function loading(active) {
   el('garage').classList.toggle('switching', active)
   el('circuitStatus').textContent = active ? 'Preparing ' + tracks[pending.id].name : ''
 }
+function periodFor(id) {
+  return chosenTime ? el('period').value : ['Day', 'Night', 'Afternoon', 'Night', 'Morning', 'Day'][id]
+}
 function mount(next) {
   if (world) {
     scene.remove(world.root)
@@ -322,7 +325,7 @@ function mount(next) {
   world = next
   scene.add(world.root)
   reflected.reset()
-  if (!chosenTime) el('period').value = ['Day', 'Night', 'Afternoon', 'Night', 'Morning', 'Day'][track.id]
+  el('period').value = periodFor(track.id)
   loadLighting()
   park()
 }
@@ -333,13 +336,23 @@ function select(i) {
   showCircuit(i)
   if (track.id !== i) {
     const cached = previousWorld?.track.id === i
-    pending = { id: i, builder: cached ? null : buildWorld(scene, tracks[i]), start: performance.now() }
+    pending = {
+      id: i,
+      builder: cached ? null : buildWorld(scene, tracks[i]),
+      sky: circuitSky(tracks[i], periodFor(i)),
+      start: performance.now(),
+    }
   }
   loading(!!pending)
 }
 // Advancing from the renderer's loop also works when XR owns the frame clock.
 function prepareCircuit() {
   const job = pending
+  if (job.sky?.image) {
+    renderer.initTexture(job.sky)
+    job.sky = null
+    return
+  }
   if (job.builder) {
     const deadline = performance.now() + (xr() ? 3 : 7)
     try {

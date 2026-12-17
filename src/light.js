@@ -1,17 +1,56 @@
 import * as T from 'three'
-import { photo, mesh, texture, V } from './mesh.js'
+import { mesh, texture, V } from './mesh.js'
 import { random } from './track.js'
 
-// Keep the full panorama for the sky, but prefilter a smaller copy for rough reflections.
-const environments = new WeakMap()
-function environment(sky) {
-  if (!sky.image?.width) return null
-  if (!environments.has(sky)) {
-    const map = texture(1024, 512, (ctx, w, h) => ctx.drawImage(sky.image, 0, 0, w, h))
-    map.mapping = T.EquirectangularReflectionMapping
-    environments.set(sky, map)
+// Decode before handing the 4K image to WebGL. Uploading an undecoded JPEG
+// can otherwise block the first frame of the new circuit.
+const skies = new Map()
+function panorama(name) {
+  if (skies.has(name)) return skies.get(name)
+  const sky = new T.Texture()
+  sky.colorSpace = T.SRGBColorSpace
+  sky.minFilter = T.LinearFilter
+  sky.generateMipmaps = false
+  sky.wrapS = T.RepeatWrapping
+  skies.set(name, sky)
+  const url = './assets/' + name + '.jpg'
+  function fallback() {
+    // The standalone runtime may only expose the native image and canvas APIs.
+    new T.ImageLoader().load(url, (image) => {
+      sky.image = image
+      sky.environment = texture(1024, 512, (ctx, w, h) => ctx.drawImage(image, 0, 0, w, h))
+      sky.environment.mapping = T.EquirectangularReflectionMapping
+      sky.needsUpdate = true
+    })
   }
-  return environments.get(sky)
+  if (typeof createImageBitmap === 'function' && typeof fetch === 'function') {
+    // Keep the mountain ridgeline at full resolution. The cloud-only skies
+    // need fewer texels and a much smaller upload when changing circuits.
+    const width = name === 'alps_field' ? 4096 : 2048
+    const options = { imageOrientation: 'flipY', resizeWidth: width, resizeHeight: width / 2 }
+    fetch(url)
+      .then((response) => response.blob())
+      .then((blob) => createImageBitmap(blob, options))
+      .then(async (full) => {
+        const small = await createImageBitmap(full, { resizeWidth: 1024, resizeHeight: 512 })
+        sky.image = full
+        sky.flipY = false
+        sky.environment = new T.Texture(small, T.EquirectangularReflectionMapping)
+        sky.environment.colorSpace = T.SRGBColorSpace
+        sky.environment.flipY = false
+        sky.environment.needsUpdate = true
+        sky.needsUpdate = true
+      })
+      .catch(fallback)
+  } else fallback()
+  return sky
+}
+
+export function circuitSky(track, period) {
+  if (period === 'Night') return panorama('qwantani_night_puresky')
+  if (period === 'Afternoon') return panorama('qwantani_sunset_puresky')
+  if (period === 'Morning') return panorama('qwantani_dusk_2_puresky')
+  return panorama([1, 2, 3].includes(track.id) ? 'kloofendal_48d_partly_cloudy_puresky' : track.sky)
 }
 
 // Sun direction, key colour, sky light and fog for each solar period.
@@ -92,8 +131,8 @@ export function daylight(root, track, scene) {
   const shadows = shadowCache(sun)
   const fog = new T.FogExp2(0xbdd7eb, 0.002)
   const uniforms = {
-    sky: { value: photo(track.sky) },
-    storm: { value: photo('kloofendal_overcast_puresky') },
+    sky: { value: null },
+    storm: { value: panorama('kloofendal_overcast_puresky') },
     cover: { value: 0 },
     wind: { value: 0 },
     night: { value: 0 },
@@ -144,16 +183,7 @@ export function daylight(root, track, scene) {
       const light = periods[period]
       if (period !== previous) {
         previous = period
-        const name = night
-          ? 'qwantani_night_puresky'
-          : period === 'Afternoon'
-            ? 'qwantani_sunset_puresky'
-            : period === 'Morning'
-              ? 'qwantani_dusk_2_puresky'
-              : track.id === 1 || track.id === 2 || track.id === 3
-                ? 'kloofendal_48d_partly_cloudy_puresky'
-                : track.sky
-        uniforms.sky.value = photo(name)
+        uniforms.sky.value = circuitSky(track, period)
         // Light the mountain straight from the forest side of the valley.
         const dir = track.id === 0 && period === 'Day' ? [78, 48, 29] : light.dir
         uniforms.sunDir.value.set(...dir).normalize()
@@ -162,7 +192,7 @@ export function daylight(root, track, scene) {
         dryFog.setHex(light.fog)
       }
       scene.fog = fog
-      scene.environment = environment(uniforms.sky.value) ?? scene.environment
+      scene.environment = uniforms.sky.value.environment ?? scene.environment
       balance.setRGB(1 + warmth * 0.39, 1 + warmth * 0.075, 1 - warmth * 0.44)
       uniforms.balance.value.set(balance.r, balance.g, balance.b)
       uniforms.sunlight.value = sunlight
