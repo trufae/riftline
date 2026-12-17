@@ -4,20 +4,24 @@ import { clamp, damp, mod, wrap, strike, shoulder, dirtAt } from './track.js'
 
 export const LAPS = 2
 export const STEP = 1 / 120
-const MASS = 1390,
-  INERTIA = 2280,
-  FRONT = 1.18,
-  REAR = 1.49,
-  G = 9.81
+const G = 9.81
 const maxRadius = Math.max(...fleet.map(({ chassis }) => Math.hypot(chassis.halfWidth, chassis.halfLength)))
 const rpmAt = (speed, gear, model) =>
-  (Math.abs(speed * model.ratios[gear]) * model.final * 30) / (Math.PI * 0.332)
+  (Math.abs(speed * model.ratios[gear]) * model.final * 30) / (Math.PI * model.chassis.radius)
 export const idle = () => ({ steer: 0, gas: 0, brake: 0, hand: 0, shift: 0, pull: 0, stop: 0, stick: 0 })
 const cross = (x, z, a, b) => x * b - z * a
 
 export class Car {
   constructor(track, id, model) {
     this.model = model
+    const { chassis, dynamics } = model
+    this.wheelbase = chassis.axles[1] - chassis.axles[0]
+    this.rear = this.wheelbase * dynamics.frontWeight
+    this.front = this.wheelbase - this.rear
+    this.mass = dynamics.mass
+    // Approximate yaw inertia from the wheelbase and body width.
+    this.inertia = (this.mass * (this.wheelbase ** 2 + chassis.halfWidth ** 2)) / 5
+    this.trackWidth = track.width
     this.id = id
     this.lane = (id % 2 ? 1 : -1) * 1.95
     this.place(track, -34 + id * 6, this.lane)
@@ -41,6 +45,7 @@ export class Car {
     this.h = p.h
     this.road = track.project(this.x, this.z, s)
     this.vx = this.vz = this.speed = this.yaw = this.ax = this.ay = this.skid = this.steer = 0
+    this.steerAngle = 0
     this.gear = 1
     this.reverseHold = this.autoDelay = 0
     this.rpm = 950
@@ -117,9 +122,9 @@ export class Car {
     this.hand = damp(this.hand, c.hand, 26, dt)
     this.steer = damp(this.steer, c.steer, 32, dt)
     // Progressive rack. Fast corners require small inputs. Full lock is available at rest.
-    const delta =
-      ((this.id === 0 ? this.model.rack : 1) * (this.steer * (0.245 + 0.38 * this.steer ** 2))) /
-      (1 + 0.00049 * u * u)
+    const delta = (this.steerAngle =
+      (this.model.rack * this.steer * (0.245 + 0.38 * this.steer ** 2)) / (1 + 0.00049 * u * u))
+    const { mass, frontWeight, cgHeight, frontDrive, downforce, drag } = this.model.dynamics
     const rpm = rpmAt(u, this.gear, this.model)
     this.rpm = damp(this.rpm, Math.max(950 + gas * 1250, rpm) * (this.cut > 0 ? 0.89 : 1), 18, dt)
     const torque = this.model.torque - 165 * ((this.rpm - 4500) / 3700) ** 2
@@ -127,65 +132,72 @@ export class Car {
     const thrust =
       (this.cut > 0 || rpm > 7580
         ? 0
-        : (torque * gas * this.model.ratios[this.gear] * this.model.final * 0.9) / 0.332) *
+        : (torque * gas * this.model.ratios[this.gear] * this.model.final * 0.9) /
+          this.model.chassis.radius) *
       (1 - 0.24 * this.damage) *
       reverseLimit
-    const grade =
-      G * (this.loopPitch ? Math.sin(this.loopPitch) : this.road.grade) * Math.cos(this.h - this.road.h)
-    const gravity = -G * this.road.bank * Math.cos(this.h - this.road.h)
-    // Snow sacrifices both acceleration and lateral grip. The winter tread
-    // sheds some slush at speed but braking distances remain longer.
+    const slope = this.loopPitch ? Math.sin(this.loopPitch) : this.road.grade
+    const along = Math.cos(this.h - this.road.h),
+      across = Math.sin(this.h - this.road.h)
+    const grade = G * (slope * along - this.road.bank * across)
+    const gravity = -G * (slope * across + this.road.bank * along)
     const rain = Math.max(0, wet - 0.6 * snow)
     const mu =
       this.model.grip *
-      (1.79 - 0.15 * rain - 0.974 * snow) *
-      (1 - 0.116 * this.dirt * (1 - snow)) *
+      (1.56 - 0.4 * rain - 0.86 * snow) *
+      (1 - 0.18 * this.dirt * (1 - snow)) *
       (Math.abs(this.road.offset) > this.trackWidth - 0.5 ? 0.72 : 1)
-    const weight = MASS * G + 0.97 * u * u
+    const weight = mass * G + downforce * u * u
     const frontLoad = clamp(
-      (weight * REAR - MASS * 0.49 * this.ax) / (FRONT + REAR),
-      0.22 * weight,
-      0.8 * weight,
+      weight * frontWeight - (mass * cgHeight * this.ax) / this.wheelbase,
+      0.14 * weight,
+      0.86 * weight,
     )
     const rearLoad = weight - frontLoad
     const sign = clamp(u * 3, -1, 1)
-    // Reserve lateral grip when trail-braking or powering out of wet turns.
-    // Leave the dry setup, snow handling and deliberate handbrake slides alone.
-    const reserve = rain * (1 - this.hand) * clamp(Math.abs(delta * u * u) / 39, 0, 1)
+    const slipF =
+      Math.atan2(v + this.yaw * this.front, Math.max(3, Math.abs(u))) - delta * clamp(u / 3, -1, 1)
+    const slipR = Math.atan2(v - this.yaw * this.rear, Math.max(3, Math.abs(u)))
+    // Brake distribution follows axle load. As slip builds, ease longitudinal
+    // demand to leave grip for steering, especially on wet corner exits.
+    const cornering = clamp(Math.abs(delta * u * u) / (this.wheelbase * mu * G), 0, 1)
+    const reserve = (0.17 + rain * 0.1) * (1 - this.hand) * cornering
+    const braking = this.brake * mass * 17 * sign
+    const bias = clamp(frontLoad / weight + 0.035, 0.5, 0.84)
     const fxF = clamp(
-      0.24 * thrust - this.brake * 19400 * sign,
-      -frontLoad * mu * (0.91 - 0.18 * reserve),
-      frontLoad * mu * (0.91 - 0.15 * reserve),
+      frontDrive * thrust - bias * braking,
+      -frontLoad * mu * (0.95 - reserve),
+      frontLoad * mu * (0.94 - reserve),
     )
+    const rearLimit = rearLoad * mu * (0.91 - reserve + 0.09 * this.hand)
     const fxR = clamp(
-      0.76 * thrust - (this.brake * 13200 + this.hand * 13300) * sign,
-      -rearLoad * mu * (0.8 + 0.2 * this.hand - 0.13 * reserve),
-      rearLoad * mu * (0.86 - 0.24 * reserve),
+      (1 - frontDrive) * thrust * (1 - this.hand) - (1 - bias) * braking - this.hand * rearLoad * mu * sign,
+      -rearLimit,
+      rearLimit,
     )
     // Friction circles couple longitudinal traction and cornering at each contact axle.
-    const slipF = Math.atan2(v + this.yaw * FRONT, Math.max(3, Math.abs(u))) - delta * clamp(u / 3, -1, 1)
-    const slipR = Math.atan2(v - this.yaw * REAR, Math.max(3, Math.abs(u)))
     const fyF = -Math.tanh(10.3 * slipF) * Math.sqrt(Math.max(0, (mu * frontLoad) ** 2 - fxF * fxF))
     const fyR =
       -Math.tanh(11.9 * slipR) *
       Math.sqrt(Math.max(0, (mu * rearLoad) ** 2 - fxR * fxR)) *
       (1 - 0.83 * this.hand)
     const sideF = fyF * Math.cos(delta) + fxF * Math.sin(delta)
-    const drag = 0.414 * u * Math.abs(u) + sign * (180 + this.dirt * 238 + (1 - gas) * this.rpm * 0.065)
+    const aero = drag * u * Math.abs(u)
+    const resistance = sign * (mass * G * (0.013 + this.dirt * 0.019) + (1 - gas) * this.rpm * 0.065)
     // Turbo jets and the magnetic loop rails work independently of tire traction.
     const jet = this.boost > 0 && u < 76 ? 18.5 * (1 - this.brake) * (1 - this.hand) : 0
     const rail = this.loopPitch ? Math.max(0, (30 - u) * 4) : 0
     const ax = this.airborne
-      ? -0.0003 * u * Math.abs(u)
-      : jet + rail + (fxF * Math.cos(delta) - fyF * Math.sin(delta) + fxR - drag) / MASS - grade
-    const ay = this.airborne ? 0 : (sideF + fyR) / MASS + gravity - 0.018 * v * Math.abs(v)
+      ? -aero / mass
+      : jet + rail + (fxF * Math.cos(delta) - fyF * Math.sin(delta) + fxR - aero - resistance) / mass - grade
+    const ay = this.airborne ? 0 : (sideF + fyR) / mass + gravity - 0.018 * v * Math.abs(v)
     this.ax = damp(this.ax, ax, 9, dt)
     this.ay = damp(this.ay, ay, 10, dt)
     if (this.airborne) this.yaw *= 0.975
-    else this.yaw += ((FRONT * sideF - REAR * fyR) / INERTIA - 0.62 * this.yaw) * dt
+    else this.yaw += ((this.front * sideF - this.rear * fyR) / this.inertia - 0.62 * this.yaw) * dt
     // Stability control applies a corrective yaw moment while the parking brake is off.
     const desired = clamp(
-      (u * Math.tan(delta)) / (FRONT + REAR + 0.00092 * u * u),
+      (u * Math.tan(delta)) / (this.wheelbase + 0.00092 * u * u),
       (-mu * G) / Math.max(3, Math.abs(u)),
       (mu * G) / Math.max(3, Math.abs(u)),
     )
@@ -249,29 +261,31 @@ function resolve(a, b, nx, nz, px, pz, depth) {
     bz = b ? pz - b.z : 0
   const dx = a.vx - az * a.yaw - (b ? b.vx - bz * b.yaw : 0)
   const dz = a.vz + ax * a.yaw - (b ? b.vz + bx * b.yaw : 0)
-  const move = depth / (b ? 2 : 1)
+  const invMass = 1 / a.mass + (b ? 1 / b.mass : 0)
+  const move = depth / (a.mass * invMass)
   a.x += nx * move
   a.z += nz * move
   if (b) {
-    b.x -= nx * move
-    b.z -= nz * move
+    b.x -= nx * (depth - move)
+    b.z -= nz * (depth - move)
   }
   const rel = dx * nx + dz * nz
   if (rel >= 0) return
-  const eff = (x, z) => (b ? 2 : 1) / MASS + (cross(ax, az, x, z) ** 2 + cross(bx, bz, x, z) ** 2) / INERTIA
+  const eff = (x, z) =>
+    invMass + cross(ax, az, x, z) ** 2 / a.inertia + (b ? cross(bx, bz, x, z) ** 2 / b.inertia : 0)
   const j = (-(1 + (b ? 0.22 : 0.13)) * rel) / eff(nx, nz)
   const f = clamp((dx * nz - dz * nx) / eff(-nz, nx), -j * 0.36, j * 0.36)
   const ix = j * nx - f * nz,
     iz = j * nz + f * nx
-  a.vx += ix / MASS
-  a.vz += iz / MASS
-  a.yaw += cross(ax, az, ix, iz) / INERTIA
-  a.impact(j / MASS, Math.sign(ax * Math.cos(a.h) + az * Math.sin(a.h)))
+  a.vx += ix / a.mass
+  a.vz += iz / a.mass
+  a.yaw += cross(ax, az, ix, iz) / a.inertia
+  a.impact(j / a.mass, Math.sign(ax * Math.cos(a.h) + az * Math.sin(a.h)))
   if (b) {
-    b.vx -= ix / MASS
-    b.vz -= iz / MASS
-    b.yaw -= cross(bx, bz, ix, iz) / INERTIA
-    b.impact(j / MASS, Math.sign(bx * Math.cos(b.h) + bz * Math.sin(b.h)))
+    b.vx -= ix / b.mass
+    b.vz -= iz / b.mass
+    b.yaw -= cross(bx, bz, ix, iz) / b.inertia
+    b.impact(j / b.mass, Math.sign(bx * Math.cos(b.h) + bz * Math.sin(b.h)))
   }
 }
 function collide(a, b) {
@@ -352,8 +366,8 @@ function pilot(c, field, track, wet, dt, snow, pace) {
   c.lane = damp(c.lane, lane, 2.2, dt)
   const aim = track.at(c.s + lead, c.lane)
   const turn = wrap(Math.atan2(aim.x - c.x, c.z - aim.z) - c.h)
-  const angle = Math.atan((2 * 2.67 * Math.sin(turn)) / lead) + turn * 0.095 - c.yaw * 0.027
-  const demand = angle * (1 + 0.00049 * v * v)
+  const angle = Math.atan((2 * c.wheelbase * Math.sin(turn)) / lead) + turn * 0.095 - c.yaw * 0.027
+  const demand = (angle * (1 + 0.00049 * v * v)) / c.model.rack
   let steer = clamp(demand / 0.245, -1, 1)
   for (let i = 0; i < 3; i++)
     steer -= (steer * (0.245 + 0.38 * steer ** 2) - demand) / (0.245 + 1.14 * steer ** 2)
@@ -390,7 +404,6 @@ export class Race {
     this.time = -3
     this.rank = 6
     this.lastLap = 0
-    this.cars.forEach((c) => (c.trackWidth = track.width))
   }
   recover() {
     const car = this.player

@@ -119,7 +119,9 @@ The Bison GT is selected by default. All cars initially use the V8 sound. Ten lo
 
 Each of the last three has four blue turbo pads, two full-width launch ramps and a vertical loop. Aim for the chevrons. The loop has magnetic assistance at low speeds. Openings in the guardrails lead to breakable shop fronts, trees or candy props. Structural walls and distant set dressing stay in place.
 
-Tan sections of the map mark dirt on Alpine Crest and Frostwood Run. Loose gravel reduces grip, increases rolling resistance and changes tire noise. Dry wheels throw dust and pebbles, while rain suppresses dust. Choose clear weather on Frostwood to see the ruts under the snow. Wet steering keeps extra lateral grip when accelerating or braking into a turn.
+Tan sections of the map mark dirt on Alpine Crest and Frostwood Run. Loose gravel reduces grip, increases rolling resistance and changes tire noise. Dry wheels throw dust and pebbles, while rain suppresses dust. Choose clear weather on Frostwood to see the ruts under the snow. Brake earlier in the wet and leave extra room on snow.
+
+The Vector and Vela drive all four wheels. The other cars drive the rear wheels. Each uses its own weight distribution, center of gravity, tire radius, wheelbase, aerodynamic drag and downforce. The brakes shift effort toward the loaded axle. Acceleration and braking share grip with steering, so easing off the pedals can help you turn. Mass and yaw inertia also affect how far a hit pushes or spins the car. These settings are tuned for gameplay.
 
 Dynamic weather brings snow to Alpine Crest and Frostwood Run, with rain and fog on the other routes. Fixed Snow works on every circuit. Snow lowers both braking and cornering grip. The four time settings change sky, sun direction, fog and light color. Choose a time, then open **Settings** to tune sunlight intensity and the blue-to-yellow balance. Each time of day remembers its own adjustments. The defaults are 100% sunlight and 0% color shift.
 

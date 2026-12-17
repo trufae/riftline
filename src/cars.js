@@ -477,7 +477,7 @@ export function vehicle(scene, id, hero = false) {
       for (const w of wheels) {
         w.rotation.order = 'YXZ'
         w.userData.spin.rotation.x -= (c.speed * dt) / chassis.radius
-        if (w.position.z < 0) w.rotation.y = -c.steer * 0.39
+        if (w.position.z < 0) w.rotation.y = -c.steerAngle
       }
       paintLights(c.brake > 0.1 || c.hand > 0.2, weather.wet, weather.night)
     },

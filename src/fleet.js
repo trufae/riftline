@@ -1,6 +1,16 @@
+// Gameplay tuning. Mass in kg, CG height in metres, static weight and drive
+// split as front fractions. Aero coefficients give newtons per (m/s)².
 export const fleet = [
   {
     name: 'Vector RS',
+    dynamics: {
+      mass: 1370,
+      frontWeight: 0.55,
+      cgHeight: 0.51,
+      frontDrive: 0.36,
+      downforce: 0.57,
+      drag: 0.43,
+    },
     chassis: {
       body: 'vector',
       halfWidth: 0.936,
@@ -31,6 +41,7 @@ export const fleet = [
   },
   {
     name: 'Bison GT',
+    dynamics: { mass: 1590, frontWeight: 0.53, cgHeight: 0.5, frontDrive: 0, downforce: 0.65, drag: 0.42 },
     chassis: {
       body: 'bison',
       halfWidth: 1.004,
@@ -61,6 +72,14 @@ export const fleet = [
   },
   {
     name: 'Vela R10',
+    dynamics: {
+      mass: 1450,
+      frontWeight: 0.44,
+      cgHeight: 0.42,
+      frontDrive: 0.25,
+      downforce: 1.08,
+      drag: 0.45,
+    },
     chassis: {
       body: 'vela',
       halfWidth: 1.057,
@@ -91,6 +110,7 @@ export const fleet = [
   },
   {
     name: 'Porsche 911 GT3 R',
+    dynamics: { mass: 1290, frontWeight: 0.39, cgHeight: 0.43, frontDrive: 0, downforce: 1.48, drag: 0.52 },
     chassis: {
       body: 'neunelf',
       halfWidth: 1.025,
@@ -125,6 +145,7 @@ export const fleet = [
   },
   {
     name: 'Ford Mustang GT3',
+    dynamics: { mass: 1380, frontWeight: 0.52, cgHeight: 0.46, frontDrive: 0, downforce: 1.36, drag: 0.55 },
     chassis: {
       body: 'mustangGT',
       halfWidth: 1.046,
@@ -159,6 +180,7 @@ export const fleet = [
   },
   {
     name: 'Ferrari 296 GT3',
+    dynamics: { mass: 1310, frontWeight: 0.45, cgHeight: 0.41, frontDrive: 0, downforce: 1.54, drag: 0.53 },
     chassis: {
       body: 'maranello',
       halfWidth: 1.045,
@@ -193,6 +215,7 @@ export const fleet = [
   },
   {
     name: 'Mustang Boss 429',
+    dynamics: { mass: 1660, frontWeight: 0.57, cgHeight: 0.56, frontDrive: 0, downforce: 0.09, drag: 0.59 },
     chassis: {
       body: 'fastback',
       halfWidth: 0.953,
