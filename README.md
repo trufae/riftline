@@ -120,11 +120,15 @@ The Bison GT is selected by default. All cars initially use the V8 sound. Ten lo
 | Frostwood Run | 3.82 km | Snowy forest, timber gates and pines |
 | Sugar Rush | 4.49 km | Rainbow arches, peppermint trees and giant doughnuts |
 
-Each of the last three has four blue turbo pads, two full-width launch ramps and a vertical loop. Aim for the chevrons. The loop has magnetic assistance at low speeds. Openings in the guardrails lead to breakable shop fronts, trees or candy props. Structural walls and distant set dressing stay in place.
+Select a circuit to preview it. You can change your selection while scenery loads, or press Start to join the grid as soon as the selected circuit is ready.
+
+Each of the last three circuits has four blue turbo pads, two full-width launch ramps and a vertical loop. Aim for the chevrons. Chaining boosts can carry you past 400 km/h, so start braking early after the loop. The loop has magnetic assistance at low speeds. Openings in the guardrails lead to breakable shop fronts, trees or candy props. Structural walls and distant set dressing stay in place.
 
 Tan sections of the map mark dirt on Alpine Crest and Frostwood Run. Loose gravel reduces grip, increases rolling resistance and changes tire noise. Dry wheels throw dust and pebbles, while rain suppresses dust. Choose clear weather on Frostwood to see the ruts under the snow. Brake earlier in the wet and leave extra room on snow.
 
 The Vector and Vela drive all four wheels. The other cars drive the rear wheels. Each uses its own weight distribution, center of gravity, tire radius, wheelbase, aerodynamic drag and downforce. The brakes shift effort toward the loaded axle. Acceleration and braking share grip with steering, so easing off the pedals can help you turn. Mass and yaw inertia also affect how far a hit pushes or spins the car. These settings are tuned for gameplay.
+
+**Drifting.** Turn into a bend and tap the handbrake (**A** on Touch or **Space** on desktop). Release it, keep some throttle on and steer gently against the slide. More throttle holds a wider angle. Lift and unwind the steering to regain grip. On dry asphalt, smoke trails the slipping wheels. Check the mirrors to see it from the cockpit.
 
 Dynamic weather brings snow to Alpine Crest and Frostwood Run, with rain and fog on the other routes. Fixed Snow works on every circuit. Snow lowers both braking and cornering grip. The four time settings change sky, sun direction, fog and light color. Choose a time, then open **Settings** to tune sunlight intensity and the blue-to-yellow balance. Each time of day remembers its own adjustments. The defaults are 100% sunlight and 0% color shift.
 
@@ -136,7 +140,9 @@ Dynamic weather brings snow to Alpine Crest and Frostwood Run, with rain and fog
 
 ## Rendering and build
 
-Settings can disable neon glow, the three live mirrors, moving reflections, ray-traced reflections, extended draw distance, particles, boost streaks, suspension motion intensity and the swinging fox. For better performance, try disabling ray-traced reflections and extended distance first. The renderer combines rasterization with an updating environment cubemap and a secondary reflection ray against simplified nearby vehicles, storefronts and vegetation. Each mirror reflects the live viewer position across its own glass. Each eye samples the reflection using its own sightline and the depth of the reflected scenery. The mirrors share a budget of one scene capture per frame, prioritizing the direction you face. The garage caches the selected car’s sun shadow. The forests use instanced conifers with tapered trunks and staggered branches. Distant trees switch to simpler 3D crowns, and snow settles on the upper branches.
+Settings can disable neon glow, the three live mirrors, moving reflections, ray-traced reflections, extended draw distance, particles, boost streaks, suspension motion intensity and the swinging fox. For better performance, try disabling ray-traced reflections and extended distance first. The renderer combines rasterization with an updating environment cubemap and a secondary reflection ray against simplified nearby vehicles, storefronts and vegetation. Each mirror reflects the live viewer position across its own glass. Each eye samples the reflection using its own sightline and the depth of the reflected scenery. The mirrors share a budget of one scene capture per frame, prioritizing the direction you face.
+
+The garage and race share a cached sun shadow map for nearby scenery. It updates as you travel, change the lighting or knock down roadside objects. Height maps add relief to asphalt, gravel ruts, buildings and trees. The forests use instanced conifers with tapered trunks and staggered branches. Distant trees switch to simpler 3D crowns, and snow settles on the upper branches.
 
 The 120 Hz physics simulation models combined tire forces, load transfer, assisted steering, banking and yaw, oriented-box contact impulses, ballistic ramps and a track-relative loop. Suspension and the charm use damped springs. These are arcade physics. Vehicle deformation and building destruction are localized. Physical Quest comfort, sustained frame rate and peripheral compatibility still need hardware evaluation.
 
