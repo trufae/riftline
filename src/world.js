@@ -17,6 +17,7 @@ import {
   disposeScenery,
 } from './mesh.js'
 import { conifers } from './conifers.js'
+import { details, harbor, meadow } from './scenery.js'
 import { daylight, snowfall } from './light.js'
 import { reflective } from './reflection.js'
 import { festival } from './festival.js'
@@ -153,7 +154,7 @@ function* pavement(parent, track) {
         ? 'blue_metal_plate_diff'
         : woods
           ? 'forest_ground_04_diff'
-          : uid === 1
+          : uid === 1 || uid === 2
             ? 'concrete_wall_004_diff'
             : 'grass_ground_diff',
     ),
@@ -166,6 +167,7 @@ function* pavement(parent, track) {
     vertexColors: true,
   })
   if (cyber) stone.map = photo('blue_metal_plate_diff')
+  if (uid === 2) soil.color.setHex(0xe6c79c)
   if (candy) {
     soil.map = null
     soil.color.setHex(0xffc7e1)
@@ -236,8 +238,9 @@ function* pavement(parent, track) {
       ribbon(parent, track, soil, top, ledge, 9, 2)
       ribbon(parent, track, rock, ledge, [sign * 47, -49, 0.47], 9, 6)
     } else {
-      ribbon(parent, track, soil, foot, [sign * 38, -0.89], 6, 5)
-      ribbon(parent, track, stone, [sign * 38, -0.89], [sign * 40, -24], 5, 4)
+      const bank = [sign * 38, uid === 1 ? -2.95 : -0.89]
+      ribbon(parent, track, soil, foot, bank, 6, 5)
+      ribbon(parent, track, stone, bank, [sign * 40, -24], 5, 4)
     }
   }
   return { road, soil, groundMap: soil.map }
@@ -415,6 +418,7 @@ function* scenery(scene, track, halos) {
   const city = track.id === 1 || track.id === 3,
     town = track.id === 2
   const tree = conifers()
+  const grass = track.id === 0 || track.id === 4 ? meadow() : null
   const signals = [-1, 1].map((s) => banner(s > 0 ? '❯' : '❮', '#ffb816', '#101116', 128))
   const plaster = photo('white_plaster_02_diff'), tiles = photo('clay_roof_tiles_diff')
   const materials = {
@@ -463,10 +467,12 @@ function* scenery(scene, track, halos) {
           box(post, glow(city ? 0xbfe9ff : 0xffe6b1), -side * 2.35, H + 0.219, 0, 0.84, 0.05, 0.39)
         }
       }
+      details(track, start, end, side, anchor)
       if (track.stunt) continue
       if (city || town) {
         for (let s = start + (city ? 14 : 7); s < end; s += city ? 28 : 14) {
           const p = track.at(s)
+          if (city && side === 1 && start % 560 === 0 && s < start + 58) continue
           if (shoulder(track, s, side) > 0 || p.curve * side > 0.015 || rng() < (city ? 0.17 : 0.3)) continue
           const g = anchor(s, w + (city ? 6 : 4) + rng() * 4, -0.17)
           g.rotation.y -= (side * Math.PI) / 2
@@ -519,6 +525,8 @@ function* scenery(scene, track, halos) {
     halos.collect(part)
     bake(part, true)
     tree.flush(part)
+    if (!track.loop || start > track.loop.end || end < track.loop.start)
+      grass?.plant(part, track, start, end)
     chunks.push({ part, s: (start + end) * 0.5 })
     yield
   }
@@ -540,7 +548,7 @@ function* scenery(scene, track, halos) {
   bake(gate, true)
   const animate = track.stunt ? yield* festival(scene, track, chunks, tree, halos) : null
   const roadsideProps = yield* roadside(scene, track, materials, tree)
-  return { chunks, animate, roadsideProps, tree }
+  return { chunks, animate, roadsideProps, tree, grass }
 }
 
 // Build off-scene. A superseded generator has no GPU resources or visible side effects.
@@ -554,12 +562,13 @@ export function* buildWorld(scene, track) {
   const floor = plane(root, ground, 150, -11, 0, 2400, 2400)
   floor.rotation.x = -Math.PI * 0.5
   floor.receiveShadow = true
+  const tide = track.id === 1 ? harbor(root, light.sky) : null
   const { road, soil, groundMap } = yield* pavement(root, track)
   const lights = illuminate(road, track)
   reflective(road, 0.62, 'road')
   const halos = neon(root, track)
   yield
-  const { chunks, animate, roadsideProps, tree } = yield* scenery(root, track, halos)
+  const { chunks, animate, roadsideProps, tree, grass } = yield* scenery(root, track, halos)
   yield
   const glowLights = halos.finish()
   let winter = false, shadowsDirty = false
@@ -586,6 +595,8 @@ export function* buildWorld(scene, track) {
       flakes(center, time, snow, settings.particles)
       glowLights(settings.halos, weather)
       animate?.(time)
+      tide?.(time)
+      grass?.update(time, snow)
       shadowsDirty = roadsideProps.update(s, time, race, settings.particles)
       if (winter !== snow > 0.16) {
         winter = snow > 0.16

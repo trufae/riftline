@@ -137,6 +137,8 @@ export function daylight(root, track, scene) {
     wind: { value: 0 },
     night: { value: 0 },
     frost: { value: 0 },
+    skyReady: { value: 0 },
+    cloudReady: { value: 0 },
     tint: { value: V(1, 1, 1) },
     balance: { value: V(1, 1, 1) },
     sunlight: { value: 1 },
@@ -150,18 +152,19 @@ export function daylight(root, track, scene) {
     vertexShader: `varying vec3 d;
     void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `uniform sampler2D sky,storm;
-    uniform float cover,wind,night,frost,candy,sunlight;uniform vec3 tint,sunDir,balance;varying vec3 d;
+    uniform float cover,wind,night,frost,candy,sunlight,skyReady,cloudReady;uniform vec3 tint,sunDir,balance;varying vec3 d;
     void main(){
       vec3 v=normalize(d);
       vec2 uv=vec2(atan(v.z,v.x)/6.2831853+.5,asin(v.y)/3.14159265+.5);
-      vec3 base=texture2D(sky,uv).rgb*tint;
+      vec3 horizon=mix(vec3(.74,.82,.95),vec3(.12,.34,.65),smoothstep(0.,.62,v.y));
+      vec3 base=mix(horizon*(1.-.94*night),texture2D(sky,uv).rgb,skyReady)*tint;
       vec3 cloud=texture2D(storm,vec2(uv.x+wind,max(.502,uv.y))).rgb;
       float sun=max(0.,dot(v,sunDir));
       vec3 disk=vec3(1.,.79,.52)*(pow(sun,60.)*.58+pow(sun,550.)*.64+smoothstep(.99972,.99987,sun)*2.5);
       base+=disk*(1.-night)*sunlight;
       base+=candy*vec3(.29,.025,.17)*pow(1.-abs(v.y),3.)*(1.-night*.8);
       vec3 gray=cloud*mix(vec3(.44,.55,.68),vec3(.89,.94,1.),frost)*(1.-night*.94);
-      gl_FragColor=vec4(mix(base,gray,cover)*balance,1.);
+      gl_FragColor=vec4(mix(base,gray,cover*cloudReady)*balance,1.);
       #include <colorspace_fragment>
     }`,
   })
@@ -192,6 +195,8 @@ export function daylight(root, track, scene) {
         dryFog.setHex(light.fog)
       }
       scene.fog = fog
+      uniforms.skyReady.value = Number(!!uniforms.sky.value.image)
+      uniforms.cloudReady.value = Number(!!uniforms.storm.value.image)
       scene.environment = uniforms.sky.value.environment ?? scene.environment
       balance.setRGB(1 + warmth * 0.39, 1 + warmth * 0.075, 1 - warmth * 0.44)
       uniforms.balance.value.set(balance.r, balance.g, balance.b)
