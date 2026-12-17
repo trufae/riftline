@@ -13,6 +13,7 @@ import {
   glow,
   photo,
   bake,
+  disposeScenery,
 } from './mesh.js'
 import { conifers } from './conifers.js'
 import { daylight, snowfall } from './light.js'
@@ -44,7 +45,7 @@ function ribbon(parent, track, mat, left, right, period = 4, repeat = 1, step = 
   return mesh(parent, geometry(pos, uv, indices, mat.vertexColors ? colors : null), mat)
 }
 
-function pavement(parent, track) {
+function* pavement(parent, track) {
   const w = track.width
   const road = new T.MeshStandardMaterial({
     map: photo('asphalt_track_diff'),
@@ -130,10 +131,12 @@ function pavement(parent, track) {
       const n = section.length
       if (i && j) index.push(k - n - 1, k - n, k - 1, k - n, k, k - 1)
     }
+    if (i % 96 === 0) yield
   }
   const pavementMesh = geometry(pos, uv, index, colors)
   pavementMesh.setAttribute('earth', new T.Float32BufferAttribute(dirt, 1))
   mesh(parent, pavementMesh, road).receiveShadow = true
+  yield
   ribbon(parent, track, stripe, [-0.069, 0.012], [0.069, 0.012], 10)
   const rail = new T.MeshStandardMaterial({
     color: 0xb4bdc4,
@@ -171,16 +174,20 @@ function pavement(parent, track) {
     const A = sign * (w - 0.71),
       B = sign * (w - 0.23)
     ribbon(parent, track, edge, [A, 0.009], [B, 0.084], 5)
+    yield
     const guard = (m, left, right, period = 4, repeat = 1) =>
       ribbon(parent, track, m, left, right, period, repeat, 1, sign)
     guard(stone, [sign * (w - 0.19), -0.11], [sign * w, 0.27], 3, 0.18)
     if (track.stunt) {
       const neon = glow(track.stunt.colors[sign === 1 ? 1 : 0])
       guard(stone, [sign * w, 0.24], [sign * w, 0.87], 3, 0.31)
+      yield
       guard(neon, [sign * (w - 0.018), 0.72], [sign * (w - 0.018), 0.91])
       guard(neon, [sign * (w - 0.13), 0.125], [sign * (w - 0.13), 0.204])
+      yield
       ribbon(parent, track, stone, [sign * (w + 0.08), -0.57], [sign * (w + 0.08), 0.018], 4, 0.31)
       const ground = ribbon(parent, track, soil, [sign * (w - 0.26), -0.1], [sign * (w + 38), -1.6], 6, 6)
+      yield
       const bottom = ribbon(parent, track, stone, [sign * (w + 38), -1.6], [sign * (w + 47), -32], 6, 5)
       const { start, end } = track.loop
       for (const m of [ground, bottom]) {
@@ -197,12 +204,14 @@ function pavement(parent, track) {
         const h = 0.29 + 0.235 * j
         guard(rail, [sign * (w + 0.014), h], [sign * (w - 0.066), h + 0.109])
         guard(rail, [sign * (w - 0.066), h + 0.109], [sign * (w + 0.014), h + 0.203])
+        yield
       }
     } else {
       guard(stone, [sign * w, 0.26], [sign * w, 0.78], 4, 0.31)
       guard(rail, [sign * w, 0.78], [sign * (w + 0.31), 0.78])
       if (uid === 1) guard(glow(0xbde7fc), [sign * w - 0.02, 0.767], [sign * w + 0.02, 0.767])
     }
+    yield
     const cliff = (i) =>
       Math.max(0, Math.sin(0.017 * i + sign * 1.1) - 0.05) *
       Math.min(1, Math.max(0, Math.min(i, track.count - i) - 77) / 53)
@@ -394,7 +403,7 @@ function building(parent, city, materials, rng) {
     }
   }
 }
-function scenery(scene, track, halos) {
+function* scenery(scene, track, halos) {
   const rng = random(track.seed),
     w = track.width
   const city = track.id === 1 || track.id === 3,
@@ -402,7 +411,7 @@ function scenery(scene, track, halos) {
   const tree = conifers()
   const signals = [-1, 1].map((s) => banner(s > 0 ? '❯' : '❮', '#ffb816', '#101116', 128))
   const materials = {
-    windows: facade(city, rng),
+    windows: city || town ? facade(city, rng) : null,
     wall: new T.MeshLambertMaterial({ map: photo('white_plaster_02_diff') }),
     roof: new T.MeshLambertMaterial({ map: photo('clay_roof_tiles_diff') }),
     signs: (city
@@ -413,6 +422,7 @@ function scenery(scene, track, halos) {
     ),
   }
   const chunks = []
+  yield
   for (let start = 0; start < track.length; start += 112) {
     const part = group(scene)
     const end = Math.min(start + 112, track.length)
@@ -499,6 +509,7 @@ function scenery(scene, track, halos) {
     bake(part)
     tree.flush(part)
     chunks.push({ part, s: (start + end) * 0.5 })
+    yield
   }
   const gate = group(scene)
   for (const s of [-1, 1]) {
@@ -516,13 +527,14 @@ function scenery(scene, track, halos) {
     }
   halos.collect(gate)
   bake(gate)
-  const animate = track.stunt ? festival(scene, track, chunks, tree, halos) : null
-  const roadsideProps = roadside(scene, track, materials, tree)
+  const animate = track.stunt ? yield* festival(scene, track, chunks, tree, halos) : null
+  const roadsideProps = yield* roadside(scene, track, materials, tree)
   return { chunks, animate, roadsideProps, tree }
 }
 
-export function createWorld(scene, track) {
-  const root = group(scene)
+// Build off-scene. A superseded generator has no GPU resources or visible side effects.
+export function* buildWorld(scene, track) {
+  const root = group()
   const light = daylight(root, track, scene)
   const flakes = snowfall(root)
   const ground = new T.MeshLambertMaterial({
@@ -530,19 +542,23 @@ export function createWorld(scene, track) {
   })
   const floor = plane(root, ground, 150, -11, 0, 2400, 2400)
   floor.rotation.x = -Math.PI * 0.5
-  const { road, soil, groundMap } = pavement(root, track)
+  const { road, soil, groundMap } = yield* pavement(root, track)
   const lights = illuminate(road, track)
   reflective(road, 0.62, 'road')
   const halos = neon(root, track)
-  const { chunks, animate, roadsideProps, tree } = scenery(root, track, halos)
+  yield
+  const { chunks, animate, roadsideProps, tree } = yield* scenery(root, track, halos)
+  yield
   const glowLights = halos.finish()
   let winter = false
   return {
     root,
+    track,
     sky: light.sky,
     dispose() {
       tree.dispose()
       light.dispose()
+      disposeScenery(root)
     },
     showroomShadow: light.showroomShadow,
     objects: roadsideProps.objects,

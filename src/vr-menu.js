@@ -278,7 +278,9 @@ export function vrMenu(api) {
           button(x, y, 361, 96, '', () => api.select(i), selected)
           track.map(ctx, x + 17, y + 14, 88, 68, [], selected ? accent : muted, 4)
           label(x + 122, y + 32, track.name, 30, pale, 'left', 218)
-          label(x + 122, y + 68, (track.length / 1000).toFixed(2) + ' km', 25, muted)
+          const loading = selected && api.loading()
+          const caption = loading ? 'Preparing…' : (track.length / 1000).toFixed(2) + ' km'
+          label(x + 122, y + 68, caption, 25, loading ? accent : muted)
         })
         ;['eventType', 'period', 'weather', 'gearing', 'difficulty'].forEach((id, i) => {
           const select = el(id)
@@ -467,6 +469,7 @@ export function vrMenu(api) {
         el('cameraStatus').textContent +
         el('pedalStatus').textContent +
         api.mode() +
+        api.loading() +
         api.tracking.height +
         !!g.controller
       if (info !== status) {

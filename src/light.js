@@ -1,6 +1,18 @@
 import * as T from 'three'
-import { photo, mesh, V } from './mesh.js'
+import { photo, mesh, texture, V } from './mesh.js'
 import { random } from './track.js'
+
+// Keep the full panorama for the sky, but prefilter a smaller copy for rough reflections.
+const environments = new WeakMap()
+function environment(sky) {
+  if (!sky.image?.width) return null
+  if (!environments.has(sky)) {
+    const map = texture(1024, 512, (ctx, w, h) => ctx.drawImage(sky.image, 0, 0, w, h))
+    map.mapping = T.EquirectangularReflectionMapping
+    environments.set(sky, map)
+  }
+  return environments.get(sky)
+}
 
 // Sun direction, key colour, sky light and fog for each solar period.
 const periods = {
@@ -52,7 +64,7 @@ export function daylight(root, track, scene) {
   sun.shadow.bias = -0.00015
   sun.shadow.normalBias = 0.007
   let caster, shadowPeriod
-  const fog = (scene.fog = new T.FogExp2(0xbdd7eb, 0.002))
+  const fog = new T.FogExp2(0xbdd7eb, 0.002)
   const uniforms = {
     sky: { value: photo(track.sky) },
     storm: { value: photo('kloofendal_overcast_puresky') },
@@ -123,14 +135,14 @@ export function daylight(root, track, scene) {
                 ? 'kloofendal_48d_partly_cloudy_puresky'
                 : track.sky
         uniforms.sky.value = photo(name)
-        uniforms.sky.value.mapping = T.EquirectangularReflectionMapping
-        scene.environment = uniforms.sky.value
         uniforms.sunDir.value.set(...light.dir).normalize()
         sun.position.copy(sun.target.position).addScaledVector(uniforms.sunDir.value, 100)
         ambient.groundColor.setHex(night ? 0x464466 : 0x9e8776)
         uniforms.tint.value.set(...light.tint)
         dryFog.setHex(light.fog)
       }
+      scene.fog = fog
+      scene.environment = environment(uniforms.sky.value) ?? scene.environment
       balance.setRGB(1 + warmth * 0.39, 1 + warmth * 0.075, 1 - warmth * 0.44)
       uniforms.balance.value.set(balance.r, balance.g, balance.b)
       uniforms.sunlight.value = sunlight

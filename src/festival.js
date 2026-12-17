@@ -287,7 +287,7 @@ function forest(g, rng, tree) {
   }
 }
 
-export function festival(root, track, chunks, tree, halos) {
+export function* festival(root, track, chunks, tree, halos) {
   const rng = random(track.seed * 41),
     w = track.width
   const cyber = track.id === 3,
@@ -296,6 +296,7 @@ export function festival(root, track, chunks, tree, halos) {
     ad = cyber ? holo() : null,
     pepper = track.id === 5 ? peppermint() : null
   const arrows = ramps(root, track)
+  yield
   const { start: entry, end: exit } = track.loop
   for (const { part, s: mid } of chunks) {
     const props = group(part)
@@ -361,6 +362,7 @@ export function festival(root, track, chunks, tree, halos) {
     halos.collect(props)
     bake(props)
     tree.flush(part)
+    yield
   }
   return (time) => {
     arrows.offset.y = -time * 1.3

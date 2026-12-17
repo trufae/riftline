@@ -88,6 +88,21 @@ export function geometry(pos, uv, index, colors) {
 // Bake static groups by material. Flat paints share vertex colour buffers.
 const bakedLit = new T.MeshLambertMaterial({ vertexColors: true })
 const bakedFlat = new T.MeshBasicMaterial({ vertexColors: true })
+// Cached paints, cube geometry and photographs also belong to the live scene.
+export function disposeScenery(root) {
+  const shared = new Set([bakedLit, bakedFlat, ...paints.values()])
+  const release = new Set()
+  root.traverse((o) => {
+    if (!o.geometry || !o.material) return
+    if (o.isInstancedMesh) o.dispose()
+    if (o.geometry !== cube) release.add(o.geometry)
+    if (shared.has(o.material)) return
+    release.add(o.material)
+    if (o.material.map?.isCanvasTexture) release.add(o.material.map)
+  })
+  for (const resource of release) resource.dispose()
+}
+
 export function bake(root) {
   const buckets = new Map()
   root.updateWorldMatrix(true, true)

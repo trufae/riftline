@@ -29,7 +29,7 @@ function storefront(g, type, windows, material, signs, rng) {
   }
   return front
 }
-export function roadside(root, track, materials, tree) {
+export function* roadside(root, track, materials, tree) {
   const rng = random(track.seed * 7),
     objects = []
   for (const b of track.bays) {
@@ -61,6 +61,7 @@ export function roadside(root, track, materials, tree) {
     else bake(front)
     g.add(front)
     objects.push({ b, g, front, tint, pos: V(p.x, p.y, p.z), fall: 0 })
+    yield
   }
   const chips = new T.InstancedMesh(
     new T.BoxGeometry(),

@@ -3,7 +3,7 @@ import * as T from 'three'
 import { Track, courses, clamp, damp, mod } from './track.js'
 import { Race, STEP } from './race.js'
 import { Tracking, Keyboard } from './controls.js'
-import { createWorld } from './world.js'
+import { buildWorld } from './world.js'
 import { cockpit, makeHands } from './cockpit.js'
 import { vrMenu } from './vr-menu.js'
 import { vehicle, ghostCar } from './cars.js'
@@ -206,6 +206,7 @@ let mode = 'Dynamic',
 const xr = () => renderer.xr.isPresenting
 let display = 'Web',
   changing = false
+let pending, previousWorld, queuedRace
 const supports = { Web: !standalone, VR: !!navigator.xr, XR: !!navigator.xr }
 const stage = group(scene),
   garageHands = makeHands(stage)
@@ -220,7 +221,8 @@ const panel = vrMenu({
   supports: (key) => supports[key],
   switchMode,
   selection: () => selection,
-  track: () => track.id,
+  track: () => pending?.id ?? track.id,
+  loading: () => !!pending,
   choose: chooseCar,
   paintColors,
   applyPaint,
@@ -288,40 +290,82 @@ const buttons = tracks.map((t, i) => {
   el('tracks').append(button)
   return button
 })
-function select(i) {
-  if (track === tracks[i]) return
-  if (world) {
-    scene.remove(world.root)
-    world.dispose()
-    const release = new Set()
-    world.root.traverse((m) => {
-      if (!m.geometry || !m.material) return
-      if (m.isInstancedMesh) m.dispose()
-      m.geometry.dispose()
-      if (m.material.map?.isCanvasTexture) release.add(m.material.map)
-      release.add(m.material)
-    })
-    release.forEach((r) => r.dispose())
-  }
-  reflected.reset()
-  if (!chosenTime) el('period').value = ['Day', 'Night', 'Afternoon', 'Night', 'Morning', 'Day'][i]
-  loadLighting()
-  track = tracks[i]
-  world = createWorld(scene, track)
-  const [a, b] = track.name.split(' ')
+function showCircuit(i) {
+  const selected = tracks[i]
+  const [a, b] = selected.name.split(' ')
   el('title').innerHTML = a + '<br>' + b
   el('title').classList.toggle('long', Math.max(a.length, b.length) > 7)
-  el('type').textContent = track.type + (track.gravel ? ' · Mixed surface' : '')
+  el('type').textContent = selected.type + (selected.gravel ? ' · Mixed surface' : '')
   el('number').textContent = '0' + (i + 1)
-  el('length').textContent = (track.length / 1000).toFixed(2) + ' km'
+  el('length').textContent = (selected.length / 1000).toFixed(2) + ' km'
   buttons.forEach((b, j) => {
+    if (b.getAttribute('aria-pressed') === String(i === j)) return
     b.classList.toggle('chosen', i === j)
     b.setAttribute('aria-pressed', String(i === j))
     const c = b.firstChild.getContext('2d')
     c.clearRect(0, 0, 196, 146)
     tracks[j].map(c, 19, 10, 158, 126, [0], i === j ? '#ff7b3b' : '#e0e5e9', 6)
   })
+}
+function loading(active) {
+  el('tracks').setAttribute('aria-busy', String(active))
+  el('garage').classList.toggle('switching', active)
+  el('circuitStatus').textContent = active ? 'Preparing ' + tracks[pending.id].name : ''
+}
+function mount(next) {
+  if (world) {
+    scene.remove(world.root)
+    if (previousWorld && previousWorld !== next) previousWorld.dispose()
+    previousWorld = world
+  }
+  track = next.track
+  world = next
+  scene.add(world.root)
+  reflected.reset()
+  if (!chosenTime) el('period').value = ['Day', 'Night', 'Afternoon', 'Night', 'Morning', 'Day'][track.id]
+  loadLighting()
   park()
+}
+function select(i) {
+  if (phase !== 'garage' || i === (pending?.id ?? track.id)) return
+  pending?.builder?.return()
+  pending = queuedRace = null
+  showCircuit(i)
+  if (track.id !== i) {
+    const cached = previousWorld?.track.id === i
+    pending = { id: i, builder: cached ? null : buildWorld(scene, tracks[i]), start: performance.now() }
+  }
+  loading(!!pending)
+}
+// Advancing from the renderer's loop also works when XR owns the frame clock.
+function prepareCircuit() {
+  const job = pending
+  if (job.builder) {
+    const deadline = performance.now() + (xr() ? 3 : 7)
+    try {
+      do {
+        const step = job.builder.next()
+        if (step.done) {
+          job.ready = step.value
+          job.builder = null
+          break
+        }
+      } while (performance.now() < deadline)
+    } catch (error) {
+      console.error(error)
+      select(track.id)
+      notice('Could not load that circuit. Please choose another one.')
+      return
+    }
+  }
+  if (job.builder || performance.now() - job.start < 145) return
+  mount(job.ready ?? previousWorld)
+  pending = null
+  loading(false)
+  if (queuedRace) {
+    queuedRace = false
+    grid(xr())
+  }
 }
 function park() {
   // Park beyond the line, with the panoramic view open above the bonnet.
@@ -334,7 +378,16 @@ function park() {
   camera.fov = 44
   camera.updateProjectionMatrix()
 }
-select(0)
+function firstWorld() {
+  const builder = buildWorld(scene, tracks[0])
+  let step
+  do {
+    step = builder.next()
+  } while (!step.done)
+  return step.value
+}
+mount(firstWorld())
+showCircuit(0)
 
 function notice(message) {
   el('notice').hidden = false
@@ -361,6 +414,11 @@ function garage() {
   updatePanel()
 }
 function grid(inVR) {
+  if (pending) {
+    queuedRace = true
+    el('circuitStatus').textContent = 'Starting on ' + tracks[pending.id].name
+    return
+  }
   stage.visible = false
   world.root.visible = true
   if (inVR) tracking.center(false)
@@ -472,6 +530,7 @@ async function switchMode(key) {
     return
   }
   changing = true
+  queuedRace = false
   const fromHeadset = xr()
   let session
   try {
@@ -768,6 +827,7 @@ renderer.setAnimationLoop((now, frame) => {
   tracking.stickThrottle = settings.stickThrottle
   tracking.touchDrive = settings.touchDrive
   if (xr() && (!frame || display === 'Web')) return
+  if (pending) prepareCircuit()
   if (phase === 'garage' && xr()) immersiveGarage(frame, dt)
   else if (phase === 'garage') preview()
   else gameplay(frame, dt)
