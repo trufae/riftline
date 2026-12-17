@@ -687,7 +687,7 @@ export function cockpit(rig) {
     resetMirrors: views.reset,
     room,
     announce,
-    update(dt, race, weather, input, g, phase, simTime, settings, action, body, head) {
+    update(dt, race, weather, input, g, phase, simTime, settings, action, body, pose) {
       const c = race.player
       race.track.pose(c, rig)
       const diff = c.h - c.road.h
@@ -721,7 +721,7 @@ export function cockpit(rig) {
       const real = settings.room && settings.roomBody
       suit.visible = !real
       hands(tracked, real && phase === 'race')
-      if (!real) upper(tracked, head, c, wheel.rotation.z, mount.position.z, simTime)
+      if (!real) upper(tracked, pose, c, wheel.rotation.z, mount.position.z, simTime)
       const preview = phase === 'ready' || race.time < 0
       const trigger = (i) => g?.hands[i].raw?.buttons?.[0]?.value || 0
       const brakeFoot = preview ? Math.max(input.pull || 0, trigger(0), input.pedalBrake || 0) : c.brake

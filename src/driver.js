@@ -1,6 +1,7 @@
 import * as T from 'three'
-import { group, mesh, box, cyl, V, bake, rod } from './mesh.js'
+import { group, mesh, box, cyl, V, bake, rod, pipe } from './mesh.js'
 import { clamp, damp } from './track.js'
+import { MIRROR_LAYER } from './mirrors.js'
 
 // Seat-local hip and heel anchors. The pedal stroke pivots the boot about
 // its heel, then a two-link leg follows the ankle with the knee facing up.
@@ -126,6 +127,56 @@ export function driver(eye) {
   }
 }
 
+// The pose origin is midway between the eyes, looking along local -Z.
+// Leave the visor open so the face is visible even in the small side mirrors.
+function driverHead(parent) {
+  const head = group(parent)
+  const shell = 0xf2eee3,
+    stripe = 0xff5618,
+    liner = 0x191e28,
+    skin = 0xd89568
+  const soft = new T.SphereGeometry(1, 16, 12)
+  const oval = (color, x, y, z, w, h, d) => {
+    const part = mesh(head, soft, color, x, y, z)
+    part.scale.set(w, h, d)
+    return part
+  }
+
+  // Crown, brow seal and open cheek guards share the same ellipsoid.
+  const arc = (color, start, span, top, length, scale = 1) => {
+    const surface = new T.SphereGeometry(1, 32, 9, start, span, top, length)
+    mesh(head, surface, color, 0, 0, 0.075).scale.set(0.115 * scale, 0.136 * scale, 0.141 * scale)
+  }
+  const front = -Math.PI / 2
+  arc(shell, 0, 2 * Math.PI, 0, 1.24)
+  arc(liner, 0, 2 * Math.PI, 1.24, 0.095)
+  arc(shell, front + 1.04, 2 * Math.PI - 2.08, 1.33, 1.03)
+  arc(stripe, front - 0.18, 0.36, 0, 1.24, 1.009)
+  arc(stripe, Math.PI / 2 - 0.18, 0.36, 0, 1.24, 1.009)
+  oval(liner, 0, -0.015, 0.096, 0.106, 0.114, 0.088)
+  oval(skin, 0, -0.004, 0.059, 0.079, 0.098, 0.08)
+  oval(skin, 0, -0.043, 0.043, 0.067, 0.06, 0.063)
+  for (const s of [-1, 1]) {
+    oval(liner, s * 0.084, -0.027, 0.026, 0.024, 0.069, 0.052)
+    oval(stripe, s * 0.111, -0.001, 0.065, 0.009, 0.04, 0.04)
+    oval(liner, s * 0.118, -0.001, 0.065, 0.006, 0.027, 0.027)
+    oval(0xa6b1be, s * 0.123, -0.001, 0.065, 0.003, 0.012, 0.012)
+    rod(head, liner, V(s * 0.085, -0.036, 0.026), V(s * 0.032, -0.102, 0.012), 0.011)
+    const x = s * 0.032
+    oval(0x754533, x, 0.002, -0.014, 0.02, 0.012, 0.007).rotation.y = -0.38 * s
+    oval(0xfff6df, x, 0, -0.016, 0.016, 0.008, 0.007).rotation.y = -0.38 * s
+    oval(0x271e1b, x, 0, -0.022, 0.007, 0.008, 0.003)
+    oval(0xffffff, x + 0.002, 0.003, -0.025, 0.002, 0.002, 0.001)
+    oval(0x37221c, x, 0.018, -0.014, 0.022, 0.005, 0.006).rotation.set(0, -0.37 * s, s * 0.11)
+  }
+  oval(0xc6845b, 0, -0.016, -0.021, 0.01, 0.022, 0.012).rotation.x = 0.3
+  oval(skin, 0, -0.029, -0.03, 0.014, 0.01, 0.011)
+  pipe(head, 0x733d31, [[-0.022, -0.051, -0.017], [0, -0.055, -0.021], [0.022, -0.051, -0.017]], 0.0026)
+  bake(head)
+  head.traverse((part) => part.layers.set(MIRROR_LAYER))
+  return head
+}
+
 // Seated suit and harness. Shoulders follow the head with limited travel,
 // while elbows bend outwards to keep both arm chains attached at the wrist.
 export function torso(parent) {
@@ -137,6 +188,11 @@ export function torso(parent) {
   const pad = (part, color, x, y, z, w, h, d) => mesh(part, soft, color, x, y, z).scale.set(w, h, d)
   const chest = group(parent),
     hips = group(parent)
+  const helmet = driverHead(parent)
+  const neck = cyl(parent, fabric, 0, 0, 0, 0.057, 0.073, 1, 16)
+  neck.geometry.translate(0, 0.5, 0)
+  neck.layers.set(MIRROR_LAYER)
+  const collar = V(), nape = V()
   pad(hips, fabric, 0, -0.493, 0.158, 0.213, 0.094, 0.156)
   box(hips, 0x15191e, 0, -0.458, 0.035, 0.368, 0.067, 0.041, 0.016)
   pad(chest, suit, 0, 0, 0, 0.203, 0.232, 0.128)
@@ -219,7 +275,10 @@ export function torso(parent) {
       segment(arm, elbow, wrist)
     }
   })
-  return (g, head, car, wheel, travel, time) => {
+  return (g, pose, car, wheel, travel, time) => {
+    const head = pose.position
+    helmet.position.copy(head)
+    helmet.quaternion.copy(pose.quaternion)
     const lean = clamp(head.x * 0.57 - car.ay * 0.0014, -0.115, 0.115)
     chest.position.set(
       lean * 0.53,
@@ -227,6 +286,9 @@ export function torso(parent) {
       0.134 + clamp(head.z * 0.28, -0.091, 0.055),
     )
     chest.rotation.set(-0.12 + clamp(head.z, -0.37, 0.19), -lean * 0.74, -lean * 2.5, 'YXZ')
+    collar.set(0, 0.128, 0).applyQuaternion(chest.quaternion).add(chest.position)
+    nape.set(0, -0.046, 0.078).applyQuaternion(helmet.quaternion).add(head)
+    segment(neck, collar, nape)
     for (let i = 0; i < 2; i++) arms[i](g?.hands[i].raw, g, wheel, travel)
   }
 }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Object3D, PerspectiveCamera, Quaternion, Vector2, Vector3 } from 'three'
 import { aimMirror, mirrors } from '../src/mirrors.js'
 import { Tracking } from '../src/controls.js'
+import { torso } from '../src/driver.js'
 
 test('mirror reflects a moving eye across tilted glass and clips at its surface', () => {
   const glass = new Object3D()
@@ -21,6 +22,38 @@ test('mirror reflects a moving eye across tilted glass and clips at its surface'
     const distant = glass.localToWorld(new Vector3(0, 0, 10)).project(camera)
     assert.ok(Math.abs(distant.x * span.x + (x * 10) / 10.82) < 1e-6)
   }
+})
+
+test('all mirrors see the moving head and neck while both driving eyes stay clear', () => {
+  const suit = new Object3D(), pose = new Object3D()
+  const move = torso(suit)
+  const views = mirrors(new Object3D())
+  const eye = new PerspectiveCamera()
+  eye.layers.enable(1)
+  eye.layers.enable(2)
+  const cameras = new Set()
+  const renderer = {
+    xr: {}, getRenderTarget() {}, setRenderTarget() {},
+    render(scene, camera) {
+      cameras.add(camera)
+      const reflected = []
+      suit.traverse((part) => {
+        if (part.isMesh && camera.layers.test(part.layers) && !eye.layers.test(part.layers))
+          reflected.push(part)
+      })
+      assert.equal(reflected.length, 2)
+      const helmet = reflected.find((part) => part.parent !== suit).parent
+      assert.ok(helmet.position.equals(pose.position))
+      assert.ok(helmet.quaternion.equals(pose.quaternion))
+    },
+  }
+  for (const x of [0, -0.68, 1.38]) {
+    pose.position.set(0.06 * x, -0.04, 0)
+    pose.quaternion.setFromUnitVectors(new Vector3(0, 0, -1), new Vector3(x, 0, -0.53).normalize())
+    move(null, pose, { ay: 0 }, 0, -0.4, 0)
+    views.reflect(renderer, null, new Object3D(), true, pose)
+  }
+  assert.equal(cameras.size, 3)
 })
 
 test('the center mirror points down the rear road for each calibrated seat, without following a lean', () => {

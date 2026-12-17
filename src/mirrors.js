@@ -2,6 +2,9 @@ import * as T from 'three'
 import { clamp } from './track.js'
 import { group, plane, box, V } from './mesh.js'
 
+// Layers 1 and 2 are reserved for WebXR's left and right eye cameras.
+export const MIRROR_LAYER = 3
+
 // Put the lens behind the glass at the reflection of the current viewer.
 // The glass plane is also the near clip plane. Local +X is camera left.
 const turnAround = new T.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI)
@@ -95,6 +98,7 @@ export function mirrors(eye, rearObstructions = []) {
     const glass = silverGlass(target, w, h, side)
     const face = plane(parent, glass, 0, 0, depth, w, h)
     const cam = new T.PerspectiveCamera(45, 1, 0.1, 400)
+    cam.layers.enable(MIRROR_LAYER)
     const { capture, span, curvature } = glass.uniforms
     const offset = new T.Vector2()
     const key = 'rl-mirror-' + side

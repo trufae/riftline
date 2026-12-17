@@ -824,7 +824,7 @@ function gameplay(frame, dt) {
     settings,
     action,
     vr ? tracking.body.legs : null,
-    vr ? tracking.pose.position : camera.position,
+    vr ? tracking.pose : camera,
   )
   if (phase === 'garage') return
   lamps(race.lights, weather.night, c.reverse, c.model.chassis)
