@@ -12,7 +12,25 @@ export const LEVER = new Vector3(0.215, -0.422, -0.166)
 const point = (p) => new Vector3(p.x, p.y, p.z)
 const distance = (a, b) => a.distanceTo(b)
 const dead = (v, limit) => Math.sign(v) * Math.max(0, Math.abs(v) - limit)
-const wheelSteer = (angle) => clamp(dead(angle, 0.018) / 1.34, -1, 1)
+// One full turn either side. Keep the centre ratio through ordinary bends,
+// then progressively spread the remaining steering over the outer turns.
+export const WHEEL_LOCK = 2 * Math.PI
+const slack = 0.018,
+  ratio = 1.34,
+  knee = 0.52
+const curve = 1 / (1 - knee) - 1 / ((WHEEL_LOCK - slack) / ratio - knee)
+function wheelSteer(angle) {
+  const x = Math.abs(dead(angle, slack)) / ratio
+  const extra = Math.max(0, x - knee)
+  return Math.sign(angle) * Math.min(1, Math.min(x, knee) + extra / (1 + curve * extra))
+}
+// Inverse for the thumbstick and keyboard. Tracked hands drive the rim directly.
+export function wheelAngle(steer) {
+  const x = Math.min(1, Math.abs(steer))
+  const extra = Math.max(0, x - knee)
+  const travel = ratio * (Math.min(x, knee) + extra / (1 - curve * extra))
+  return Math.sign(steer) * (travel + slack * Math.min(1, x / 0.02))
+}
 function rimPoint(p, reach = 0) {
   const x = p.x,
     y = (p.y - WHEEL.y) / Math.cos(TILT)
@@ -46,19 +64,24 @@ export class Gestures {
       const [left, right] = samples.map((s) => rimPoint(s.p))
       const dx = right.x - left.x,
         dy = right.y - left.y
-      const radius = this.rim ? 0.175 : 0.119
-      if (
-        Math.max(left.distance, right.distance) < radius &&
-        Math.hypot(dx, dy) > 0.16 &&
-        (this.rim || dx > 0.12)
-      ) {
+      const near = (p) => p.distance < (this.rim ? 0.175 : 0.119) && Math.hypot(p.x, p.y) > 0.065
+      const both = near(left) && near(right) && Math.hypot(dx, dy) > 0.16
+      // Start with two hands. One can hold the angle while the other
+      // repositions. Re-anchor whenever the contact changes.
+      const contact = both ? 'both' : near(left) ? 'left' : near(right) ? 'right' : null
+      if (this.rim ? contact : both && dx > 0.12) {
+        const p = contact === 'left' ? left : right
+        const angle = both ? -Math.atan2(dy, dx) : -Math.atan2(p.y, p.x)
         if (!this.rim) {
-          this.angle = 0
+          this.angle = angle
           for (let i = 0; i < 2; i++) this.pulse(i, 0.22, 38)
+        } else if (contact === this.contact) {
+          this.angle = clamp(this.angle + wrap(angle - this.lastAngle), -WHEEL_LOCK, WHEEL_LOCK)
         }
+        this.contact = contact
+        this.lastAngle = angle
         this.rim = true
         this.rimLost = 0
-        this.angle = clamp(this.angle + wrap(-Math.atan2(dy, dx) - this.angle), -2.42, 2.42)
         return wheelSteer(this.angle)
       }
     } else if (enabled && this.rim && samples.some((s) => !s?.gripPose)) {
@@ -121,7 +144,7 @@ export class Gestures {
         this.pulse(i, 0.3, 42)
       }
       if (hand.target === 'wheel') {
-        hand.rotation = clamp(hand.rotation + wrap(a - hand.lastAngle), -2.42, 2.42)
+        hand.rotation = clamp(hand.rotation + wrap(a - hand.lastAngle), -WHEEL_LOCK, WHEEL_LOCK)
         hand.lastAngle = a
         if (Math.hypot(x, y) < 0.055) hand.rotation = this.angle
         angle += hand.rotation
@@ -351,6 +374,7 @@ export class Tracking {
       const enabled = pads.every(Boolean) && (phase === 'race' || phase === 'ready')
       const rim = g.controllerRim(dt, samples, enabled)
       g.command = this.touch.read(dt, pads, speed, phase, rim)
+      g.steeringRim = this.touch.onRim
       g.action = this.touch.action
       return g.command
     }

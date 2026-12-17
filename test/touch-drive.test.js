@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Quaternion, Vector3 } from 'three'
-import { Tracking, WHEEL, RADIUS, TILT } from '../src/controls.js'
+import { Gestures, Tracking, WHEEL, RADIUS, TILT, wheelAngle } from '../src/controls.js'
 import { Race, STEP } from '../src/race.js'
 import { Track } from '../src/track.js'
 
@@ -93,6 +93,60 @@ test('Touch menu presses do not leak into gas, handbrake, shifts or repeated act
   }
 })
 
+function rim(side, angle) {
+  const r = side === 'left' ? -RADIUS : RADIUS
+  const p = new Vector3(r * Math.cos(angle), -r * Math.sin(angle), 0)
+  return p.applyAxisAngle(new Vector3(1, 0, 0), TILT).add(WHEEL)
+}
+
+test('hands, Touch and the cockpit use a full turn each way without wrapping or saturating early', () => {
+  for (const sign of [-1, 1]) {
+    const hands = new Gestures(),
+      touch = new Gestures()
+    const turn = (step) => {
+      const angle = (sign * step * Math.PI) / 24
+      const samples = ['left', 'right'].map((side) => ({ p: rim(side, angle), closed: true, gripPose: true }))
+      const steer = touch.controllerRim(1 / 72, samples, true)
+      for (let i = 0; i < 24; i++) hands.update(1 / 72, samples, 0, false, true)
+      assert.ok(Math.abs(hands.command.steer - steer) < 1e-5)
+      assert.ok(Math.abs(wheelAngle(steer) - angle) < 1e-5)
+      return sign * steer
+    }
+    let prev = turn(0)
+    for (let i = 1; i <= 48; i++) {
+      const steer = turn(i)
+      assert.ok(steer > prev)
+      prev = steer
+    }
+    assert.ok(prev > 0.99999)
+    for (let i = 47; i >= 0; i--) {
+      const steer = turn(i)
+      assert.ok(steer < prev)
+      prev = steer
+    }
+    assert.ok(Math.abs(prev) < 1e-5)
+  }
+})
+
+test('one controller can hold the wheel while the other moves to a fresh grip', () => {
+  const g = new Gestures()
+  const hold = (left, right) =>
+    g.controllerRim(
+      1 / 72,
+      [
+        { p: rim('left', left), gripPose: true },
+        { p: right === null ? new Vector3() : rim('right', right), gripPose: true },
+      ],
+      true,
+    )
+  hold(0, 0)
+  const first = hold(1.2, 1.2)
+  assert.equal(hold(1.2, null), first)
+  assert.equal(hold(1.2, -0.5), first)
+  assert.ok(hold(1.9, 0.2) > first)
+  assert.ok(Math.abs(g.angle - 1.9) < 1e-5)
+})
+
 test('Touch follows both controllers at the rim and keeps the triggers and grips independent', () => {
   const { frame, read, left, right, tracking } = setup()
   let angle = 0,
@@ -100,9 +154,7 @@ test('Touch follows both controllers at the rim and keeps the triggers and grips
     missing = false
   frame.getPose = (side) => {
     if (missing && side === 'right') return null
-    const r = side === 'left' ? -RADIUS : RADIUS
-    const p = new Vector3(r * Math.cos(angle), -r * Math.sin(angle), 0)
-    p.applyAxisAngle(new Vector3(1, 0, 0), TILT).add(WHEEL)
+    const p = rim(side, angle)
     p.z += depth
     return { transform: { position: p, orientation: new Quaternion() } }
   }
@@ -129,7 +181,9 @@ test('Touch follows both controllers at the rim and keeps the triggers and grips
   assert.ok(Math.abs(settle().steer + rightTurn.steer) < 0.001)
   left.axes[2] = 1
   assert.ok(settle().steer > 0.98)
+  assert.equal(tracking.gestures.steeringRim, false)
   left.axes[2] = 0
+  assert.ok(settle().steer < -0.5 && tracking.gestures.steeringRim)
   depth = 0.3
   assert.ok(settle().steer < 0.01 && !tracking.gestures.rim)
   depth = 0

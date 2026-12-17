@@ -37,6 +37,7 @@ export class TouchDrive {
     else if (edge('lights') && driving) this.action = 'cycleLights'
 
     const cmd = idle()
+    this.onRim = false
     // A held menu selection must never launch the car or lock the rear wheels.
     this.handbrake = driving && now.a && (this.handbrake || edge('a'))
     const values = pads.map((pad, i) => {
@@ -49,7 +50,7 @@ export class TouchDrive {
       const travel = (Math.sign(x) * Math.max(0, Math.abs(x) - 0.1)) / 0.9
       // Fine adjustments near centre, full lock when manoeuvring.
       const lock = 1 / (1 + 0.021 * Math.abs(speed))
-      const onRim = rim !== null && !travel
+      const onRim = (this.onRim = rim !== null && !travel)
       const target = onRim ? rim : travel * (0.72 + 0.28 * travel ** 2) * lock
       this.turn = damp(this.turn, target, onRim ? 32 : target * this.turn > 0 ? 13 : 20, dt)
       cmd.steer = this.turn

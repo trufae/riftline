@@ -21,7 +21,7 @@ import { driver, torso } from './driver.js'
 import { passthrough } from './passthrough.js'
 import { reflective, bodyPaint } from './reflection.js'
 import { clamp } from './track.js'
-import { STICK, LEVER, WHEEL, TILT, RADIUS } from './controls.js'
+import { STICK, LEVER, WHEEL, TILT, RADIUS, wheelAngle } from './controls.js'
 import { LAPS } from './race.js'
 import { TouchPlane } from './touch.js'
 
@@ -700,7 +700,7 @@ export function cockpit(rig) {
       controls.update(phase === 'race' && !pad ? g : null, race, eye, action, dt)
       eye.position.x = -0.345 + c.hit * c.impactSide * Math.sin(simTime * 58) * 0.009
       eye.position.y = 1.172 + c.hit * Math.sin(simTime * 49) * 0.012
-      wheel.rotation.z = pad ? -input.steer * 1.35 : g ? -g.angle : -c.steer * 1.35
+      wheel.rotation.z = g && (!pad || g.steeringRim) ? -g.angle : -wheelAngle(pad ? input.steer : c.steer)
       mount.position.z =
         WHEEL.z +
         (pad || settings.stickThrottle

@@ -44,7 +44,7 @@ Sit comfortably facing forward, with room to move your hands. Choose **Start rac
 
 | Input | Action |
 | --- | --- |
-| Both controllers at the wheel | Reach to 9 and 3 o’clock. A short pulse confirms contact. Turn both arms together to steer without pressing any buttons. The triggers and grips keep working. |
+| Both controllers at the wheel | Reach to 9 and 3 o’clock. A short pulse confirms contact. Turn both arms together without pressing any buttons. Keep one controller at the rim while you reposition the other for a tighter turn. The triggers and grips keep working. |
 | Left thumbstick | Steer with your arms down or override the wheel. Full travel gives tighter turns at low speed. |
 | Right trigger | Accelerate. In reverse, brake and hold to return to first. |
 | Left trigger | Brake. Hold firmly for 0.4 seconds at rest to reverse. |
@@ -61,7 +61,7 @@ Both controllers must be connected to drive this way. Supported controllers vibr
 | Action | Bare hands or Touch controllers |
 | --- | --- |
 | Grab | Bring your palm to a control. Orange means in reach. Pinch thumb and index finger, curl your fingers, or hold the grip or trigger. Green indicates a grab. |
-| Steer | Turn the wheel at 9 and 3 o’clock. Either hand can steer alone. Around 78 degrees in either direction gives full input. |
+| Steer | Start at 9 and 3 o’clock. Either hand can steer alone. The rim turns a full 360° each way. Use small movements for ordinary bends and regrip one hand at a time for tight turns. |
 | Accelerate and brake | Hold the rim about 40 cm forward of the headset to coast. Push about 5 cm to accelerate or pull 5 cm to brake. Reach uses live headset depth. The game cannot detect nearby furniture. |
 | Stick throttle | In Settings, enable **Right-hand stick throttle**. Steer with your left hand and grip the silver stick with your right. Push about 6 cm for full gas. Pull to brake, then hold at rest for reverse. Release to coast. The wheel only steers, and the wheel’s right −/+ buttons handle manual shifts. |
 | Automatic in wheel mode | Pull the right side of the wheel or the silver stick toward you to brake while steering with your left hand. With Touch you can also hold right grip and squeeze the right trigger. |

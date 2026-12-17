@@ -199,7 +199,8 @@ export function torso(parent) {
       if (raw?.joints) wrist.copy(raw.joints[0])
       else if (raw) wrist.copy(raw.p).add(right.set(0, -0.028, 0.046).applyQuaternion(raw.orientation))
       else if (!g) {
-        glove.rotation.set(-0.25, 0, wheel)
+        // Let the rim slide through the simulated hands beyond comfortable reach.
+        glove.rotation.set(-0.25, 0, clamp(wheel, -1.32, 1.32))
         glove.position.set(s * 0.177, 0, 0).applyQuaternion(glove.quaternion)
         glove.position.add(right.set(0, -0.248, travel))
         wrist.copy(glove.position).add(right.set(s * 0.017, -0.021, 0.046))
