@@ -56,6 +56,34 @@ function text(c, x, y, label, size, ink = '#fff', align = 'center', style = 'ita
   c.textAlign = align
   c.fillText(label, x, y)
 }
+function drivingCue({ c, map, screen }, message, ink, turn) {
+  screen.visible = !!message
+  if (!message) return
+  c.clearRect(0, 0, 512, 106)
+  c.beginPath()
+  c.roundRect(2, 11, 508, 84, 15)
+  c.fillStyle = '#09111ee6'
+  c.fill()
+  if (turn) {
+    // Keep the arrow in a fixed position so a change of direction is obvious.
+    const side = turn === 'LEFT' ? -1 : 1
+    c.beginPath()
+    c.moveTo(56 - side * 22, 72)
+    c.lineTo(56 - side * 22, 43)
+    c.lineTo(56 + side * 22, 43)
+    c.moveTo(56 + side * 6, 27)
+    c.lineTo(56 + side * 22, 43)
+    c.lineTo(56 + side * 6, 59)
+    c.strokeStyle = ink
+    c.lineWidth = 9
+    c.stroke()
+  }
+  c.fillStyle = ink
+  c.font = 'italic 800 48px "Barlow Condensed", sans-serif'
+  c.textAlign = 'center'
+  c.fillText(message, turn ? 299 : 256, 69, turn ? 380 : 470)
+  map.needsUpdate = true
+}
 function instruments(panel, race, weather) {
   const { c, map } = panel,
     car = race.player
@@ -619,7 +647,9 @@ export function cockpit(rig) {
   hud.screen.material.transparent = true
   hud.screen.material.depthWrite = false
   hud.screen.renderOrder = 5
-  const badge = panel(eye, 0, -0.076, -0.931, 0.335, 0.06, 512)
+  // Keep the road ahead clear even when the time trial delta is always visible.
+  const badge = panel(eye, 0.254, -0.036, -0.931, 0.296, 0.061, 512)
+  badge.screen.rotation.y = -0.26
   badge.screen.material.transparent = true
   badge.screen.material.depthWrite = false
   let prev = '',
@@ -734,11 +764,14 @@ export function cockpit(rig) {
                     ? 'WRONG WAY'
                     : ''
       const guide = settings.cornerGuide && race.advice
-      let ink = '#ffae79'
-      if (c.airborne) msg = 'AIR   ' + c.elevation.toFixed(1) + ' M'
+      let ink = '#ffae79',
+        turn = ''
+      if (pad && !g.pads.every(Boolean)) msg = 'CONNECT BOTH CONTROLLERS'
+      else if (c.airborne) msg = 'AIR   ' + c.elevation.toFixed(1) + ' M'
       else if (c.loopPitch) msg = 'LOOP'
       else if (guide && (!msg || msg === 'SHIFT UP')) {
-        msg = (guide.brake ? 'BRAKE   /   ' : '') + guide.direction + '   ' + guide.speed + ' KM/H'
+        turn = guide.direction
+        msg = (guide.brake ? 'BRAKE' : turn) + '   /   ' + guide.speed + ' KM/H'
         ink = guide.brake ? '#ff725b' : '#f6f7fa'
       } else if (c.boost > 0) msg = 'TURBO   ' + Math.round((c.boost * 100) / 1.38) + '%'
       else if (!msg && race.lastLap && race.time - c.split < 3) {
@@ -752,16 +785,10 @@ export function cockpit(rig) {
         ink = gapColor(race.trial.delta)
       } else if (!msg && c.dirt > 0.45)
         msg = weather.snow > 0.4 ? 'SNOW   /   GRAVEL' : weather.wet > 0.4 ? 'WET GRAVEL' : 'GRAVEL'
-      if (pad && !g.pads.every(Boolean)) msg = 'CONNECT BOTH CONTROLLERS'
       if (phase !== 'race') msg = ''
-      if (hint !== msg) {
-        hint = msg
-        badge.screen.visible = !!msg
-        badge.c.clearRect(0, 0, 512, 110)
-        badge.c.fillStyle = '#0a111bd9'
-        badge.c.fillRect(0, 13, 512, 69)
-        text(badge.c, 256, 64, msg, msg.length > 22 ? 35 : 46, ink)
-        badge.map.needsUpdate = true
+      if (hint !== turn + msg) {
+        hint = turn + msg
+        drivingCue(badge, msg, ink, turn)
       }
       if (phase === 'ready') announce('', '')
       else if (phase === 'pause') announce(g ? '' : 'PAUSED', g ? '' : 'P   /   Resume race')
