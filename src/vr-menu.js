@@ -462,7 +462,7 @@ export function vrMenu(api) {
       point.copy(s.tip ?? s.p).applyMatrix4(matrix)
       return (Math.abs(point.z) < 0.09 && !!find(point.x, point.y)) || !!aim(s)
     },
-    update(g, dt) {
+    update(g, dt, interactive = true) {
       if (!mode) return
       const info =
         api.bodyStatus() +
@@ -500,7 +500,7 @@ export function vrMenu(api) {
         hovered = over?.id ?? ''
         dirty = true
       }
-      if (active && !lock) {
+      if (interactive && active && !lock) {
         g.pulse(active.i, 0.45, 35)
         lock = 0.19
         active.hit.fn()
