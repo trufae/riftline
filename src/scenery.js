@@ -2,36 +2,63 @@ import * as T from 'three'
 import { box, cyl, geometry, glow, group, mesh, plane, rod, V } from './mesh.js'
 import { random, shoulder } from './track.js'
 
+// A tile of random slopes. Filtering the tile also smooths distant wavelets
+// in the mirrors, where subpixel highlights would otherwise shimmer.
+function ripples() {
+  const rng = random(1741)
+  const data = new Uint8Array(128 * 128 * 4)
+  for (let i = 0; i < data.length; i++) data[i] = rng() * 256
+  const map = new T.DataTexture(data, 128, 128)
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  map.generateMipmaps = true
+  map.minFilter = T.LinearMipmapLinearFilter
+  map.magFilter = T.LinearFilter
+  map.needsUpdate = true
+  return map
+}
+
 // The harbor circuit is flat. Keep the water below the quay, and let the sky
 // reflection break up into small ripples and long streaks of light.
 export function harbor(root, sky) {
   const clock = { value: 0 }
-  const { sky: panorama, tint, night, cover } = sky.material.uniforms
+  const slopes = ripples()
+  const { sky: panorama, tint, night, cover, sunDir, sunlight } = sky.material.uniforms
   const water = new T.ShaderMaterial({
-    uniforms: { tide: clock, panorama, tint, night, cover },
+    uniforms: { tide: clock, slopes: { value: slopes }, panorama, tint, night, cover, sunDir, sunlight },
     vertexShader: `varying vec3 wp;
       void main(){
         wp=(modelMatrix*vec4(position,1.)).xyz;
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,
-    fragmentShader: `uniform float tide,night,cover;
-      uniform vec3 tint;
-      uniform sampler2D panorama;
+    fragmentShader: `uniform float tide,night,cover,sunlight;
+      uniform vec3 tint,sunDir;
+      uniform sampler2D panorama,slopes;
       varying vec3 wp;
       void main(){
         vec3 eye=wp-cameraPosition;
-        vec2 wave=sin(wp.xz*vec2(.73,1.3)+tide+sin(wp.zx*.58-tide));
-        wave+=.43*sin(wp.zx*vec2(4.1,7.3)-tide*1.52+wave);
-        vec3 ref=reflect(normalize(eye),normalize(vec3(wave.x*.09,1.,wave.y*.09)));
+        // Swell bends the shorter, crossing waves. Each layer drifts at its
+        // own speed, with calmer patches between groups of wind ripples.
+        vec2 p=mat2(.8,.6,-.6,.8)*wp.xz;
+        vec4 swell=texture2D(slopes,p*.00081+tide*vec2(-.0011,.00037))-.5;
+        vec2 drift=p+2.6*swell.xy;
+        vec2 chop=texture2D(slopes,drift*vec2(.008,.0031)-tide*vec2(.005,.0008)).xy-.5;
+        vec2 crossSea=mat2(.28,-.96,.96,.28)*drift;
+        vec2 ripple=texture2D(slopes,crossSea*vec2(.017,.039)+tide*vec2(.002,-.012)).zw-.5;
+        vec2 wave=.15*swell.xy+(.21+.11*swell.z+.09*cover)*(chop+.57*ripple);
+        vec3 ref=reflect(normalize(eye),normalize(vec3(wave.x,1.,wave.y)));
         vec2 uv=vec2(atan(ref.z,ref.x)/6.2831853+.5,asin(abs(ref.y))/3.14159265+.5);
         vec3 water=texture2D(panorama,uv).rgb*tint*vec3(.24,.43,.58);
-        float light=pow(abs(sin(.23*wp.z+.87*wave.x)),14.);
-        water+=mix(vec3(.018,.19,.28),vec3(.39,.073,.02),step(0.,sin(.3*wp.z)))*light*(.4+.3*wave.y);
+        float glint=pow(max(0.,dot(ref,sunDir)),140.);
+        water+=vec3(1.,.8,.56)*glint*sunlight*(1.-cover)*(1.-.88*night);
+        vec2 quay=texture2D(slopes,wp.xz*vec2(.0006,.0027)+wave*.037).zw;
+        vec3 lamp=mix(vec3(.018,.19,.28),vec3(.39,.073,.02),smoothstep(.38,.66,quay.x));
+        water+=lamp*smoothstep(.57,.94,quay.y)*(.24+.76*night);
         vec3 haze=mix(vec3(.38,.57,.72),vec3(.011,.022,.054),night);
         gl_FragColor=vec4(mix(water,haze,smoothstep(12.,450.-300.*cover,length(eye))),1.);
         #include <colorspace_fragment>
       }`,
   })
+  water.addEventListener('dispose', () => slopes.dispose())
   plane(root, water, 150, -0.61, 0, 1640, 1640).rotation.x = -Math.PI / 2
   return (time) => (clock.value = time * 0.82)
 }
@@ -104,7 +131,39 @@ function beacon(g, hue) {
   }
 }
 
-const stone = new T.DodecahedronGeometry(1)
+// Build asymmetric crowns and chipped shoulders above a buried skirt. Radial
+// UVs keep the stone grain continuous across the crown and down the sides.
+function outcrop(seed) {
+  const rng = random(seed)
+  const n = 11,
+    lean = rng() * 0.62 - 0.31,
+    tilt = rng() * 0.42 - 0.21
+  const u = rng(), v = rng(), tint = 0.69 + rng() * 0.36
+  const pos = [lean, 1, 0], uv = [u, v], colors = [tint, tint, tint], indices = []
+  const edge = Array.from({ length: n }, () => 0.79 + rng() * 0.36)
+  const profile = [[0.38, 0.93], [0.72, 0.72], [0.94, 0.39], [1, 0.03], [0.83, -0.58]]
+  for (const [ring, [radius, height]] of profile.entries()) {
+    const first = pos.length / 3
+    for (let i = 0; i < n; i++) {
+      const a = ((i + rng() * 0.32) * Math.PI * 2) / n
+      const x = Math.cos(a), z = Math.sin(a)
+      const r = radius * edge[i] * (0.92 + rng() * 0.16)
+      const y = height + tilt * r * x + 0.18 * (rng() - 0.5)
+      pos.push(r * x + lean * height, y, r * z)
+      uv.push(u + x * (ring + 1) * 0.132, v + z * (ring + 1) * 0.132)
+      const shade = tint * (0.56 + 0.38 * y + 0.14 * rng())
+      colors.push(shade, shade * (1.1 - 0.1 * y), shade * 0.93)
+      const j = first + i, k = first + ((i + 1) % n)
+      if (!ring) indices.push(0, k, j)
+      else indices.push(j - n, k - n, j, j, k - n, k)
+    }
+  }
+  return geometry(pos, uv, indices, colors)
+}
+const stones = Array.from({ length: 12 }, (_, i) => outcrop(31415 + i * 911))
+export function boulder(parent, material, rng) {
+  return mesh(parent, stones[Math.floor(rng() * stones.length)], material)
+}
 const sweet = new T.SphereGeometry(1, 10, 7)
 // A single patch per verge. Dark roots and lighter tips give each clump
 // depth without separate meshes or alpha-tested foliage textures.
@@ -176,7 +235,7 @@ export function meadow() {
   }
 }
 
-export function details(track, start, end, side, anchor) {
+export function details(track, start, end, side, anchor, stone) {
   const w = track.width
   const rng = random(track.seed * 471 + start + side)
   const near = (s) => !shoulder(track, s, side) && track.at(s).curve * side < 0.027
@@ -184,10 +243,13 @@ export function details(track, start, end, side, anchor) {
     for (let s = start + 2; s < end; s += 4 + rng() * 5) {
       if (!near(s)) continue
       const g = anchor(s, w + 1.7 + rng() * 2.9, -0.25)
-      for (let j = 0; j < 3; j++) {
-        const rock = mesh(g, stone, [0x625e51, 0x777769, 0x516044][j], rng() - 0.5, 0, j * 0.69)
-        rock.scale.set(0.52 + rng() * 0.73, 0.3 + rng() ** 2 * 1.42, 0.9 + rng() * 0.8)
-        rock.rotation.y = rng() * 4
+      const count = 1 + Math.floor(rng() * 4)
+      for (let j = 0; j < count; j++) {
+        const rock = boulder(g, stone, rng)
+        const size = j ? 0.35 + rng() * 0.65 : 0.85 + rng() * 0.66
+        rock.position.set(rng() - 0.5, 0, j * 0.82 + rng() * 0.5)
+        rock.scale.set(size, size * (0.47 + rng() * 0.78), size * (0.82 + rng() * 0.64))
+        rock.rotation.y = rng() * Math.PI * 2
       }
     }
     const s = start + (side > 0 ? 93 : 18)

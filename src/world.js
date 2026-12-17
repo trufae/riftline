@@ -243,7 +243,7 @@ function* pavement(parent, track) {
       ribbon(parent, track, stone, bank, [sign * 40, -24], 5, 4)
     }
   }
-  return { road, soil, groundMap: soil.map }
+  return { road, soil, rock, groundMap: soil.map }
 }
 
 function facade(city, rng) {
@@ -412,7 +412,7 @@ function building(parent, city, materials, rng) {
     }
   }
 }
-function* scenery(scene, track, halos) {
+function* scenery(scene, track, halos, rock) {
   const rng = random(track.seed),
     w = track.width
   const city = track.id === 1 || track.id === 3,
@@ -467,7 +467,7 @@ function* scenery(scene, track, halos) {
           box(post, glow(city ? 0xbfe9ff : 0xffe6b1), -side * 2.35, H + 0.219, 0, 0.84, 0.05, 0.39)
         }
       }
-      details(track, start, end, side, anchor)
+      details(track, start, end, side, anchor, rock)
       if (track.stunt) continue
       if (city || town) {
         for (let s = start + (city ? 14 : 7); s < end; s += city ? 28 : 14) {
@@ -546,7 +546,7 @@ function* scenery(scene, track, halos) {
     }
   halos.collect(gate)
   bake(gate, true)
-  const animate = track.stunt ? yield* festival(scene, track, chunks, tree, halos) : null
+  const animate = track.stunt ? yield* festival(scene, track, chunks, tree, halos, rock) : null
   const roadsideProps = yield* roadside(scene, track, materials, tree)
   return { chunks, animate, roadsideProps, tree, grass }
 }
@@ -563,12 +563,12 @@ export function* buildWorld(scene, track) {
   floor.rotation.x = -Math.PI * 0.5
   floor.receiveShadow = true
   const tide = track.id === 1 ? harbor(root, light.sky) : null
-  const { road, soil, groundMap } = yield* pavement(root, track)
+  const { road, soil, rock, groundMap } = yield* pavement(root, track)
   const lights = illuminate(road, track)
   reflective(road, 0.62, 'road')
   const halos = neon(root, track)
   yield
-  const { chunks, animate, roadsideProps, tree, grass } = yield* scenery(root, track, halos)
+  const { chunks, animate, roadsideProps, tree, grass } = yield* scenery(root, track, halos, rock)
   yield
   const glowLights = halos.finish()
   let winter = false, shadowsDirty = false

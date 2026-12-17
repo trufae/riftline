@@ -18,6 +18,7 @@ import {
 } from './mesh.js'
 import { rampProfile } from './stunts.js'
 import { random } from './track.js'
+import { boulder } from './scenery.js'
 
 const spectrum = [0xff3983, 0xff8840, 0xffe142, 0x68ec86, 0x22dbff, 0x8364ff, 0xf046df]
 const sphere = new T.SphereGeometry(1, 14, 9)
@@ -279,17 +280,17 @@ function rainbow(g) {
     for (let i = 0; i < 5; i++)
       ball(g, 0xffecfb, side * (11 + i * 1.32), 0.58 + Math.sin(i), 0, 2.1, 2.1, 1.92)
 }
-function forest(g, rng, tree) {
+function forest(g, rng, tree, stone) {
   const h = 11 + rng() * 20
   tree.plant(g, rng, h)
   if (rng() > 0.82) {
-    const rock = mesh(g, new T.DodecahedronGeometry(1), 0x6a726a)
+    const rock = boulder(g, stone, rng)
     rock.scale.set(2 + rng() * 2, rng() * 4 + 1, 2.3)
     rock.rotation.y = rng() * 6
   }
 }
 
-export function* festival(root, track, chunks, tree, halos) {
+export function* festival(root, track, chunks, tree, halos, stone) {
   const rng = random(track.seed * 41),
     w = track.width
   const cyber = track.id === 3,
@@ -345,7 +346,7 @@ export function* festival(root, track, chunks, tree, halos) {
         if (woods) {
           for (let k = 0; k < 4; k++) {
             const g = anchor(s + rng() * 8, sign * (dist + k * 6), -1.6)
-            forest(g, rng, tree)
+            forest(g, rng, tree, stone)
           }
         } else if (cyber && i % 3 === 0) {
           const g = anchor(s, sign * (dist + 15), -2)
