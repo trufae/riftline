@@ -53,6 +53,29 @@ export function circuitSky(track, period) {
   return panorama([1, 2, 3].includes(track.id) ? 'kloofendal_48d_partly_cloudy_puresky' : track.sky)
 }
 
+// Start with an environment of the same dimensions as the decoded panorama.
+// Switching from no environment to one recompiles every car paint and road
+// shader together, often just as the first circuit change finishes.
+function skyLighting(scene, sky) {
+  if (sky.environment) {
+    if (scene.environment?.userData.loadingSky) scene.environment.dispose()
+    scene.environment = sky.environment
+  } else if (!scene.environment) {
+    const map = texture(1024, 512, (ctx, w, h) => {
+      const gradient = ctx.createLinearGradient(0, 0, 0, h)
+      gradient.addColorStop(0, '#649bbb')
+      gradient.addColorStop(0.48, '#dce6ef')
+      gradient.addColorStop(0.53, '#63704d')
+      gradient.addColorStop(1, '#37373b')
+      ctx.fillStyle = gradient
+      ctx.fillRect(0, 0, w, h)
+    })
+    map.mapping = T.EquirectangularReflectionMapping
+    map.userData.loadingSky = true
+    scene.environment = map
+  }
+}
+
 // Sun direction, key colour, sky light and fog for each solar period.
 const periods = {
   Morning: {
@@ -197,7 +220,7 @@ export function daylight(root, track, scene) {
       scene.fog = fog
       uniforms.skyReady.value = Number(!!uniforms.sky.value.image)
       uniforms.cloudReady.value = Number(!!uniforms.storm.value.image)
-      scene.environment = uniforms.sky.value.environment ?? scene.environment
+      skyLighting(scene, uniforms.sky.value)
       balance.setRGB(1 + warmth * 0.39, 1 + warmth * 0.075, 1 - warmth * 0.44)
       uniforms.balance.value.set(balance.r, balance.g, balance.b)
       uniforms.sunlight.value = sunlight
