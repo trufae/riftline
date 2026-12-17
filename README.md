@@ -26,7 +26,7 @@ Use Node.js 22 or newer and npm. In this directory, install dependencies once wi
 
 The launch scripts use OpenSSL and a local self-signed certificate. The browser may show a certificate warning. A trusted HTTPS host can also serve the contents of `dist/`. The development and USB scripts listen on all network interfaces. Use them on a trusted network.
 
-Sit comfortably facing forward, with room to move your hands. Choose **Start race** for Web, **Enter VR** for an immersive circuit or **Enter XR** for mixed reality on a compatible headset. Drag the car to orbit it on Web. In the headset garage, use the arrows to change cars, touch a circuit, tap the race options to cycle them, or open **Settings** and **Driver**. Choose **Enter cockpit** and grip both sides of the rim for half a second. The three stunt tracks include jumps and full cockpit inversions. Start on Alpine Crest for a conventional course.
+Sit comfortably facing forward, with room to move your hands. Choose **Start race** for Web, **Enter VR** for an immersive circuit or **Enter XR** for mixed reality on a compatible headset. Drag the car to orbit it on Web. In the headset garage, use the arrows to change cars, touch a circuit, tap the race options to cycle them, or open **Settings** and **Driver**. Choose **Enter cockpit**, then press **A** on Touch or grip both sides of the rim for half a second with bare hands. The three stunt tracks include jumps and full cockpit inversions. Start on Alpine Crest for a conventional course.
 
 ![Cockpit with high beams on in Ion District](docs/race.jpg)
 
@@ -39,6 +39,23 @@ Sit comfortably facing forward, with room to move your hands. Choose **Start rac
 - **Mirrors** can be adjusted individually. Pinch or grip near the glass, or point until the edge lights up, then pinch from a comfortable distance. Move your hand left, right, up or down. Release to save. **Reset mirrors** restores all three angles.
 
 ## Quest controls
+
+**Meta Touch** works from your lap by default. Point at menus and squeeze a trigger, or press **A** on the Race tab to enter the cockpit. Release the trigger after selecting a menu item. You can try the steering and pedals in Seat Fit before starting.
+
+| Input | Action |
+| --- | --- |
+| Left thumbstick | Steer. Full travel gives tighter turns at low speed. |
+| Right trigger | Accelerate. In reverse, brake and hold to return to first. |
+| Left trigger | Brake. Hold firmly for 0.4 seconds at rest to reverse. |
+| Left / right grip | Shift down / up. Release between shifts. In Seat Fit or the pit menu, point and hold grip to adjust a mirror. |
+| A | Start, resume or retry. During a race hold for the handbrake. |
+| B | Pit menu or resume. Return to the garage from Seat Fit or Finish. |
+| X / Y | Recenter / recover. |
+| Right thumbstick click | Cycle low beams, high beams and off. |
+
+Both controllers must be connected to drive this way. Supported controllers vibrate during slides, impacts and landings. Turn off **Touch controller driving** in Settings to use the virtual wheel with controllers. Bare hands always use the virtual wheel.
+
+### Virtual wheel
 
 | Action | Bare hands or Touch controllers |
 | --- | --- |

@@ -2,6 +2,7 @@ import { Vector3, Quaternion, Euler } from 'three'
 import { clamp, damp, wrap } from './track.js'
 import { idle } from './race.js'
 import { LowerBody } from './body.js'
+import { TouchDrive } from './touch-drive.js'
 
 export const WHEEL = new Vector3(0, -0.248, -0.395)
 export const RADIUS = 0.177,
@@ -164,8 +165,8 @@ export class Gestures {
     return cmd
   }
   pulse(i, intensity, duration) {
-    const actuator = this.hands[i].raw?.actuator
-    if (actuator) actuator.pulse(intensity, duration)?.catch(() => {})
+    const actuator = this.hands[i].raw?.actuator ?? this.pads?.[i]?.hapticActuators?.[0]
+    actuator?.pulse?.(intensity, duration)?.catch?.(() => {})
   }
 }
 
@@ -174,6 +175,8 @@ export class Tracking {
     this.xr = xr
     this.pose = { position: new Vector3(), quaternion: new Quaternion() }
     this.body = new LowerBody()
+    this.touch = new TouchDrive()
+    this.touchDrive = true
     this.height = -4
     try {
       const saved = localStorage.getItem('rl-seat-height')
@@ -207,7 +210,8 @@ export class Tracking {
     this.xr.setReferenceSpace(this.base)
     this.body.reset()
   }
-  read(frame, dt, automatic, garage = false) {
+  read(frame, dt, automatic, phase = 'race', speed = 0) {
+    const garage = phase === 'garage'
     if (!this.base) {
       const pose = this.origin && frame.getViewerPose(this.origin)
       if (!pose) return idle()
@@ -222,12 +226,14 @@ export class Tracking {
     const samples = [null, null]
     if (!viewer) {
       this.body.legs.fill(null)
+      this.gestures = new Gestures()
       return this.gestures.update(dt, samples)
     }
     this.pose.position.copy(viewer.transform.position)
     this.pose.quaternion.copy(viewer.transform.orientation)
     if (this.useBody !== false) this.body.read(frame, this.base)
     else this.body.reset()
+    const pads = [null, null]
     for (const src of frame.session.inputSources) {
       if (src.handedness === 'none') continue
       const i = src.handedness === 'left' ? 0 : 1,
@@ -275,24 +281,43 @@ export class Tracking {
           tip: index,
           tips: [index, tip, joints[19], joints[24], thumb],
         }
-      } else if (src.gripSpace) {
-        const pose = frame.getPose(src.gripSpace, this.base)
-        if (!pose) continue
+      } else {
+        // A seated player's controllers can be outside camera coverage.
+        // Buttons and axes still work without a tracked grip pose.
+        if (pad && pad.connected !== false && pad.axes?.length >= 2 && pad.buttons.length >= 4) pads[i] = pad
+        const pose = src.gripSpace && frame.getPose(src.gripSpace, this.base)
+        if (!pose && !ray) continue
+        const transform = pose?.transform ?? ray
         samples[i] = {
-          p: point(pose.transform.position),
+          p: point(transform.position),
           ray,
           closed: !garage && !!(pad?.buttons[1]?.pressed || pad?.buttons[0]?.pressed),
           buttons: pad?.buttons,
           actuator: pad?.hapticActuators?.[0],
-          orientation: pose.transform.orientation,
+          orientation: transform.orientation,
         }
       }
+    }
+    const controller = this.touchDrive && pads.some(Boolean)
+    if (!!this.gestures.controller !== controller) this.gestures = new Gestures()
+    const g = this.gestures
+    if (controller) {
+      g.controller = true
+      g.pads = pads
+      for (const [i, h] of g.hands.entries()) {
+        h.raw = samples[i]
+        if (h.raw) h.raw.closed = phase !== 'race' && !garage && !!pads[i]?.buttons[1]?.pressed
+      }
+      if (!garage) this.mirrors?.(phase === 'race' ? [null, null] : samples, g)
+      g.command = this.touch.read(dt, pads, speed, phase)
+      g.action = this.touch.action
+      return g.command
     }
     if (!garage) {
       for (const sample of samples) if (sample) sample.touching = this.nearPanel?.(sample)
       this.mirrors?.(samples, this.gestures)
     }
-    return this.gestures.update(dt, samples, viewer.transform.position.z, automatic, this.stickThrottle)
+    return g.update(dt, samples, viewer.transform.position.z, automatic, this.stickThrottle)
   }
 }
 

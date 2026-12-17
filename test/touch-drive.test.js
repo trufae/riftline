@@ -1,0 +1,122 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Quaternion, Vector3 } from 'three'
+import { Tracking, WHEEL, RADIUS } from '../src/controls.js'
+import { Race, STEP } from '../src/race.js'
+import { Track } from '../src/track.js'
+
+function setup() {
+  const sources = ['left', 'right'].map((handedness) => ({
+    handedness,
+    gripSpace: handedness,
+    gamepad: {
+      mapping: 'xr-standard',
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 6 }, () => ({ value: 0, pressed: false })),
+    },
+  }))
+  const tracking = new Tracking({})
+  tracking.base = {}
+  const frame = {
+    session: { inputSources: [...sources].reverse() },
+    getViewerPose: () => ({ transform: { position: new Vector3(), orientation: new Quaternion() } }),
+    getPose: () => null,
+  }
+  const read = (phase, speed) => tracking.read(frame, 1 / 72, true, phase, speed)
+  const [left, right] = sources.map((s) => s.gamepad)
+  return { frame, read, left, right, tracking }
+}
+
+test('Touch drives from the lap without grip poses and filters stick drift', () => {
+  const { read, left, right, tracking, frame } = setup()
+  left.axes = [-1, 0, 0.08, -1]
+  assert.equal(read().steer, 0)
+  assert.ok(tracking.gestures.controller)
+  left.axes[2] = 1
+  right.buttons[0].value = 0.55
+  for (let i = 0; i < 50; i++) read()
+  const cmd = read()
+  assert.ok(cmd.steer > 0.99 && cmd.gas > 0.5 && cmd.gas < 0.56)
+  assert.equal(cmd.brake, 0)
+  left.axes[2] = -1
+  for (let i = 0; i < 50; i++) read('race', 60)
+  assert.ok(read('race', 60).steer < -0.3 && read('race', 60).steer > -0.5)
+  left.buttons[0].value = 0.7
+  assert.ok(read().brake > 0.6 && !read().gas)
+  left.buttons[0].value = 0
+  frame.session.inputSources.pop()
+  assert.ok(!read().gas && read().stop > 0 && !read().pull)
+  frame.session.inputSources.length = 0
+  assert.ok(read().stop && !tracking.gestures.controller)
+})
+
+test('Touch menu presses do not leak into gas, handbrake, shifts or repeated actions', () => {
+  const { read, left, right, tracking } = setup()
+  const action = () => tracking.gestures.action
+  right.buttons[4].pressed = true
+  read('garage')
+  assert.equal(action(), 'resume')
+  read('ready')
+  assert.equal(action(), '')
+  right.buttons[4].pressed = false
+  read('ready')
+  right.buttons[4].pressed = true
+  right.buttons[0].value = 1
+  right.buttons[1].pressed = true
+  read('ready')
+  assert.equal(action(), 'resume')
+  const cmd = read()
+  assert.equal(cmd.hand + cmd.gas + cmd.shift, 0)
+  right.buttons[4].pressed = right.buttons[1].pressed = false
+  right.buttons[0].value = 0
+  read()
+  right.buttons[4].pressed = right.buttons[1].pressed = true
+  right.buttons[0].value = 1
+  assert.equal(read().shift, 1)
+  assert.equal(read().shift, 0)
+  assert.equal(read().hand, 1)
+  assert.equal(read().gas, 1)
+  right.buttons[1].pressed = false
+  left.buttons[1].pressed = true
+  assert.equal(read().shift, -1)
+  for (const [pad, i, key] of [
+    [left, 4, 'center'],
+    [left, 5, 'reset'],
+    [right, 5, 'menu'],
+    [right, 3, 'cycleLights'],
+  ]) {
+    pad.buttons[i].pressed = true
+    read()
+    assert.equal(action(), key)
+    read()
+    assert.equal(action(), '')
+  }
+})
+
+test('Touch triggers brake, reverse and return to first without grabbing the rim', () => {
+  const { frame, read, left, right, tracking } = setup()
+  frame.getPose = (side) => ({
+    transform: {
+      position: WHEEL.clone().add(new Vector3(side === 'left' ? -RADIUS : RADIUS, 0, 0)),
+      orientation: new Quaternion(),
+    },
+  })
+  const car = new Race(new Track(0)).player
+  const drive = (steps) => {
+    for (let i = 0; i < steps; i++) car.drive(STEP, read(), 0, true)
+  }
+  left.buttons[0].value = 1
+  left.buttons[0].pressed = true
+  drive(40)
+  assert.ok(!car.reverse)
+  drive(120)
+  assert.ok(car.reverse && car.speed < -1)
+  left.buttons[0].value = 0
+  right.buttons[0].value = 1
+  drive(180)
+  assert.ok(!car.reverse && car.speed > 1)
+  assert.ok(tracking.gestures.hands.every((h) => !h.target))
+  tracking.touchDrive = false
+  read()
+  assert.equal(tracking.gestures.hands[0].target, 'wheel')
+})

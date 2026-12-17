@@ -143,7 +143,7 @@ if (standalone) {
   for (const id of ['bodyPose', 'v8']) el(id).disabled = true
   el('bodyPose').checked = false
 }
-for (const option of document.querySelectorAll('#visuals input, #stickThrottle')) {
+for (const option of document.querySelectorAll('#visuals input, #stickThrottle, #touchDrive')) {
   try {
     const stored = localStorage.getItem('rl-' + option.id)
     if (!option.disabled && stored != null) option.checked = stored === 'true'
@@ -420,6 +420,7 @@ function action(key) {
     return
   }
   if (key === 'lights') race.lights = race.lights === 1 ? 0 : 1
+  if (key === 'cycleLights') race.lights = (race.lights + 1) % 3
   if (key === 'raise' || key === 'lower') tracking.setHeight(tracking.height + (key === 'raise' ? 2 : -2))
   if (key === 'downshift' || key === 'upshift') queuedShift = key === 'upshift' ? 1 : -1
   if (key === 'high') race.lights = race.lights === 2 ? 0 : 2
@@ -591,9 +592,13 @@ function preview() {
   if (race) audio.update(race, weather, false)
 }
 function immersiveGarage(frame, dt) {
-  tracking.read(frame, dt, true, true)
+  tracking.read(frame, dt, true, phase)
   const g = tracking.gestures
   if (g.action === 'center') tracking.center()
+  if (g.controller && g.action === 'resume' && !panel.inSettings) {
+    grid(true)
+    return
+  }
   const p = track.at(34, -1.47)
   stage.rotation.set(0, -p.h + 0.03, 0)
   stage.position.set(p.x - 4.1, p.y + 1.17, p.z + 3.45)
@@ -623,7 +628,9 @@ const neck = new T.Vector3(0, -0.105, 0.108),
   look = new T.Euler()
 function gameplay(frame, dt) {
   const vr = xr() && frame
-  const input = vr ? tracking.read(frame, dt, race.auto) : keyboard.read(dt, race.player.speed)
+  const input = vr
+    ? tracking.read(frame, dt, race.auto, phase, race.player.speed)
+    : keyboard.read(dt, race.player.speed)
   if (vr) {
     const keys = keyboard.read(dt, race.player.speed)
     if (keys.gas || keys.brake) {
@@ -636,9 +643,13 @@ function gameplay(frame, dt) {
   pedals.update(input, panel.calibrating)
   if (input.brake > 0.03) input.gas = 0
   const g = vr ? tracking.gestures : null
-  if (g?.action) action(g.action)
+  if (g?.action) {
+    action(g.action)
+    // Keep trigger presses on the pit menu out of the first driving frame.
+    if (g.controller && phase === 'race' && ['resume', 'menu'].includes(g.action)) return
+  }
   if (phase === 'garage') return
-  if (g && ['ready', 'pause', 'finish'].includes(phase)) {
+  if (g && !g.controller && ['ready', 'pause', 'finish'].includes(phase)) {
     const both =
       !panel.inSettings &&
       g.hands.every(
@@ -688,7 +699,7 @@ function gameplay(frame, dt) {
     }
   }
   const c = race.player
-  if (g && c.hit > impact + 0.066) for (let i = 0; i < 2; i++) g.pulse(i, c.hit, 105)
+  if (g && phase === 'race') tracking.touch.feedback(g, c, dt, c.hit > impact + 0.066 ? c.hit : 0)
   impact = c.hit
   cabin.room(false, false)
   cabin.update(
@@ -734,6 +745,7 @@ renderer.setAnimationLoop((now, frame) => {
   frameCount++
   tracking.useBody = settings.bodyPose
   tracking.stickThrottle = settings.stickThrottle
+  tracking.touchDrive = settings.touchDrive
   if (xr() && (!frame || display === 'Web')) return
   if (phase === 'garage' && xr()) immersiveGarage(frame, dt)
   else if (phase === 'garage') preview()

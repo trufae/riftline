@@ -223,14 +223,25 @@ export function vrMenu(api) {
       label(
         600,
         750,
-        el('stickThrottle').checked
-          ? 'Left hand on wheel · Right hand on stick'
-          : 'Grip the wheel with both hands to drive',
+        api.tracking.gestures.controller
+          ? 'Left stick steers   ·   L brake / reverse   ·   R gas'
+          : el('stickThrottle').checked
+            ? 'Left hand on wheel · Right hand on stick'
+            : 'Grip the wheel with both hands to drive',
         38,
         pale,
         'center',
       )
-      label(600, 806, 'X recenters    /    B opens this menu', 31, muted, 'center')
+      label(
+        600,
+        806,
+        api.tracking.gestures.controller
+          ? 'A drive / handbrake   ·   Grips shift   ·   X center   ·   Y recover   ·   B menu'
+          : 'X recenters    /    B opens this menu',
+        31,
+        muted,
+        'center',
+      )
     } else {
       const tabs = garage ? pages : ['Pit menu', 'Settings', 'Driver']
       tabs.forEach((title, i) =>
@@ -282,6 +293,8 @@ export function vrMenu(api) {
         })
       } else if (page === 1) {
         const ids = [
+          'touchDrive',
+          'stickThrottle',
           'mirrors',
           'reflections',
           'trace',
@@ -293,9 +306,10 @@ export function vrMenu(api) {
           'audio',
           'bodyPose',
           'halos',
-          'stickThrottle',
         ]
         const names = [
+          'Touch controller driving',
+          'Right-hand stick throttle',
           'Live mirrors',
           'Moving reflections',
           'Ray-traced reflections',
@@ -307,18 +321,17 @@ export function vrMenu(api) {
           'Game sound',
           'Body poses',
           'Neon glow',
-          'Right-hand stick throttle',
         ]
         ids.forEach((id, i) => {
           const on = id === 'audio' ? api.audio.enabled : el(id).checked
           const x = 40 + (i % 2) * 566,
-            y = 229 + Math.floor(i / 2) * 61
+            y = 220 + Math.floor(i / 2) * 53
           const available = !el(id).disabled
-          button(x, y, 552, 52, '', available ? () => api.toggleSetting(id) : null)
-          label(x + 19, y + 27, names[i], 29, available ? pale : '#838b96')
+          button(x, y, 552, 46, '', available ? () => api.toggleSetting(id) : null)
+          label(x + 19, y + 23, names[i], 29, available ? pale : '#838b96')
           label(
             x + 525,
-            y + 27,
+            y + 23,
             available ? (on ? 'ON' : 'OFF') : '—',
             28,
             available && on ? '#63e4b7' : muted,
@@ -373,15 +386,27 @@ export function vrMenu(api) {
         label(
           40,
           720,
-          el('stickThrottle').checked
-            ? 'Stick forward · Gas      Back · Brake or reverse      Wheel − / + · Shift'
-            : 'Touch a button or aim and pinch   /   XR shows your room',
+          el('touchDrive').checked && api.tracking.gestures.controller
+            ? 'Left stick steers   /   Triggers brake and accelerate   /   Click right stick for lights'
+            : el('stickThrottle').checked
+              ? 'Stick forward · Gas      Back · Brake or reverse      Wheel − / + · Shift'
+              : 'Touch a button or aim and pinch   /   XR shows your room',
           26,
           muted,
         )
       if (garage) {
         button(40, 759, 453, 77, 'Recenter seat', () => api.tracking.center(false))
-        button(510, 759, 650, 77, 'Enter cockpit   ›', api.drive, 'primary', 37)
+        const shortcut = page === 0 && api.tracking.gestures.controller
+        button(
+          510,
+          759,
+          650,
+          77,
+          shortcut ? 'A   /   Enter cockpit   ›' : 'Enter cockpit   ›',
+          api.drive,
+          'primary',
+          37,
+        )
       } else {
         button(40, 759, 453, 77, 'Gears · ' + el('gearing').value, api.transmission)
         button(
@@ -440,7 +465,8 @@ export function vrMenu(api) {
         el('cameraStatus').textContent +
         el('pedalStatus').textContent +
         api.mode() +
-        api.tracking.height
+        api.tracking.height +
+        !!g.controller
       if (info !== status) {
         status = info
         dirty = true

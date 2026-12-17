@@ -648,22 +648,24 @@ export function cockpit(rig) {
       sill.color.setHex(settings.carColor ?? c.model.color)
       piping.color.set(c.model.accent)
       views.paint.color.copy(sill.color)
-      controls.update(phase === 'race' || phase === 'finish' ? g : null, race, eye, action, dt)
+      const pad = g?.controller
+      const tracked = pad && phase === 'race' ? null : g
+      controls.update(phase === 'race' && !pad ? g : null, race, eye, action, dt)
       eye.position.x = -0.345 + c.hit * c.impactSide * Math.sin(simTime * 58) * 0.009
       eye.position.y = 1.172 + c.hit * Math.sin(simTime * 49) * 0.012
-      wheel.rotation.z = g ? -g.angle : -c.steer * 1.35
+      wheel.rotation.z = pad ? -input.steer * 1.35 : g ? -g.angle : -c.steer * 1.35
       mount.position.z =
         WHEEL.z +
-        (settings.stickThrottle
+        (pad || settings.stickThrottle
           ? 0
           : g
             ? clamp(g.headZ, -0.05, 0.08) - g.travel
             : -0.048 * (input.gas - input.brake))
-      tap(phase === 'race' ? g : null, action)
+      tap(phase === 'race' ? tracked : null, action)
       shifter.rotation.x =
-        -(g
+        -(g && !pad
           ? g.stick
-          : settings.stickThrottle
+          : settings.stickThrottle && !pad
             ? input.gas - input.brake
             : c.cut > 0
               ? Math.sin(c.cut * 19)
@@ -671,8 +673,8 @@ export function cockpit(rig) {
       brake.rotation.x = input.hand * 0.69
       const real = settings.room && settings.roomBody
       suit.visible = !real
-      hands(g, real && phase === 'race')
-      if (!real) upper(g, head, c, wheel.rotation.z, mount.position.z, simTime)
+      hands(tracked, real && phase === 'race')
+      if (!real) upper(tracked, head, c, wheel.rotation.z, mount.position.z, simTime)
       const preview = phase === 'ready' || race.time < 0
       const trigger = (i) => g?.hands[i].raw?.buttons?.[0]?.value || 0
       const brakeFoot = preview ? Math.max(input.pull || 0, trigger(0), input.pedalBrake || 0) : c.brake
@@ -685,12 +687,16 @@ export function cockpit(rig) {
         instruments(speedo, race, weather)
         navigation(nav, race)
       }
-      const grip = g?.hands.some((h) => h.target === 'wheel')
+      const grip = pad || g?.hands.some((h) => h.target === 'wheel')
       const hover = g?.hands[1]?.target
       let msg = c.reverse
         ? c.stopped
-          ? 'R   /   PULL TO BACK UP'
-          : 'R   /   PUSH TO BRAKE'
+          ? pad
+            ? 'R   /   L TRIGGER TO BACK UP'
+            : 'R   /   PULL TO BACK UP'
+          : pad
+            ? 'R   /   R TRIGGER TO BRAKE'
+            : 'R   /   PUSH TO BRAKE'
         : c.reverseHold > 0
           ? 'HOLD FOR REVERSE'
           : phase === 'race' && race.time > 1 && g && !grip && hover !== 'stick'
@@ -715,6 +721,7 @@ export function cockpit(rig) {
       else if (c.loopPitch) msg = 'LOOP'
       else if (!msg && c.dirt > 0.45)
         msg = weather.snow > 0.4 ? 'SNOW   /   GRAVEL' : weather.wet > 0.4 ? 'WET GRAVEL' : 'GRAVEL'
+      if (pad && !g.pads.every(Boolean)) msg = 'CONNECT BOTH CONTROLLERS'
       if (phase !== 'race') msg = ''
       if (hint !== msg) {
         hint = msg
@@ -722,7 +729,7 @@ export function cockpit(rig) {
         badge.c.clearRect(0, 0, 512, 110)
         badge.c.fillStyle = '#0a111bd9'
         badge.c.fillRect(0, 13, 512, 69)
-        text(badge.c, 256, 64, msg, 46, '#ffae79')
+        text(badge.c, 256, 64, msg, msg.length > 22 ? 35 : 46, '#ffae79')
         badge.map.needsUpdate = true
       }
       if (phase === 'ready') announce('', '')
@@ -730,7 +737,9 @@ export function cockpit(rig) {
       else if (phase === 'finish')
         announce(
           'FINISH   ' + race.rank + ' / 6',
-          clock(race.time) + '    •    ' + (g ? 'Grip both sides to race again' : 'Enter to race again'),
+          clock(race.time) +
+            '    •    ' +
+            (pad ? 'A to retry' : g ? 'Grip both sides to race again' : 'Enter to race again'),
         )
       else if (race.time < 0.78)
         announce(
