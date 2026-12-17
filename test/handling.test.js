@@ -201,3 +201,27 @@ test('high-speed steering keeps small corrections precise and limits excess lock
     assert.ok(turn(50, 0.2) > 1.9 * turn(50, 0.1))
   }
 })
+
+test('a loaded car changes its path promptly under power, in both directions', () => {
+  for (const model of fleet) {
+    for (const side of [-1, 1]) {
+      const arc = (steer, gas) => {
+        const car = straight(model, 25) // 90 km/h
+        car.h = 0
+        car.road.bank = car.road.grade = 0
+        const input = { ...idle(), steer: side * steer, gas }
+        // Check the direction of travel, since a sliding car can yaw without turning.
+        const heading = () => side * Math.atan2(car.vx, -car.vz)
+        for (let i = 0; i < 30; i++) car.drive(STEP, input, 0, true)
+        assert.ok(heading() > 0.045, model.name)
+        for (let i = 0; i < 60; i++) car.drive(STEP, input, 0, true)
+        assert.ok(Math.abs(car.h - side * heading()) < 0.1, model.name)
+        return heading()
+      }
+      const small = arc(0.25, 1)
+      const bend = arc(0.4, 1)
+      assert.ok(small > 0.21 && bend > small && arc(1, 1) > bend, model.name)
+      assert.ok(bend > 0.85 * arc(0.4, 0.1), model.name)
+    }
+  }
+})

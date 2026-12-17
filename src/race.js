@@ -6,6 +6,11 @@ import { clamp, damp, mod, wrap, strike, shoulder, dirtAt } from './track.js'
 export const LAPS = 2
 export const STEP = 1 / 120
 const G = 9.81
+// The pilot inverts the same progressive rack that the tires receive.
+const rackCenter = 0.305,
+  rackOuter = 0.625 - rackCenter
+const rackRatio = (model, speed) => model.rack / (1 + 0.00049 * speed * speed)
+const rackTravel = (steer) => steer * (rackCenter + rackOuter * steer * steer)
 const maxRadius = Math.max(...fleet.map(({ chassis }) => Math.hypot(chassis.halfWidth, chassis.halfLength)))
 const rpmAt = (speed, gear, model) =>
   (Math.abs(speed * model.ratios[gear]) * model.final * 30) / (Math.PI * model.chassis.radius)
@@ -123,7 +128,7 @@ export class Car {
     const gas = (this.gas = damp(this.gas, pedals.gas * (1 - pedals.brake), 36, dt))
     this.brake = damp(this.brake, pedals.brake, 22, dt)
     this.hand = damp(this.hand, c.hand, 26, dt)
-    this.steer = damp(this.steer, c.steer, 32, dt)
+    this.steer = damp(this.steer, c.steer, 44, dt)
     const speed = Math.abs(u)
     const slipR = Math.atan2(v - this.yaw * this.rear, Math.max(3, speed))
     const contact = !this.airborne && !this.loopPitch
@@ -137,7 +142,7 @@ export class Car {
     if (!canDrift || (this.drift < 0.01 && this.hand < 0.1)) this.driftSide = 0
     // Give countersteer extra lock without making normal high-speed inputs twitchy.
     const counter = clamp(-this.steer * this.driftSide, 0, 1)
-    const rack = (this.model.rack * this.steer * (0.245 + 0.38 * this.steer ** 2)) / (1 + 0.00049 * u * u)
+    const rack = rackRatio(this.model, u) * rackTravel(this.steer)
     const { mass, frontWeight, cgHeight, frontDrive, downforce, drag } = this.model.dynamics
     const rpm = rpmAt(u, this.gear, this.model)
     this.rpm = damp(this.rpm, Math.max(950 + gas * 1250, rpm) * (this.cut > 0 ? 0.89 : 1), 18, dt)
@@ -182,27 +187,31 @@ export class Car {
     const slipF = Math.atan2(v + this.yaw * this.front, Math.max(3, speed)) - delta * clamp(u / 3, -1, 1)
     // Brake distribution follows axle load. As slip builds, ease longitudinal
     // demand to leave grip for steering, especially on wet corner exits.
-    const cornering = clamp(Math.abs(delta * u * u) / (this.wheelbase * mu * G), 0, 1)
+    const curvature = Math.tan(delta) / (this.wheelbase + 0.00092 * u * u)
+    const demand = (Math.abs(curvature) * u * u) / (mu * G)
+    const cornering = Math.min(1, demand)
     const reserve = (0.17 + rain * 0.1) * (1 - this.hand) * cornering
-    // Reserve lateral force at both axles as the driver feeds in power.
-    const traction = (0.25 + 0.1 * snow) * cornering ** 2 * (1 - this.drift) * (1 - this.hand)
+    // At the apex, keep enough of each tire's friction circle for the requested
+    // turn. Feed torque back in as the wheel unwinds. Let handbrake slides spin.
+    const lateral = (0.94 + 0.035 * snow) * cornering * (1 - this.drift) * (1 - this.hand)
+    const driveLimit = Math.sqrt(1 - lateral * lateral)
     const braking = this.brake * mass * 17 * sign
     const bias = clamp(frontLoad / weight + 0.035, 0.5, 0.84)
     const fxF = clamp(
       frontDrive * thrust - bias * braking,
       -frontGrip * (0.95 - reserve),
-      frontGrip * (0.94 - reserve - traction),
+      frontGrip * Math.min(0.94 - reserve, driveLimit),
     )
     const rearLimit = rearGrip * (0.91 - reserve + 0.09 * this.hand)
     const fxR = clamp(
       (1 - frontDrive) * thrust * (1 - this.hand) - (1 - bias) * braking - this.hand * rearGrip * sign,
       -rearLimit,
-      rearLimit - rearGrip * traction,
+      Math.min(rearLimit, rearGrip * driveLimit),
     )
     // Friction circles couple longitudinal traction and cornering at each contact axle.
-    const fyF = -Math.tanh(10.3 * slipF) * Math.sqrt(Math.max(0, frontGrip ** 2 - fxF * fxF))
+    const fyF = -Math.tanh(13.5 * slipF) * Math.sqrt(Math.max(0, frontGrip ** 2 - fxF * fxF))
     const fyR =
-      -Math.tanh(11.9 * slipR) *
+      -Math.tanh(14.5 * slipR) *
       Math.sqrt(Math.max(0, rearGrip ** 2 - fxR * fxR)) *
       (1 - 0.83 * this.hand) *
       (1 - 0.12 * this.drift * gas)
@@ -226,7 +235,7 @@ export class Car {
     if (this.airborne) this.yaw *= 0.975
     else this.yaw += ((this.front * sideF - this.rear * fyR) / this.inertia - 0.62 * this.yaw) * dt
     const desired = clamp(
-      (u * Math.tan(delta)) / (this.wheelbase + 0.00092 * u * u),
+      u * curvature,
       (-mu * G) / Math.max(3, Math.abs(u)),
       (mu * G) / Math.max(3, Math.abs(u)),
     )
@@ -482,10 +491,10 @@ function pilot(c, field, track, wet, dt, snow, pace) {
   const aim = track.at(c.s + lead, c.lane)
   const turn = wrap(Math.atan2(aim.x - c.x, c.z - aim.z) - c.h)
   const angle = Math.atan((2 * c.wheelbase * Math.sin(turn)) / lead) + turn * 0.095 - c.yaw * 0.027
-  const demand = (angle * (1 + 0.00049 * v * v)) / c.model.rack
-  let steer = clamp(demand / 0.245, -1, 1)
+  const demand = angle / rackRatio(c.model, v)
+  let steer = clamp(demand / rackCenter, -1, 1)
   for (let i = 0; i < 3; i++)
-    steer -= (steer * (0.245 + 0.38 * steer ** 2) - demand) / (0.245 + 1.14 * steer ** 2)
+    steer -= (rackTravel(steer) - demand) / (rackCenter + 3 * rackOuter * steer ** 2)
   if (Math.abs(turn) > 1.65 || (Math.abs(c.road.offset) > track.width - 1.1 && v < 1)) {
     c.stuck = (c.stuck || 0) + dt
     if (
