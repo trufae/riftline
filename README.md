@@ -36,7 +36,7 @@ Sit comfortably facing forward, with room to move your hands. Choose **Start rac
 - **Modes** are available in the headset garage and pit menu. Tap **MENU** under the map, press B or pinch both hands near your chest for a second to pause. Choose **Web**, **VR** or **XR** to switch while keeping your race. Choose **Garage** to leave that race. On Web, use the buttons at the top right. If the browser requires a fresh gesture, tap the requested mode again on the web page.
 - **Pause and adjust controls** with MENU, B or two pinches near your chest. Choose **Settings** for throttle and transmission, graphics and sound, or **Driver** for pedals and seat fit. **Resume** continues your current race. On Web, **Settings** pauses immediately. Close the dialog, then choose **Resume**.
 - **XR body** is available under **Driver** or on the seat and pit panels. Choose **Room** to hide the virtual suit and see your lap and footwell through a fixed opening. Choose **Virtual** for the animated driver. The side windows also show your surroundings. This uses [Quest Browser passthrough](https://developers.meta.com/vr/documentation/web/webxr-mixed-reality/) on compatible devices. The passthrough compositor keeps camera images private and uses a fixed opening for your lap. The wheel, dashboard and road remain virtual.
-- **Mirrors** can be adjusted individually. Pinch or grip near the glass, or point until the edge lights up, then pinch from a comfortable distance. Move your hand left, right, up or down. Release to save. **Reset mirrors** restores all three angles.
+- **Mirrors** can be adjusted individually. The center mirror starts aimed down the road behind you at your saved seat height. Point at the glass until its edge lights up, then hold either controller grip and turn your wrist or move your hand. With bare hands, pinch and move your hand. You can also grab near the glass. Release to save. **Reset mirrors** restores all three angles.
 
 ## Quest controls
 
@@ -48,7 +48,7 @@ Sit comfortably facing forward, with room to move your hands. Choose **Start rac
 | Either thumbstick | Steer with either stick, even while holding the rim. Push both the same way for more steering, up to 360° on either side. Opposite inputs cancel. |
 | Right trigger | Accelerate. In reverse, brake and hold to return to first. |
 | Left trigger | Brake. Hold firmly for 0.4 seconds at rest to reverse. |
-| Left / right grip | Shift down / up. Release between shifts. In Seat Fit or the pit menu, point and hold grip to adjust a mirror. |
+| Left / right grip | Shift down / up. Release between shifts. When a mirror is highlighted, hold grip to adjust it in Seat Fit, the pit menu or during a race. |
 | A | Start, resume or retry. During a race hold for the handbrake. |
 | B | Pit menu or resume. Return to the garage from Seat Fit or Finish. |
 | X / Y | Recenter / recover. |

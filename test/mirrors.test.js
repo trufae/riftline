@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Object3D, PerspectiveCamera, Vector2, Vector3 } from 'three'
-import { aimMirror } from '../src/mirrors.js'
+import { Object3D, PerspectiveCamera, Quaternion, Vector2, Vector3 } from 'three'
+import { aimMirror, mirrors } from '../src/mirrors.js'
+import { Tracking } from '../src/controls.js'
 
 test('mirror reflects a moving eye across tilted glass and clips at its surface', () => {
   const glass = new Object3D()
@@ -20,4 +21,76 @@ test('mirror reflects a moving eye across tilted glass and clips at its surface'
     const distant = glass.localToWorld(new Vector3(0, 0, 10)).project(camera)
     assert.ok(Math.abs(distant.x * span.x + (x * 10) / 10.82) < 1e-6)
   }
+})
+
+test('the center mirror points down the rear road for each calibrated seat, without following a lean', () => {
+  const eye = new Object3D(), pose = new Object3D(), deck = new Object3D()
+  const views = mirrors(eye, [deck])
+  views.reset()
+  const glass = views.mirror.children.find((o) => o.material.isShaderMaterial)
+  const renderer = { xr: {}, getRenderTarget() {}, setRenderTarget() {}, render() {} }
+  for (const height of [-0.16, -0.04, 0, 0.14]) {
+    pose.position.y = height
+    views.reflect(renderer, null, eye, true, pose, height)
+    const center = glass.getWorldPosition(new Vector3())
+    const normal = glass.getWorldDirection(new Vector3())
+    const rear = center.sub(pose.position).normalize().reflect(normal)
+    assert.ok(Math.abs(rear.x) < 1e-6 && rear.z > 0.99 && rear.y < -0.02 && rear.y > -0.08)
+    assert.ok(deck.visible)
+    pose.position.y += 0.08
+    views.reflect(renderer, null, eye, true, pose, height)
+    assert.ok(normal.distanceTo(glass.getWorldDirection(new Vector3())) < 1e-6)
+  }
+})
+
+test('a Touch grip on glass adjusts from the lap and consumes only that shift', (t) => {
+  const storage = new Map()
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: (k) => storage.get(k), setItem: (k, v) => storage.set(k, v) },
+  })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  })
+  const views = mirrors(new Object3D())
+  const tracking = new Tracking({})
+  tracking.base = {}
+  tracking.mirrors = (samples, g) => views.grab(samples, g, true, () => true)
+  const sources = ['left', 'right'].map((handedness) => ({
+    handedness,
+    gamepad: { axes: [0, 0], buttons: [{}, {}, {}, {}] },
+  }))
+  const position = new Vector3(0.21, -0.41, -0.12)
+  const orientation = new Quaternion()
+  sources[1].targetRaySpace = { transform: { position, orientation } }
+  const frame = {
+    session: { inputSources: sources },
+    getViewerPose: () => ({ transform: { position: new Vector3(), orientation: new Quaternion() } }),
+    getPose: (space) => space,
+  }
+  const read = (phase) => tracking.read(frame, 1 / 72, false, phase)
+  const left = sources[0].gamepad.buttons[1], right = sources[1].gamepad.buttons[1]
+  const home = views.mirror.quaternion.clone()
+  for (const phase of ['ready', 'pause', 'race']) {
+    const direction = views.mirror.position.clone().sub(position).normalize()
+    orientation.setFromUnitVectors(new Vector3(0, 0, -1), direction)
+    right.pressed = true
+    assert.equal(read(phase).shift, 0)
+    assert.equal(tracking.gestures.hands[1].target, 'mirror')
+    orientation.multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 0.12))
+    left.pressed = true
+    assert.equal(read(phase).shift, phase === 'race' ? -1 : 0)
+    assert.ok(views.mirror.quaternion.angleTo(home) > 0.03)
+    left.pressed = right.pressed = false
+    assert.equal(read(phase).shift, 0)
+    assert.ok(mirrors(new Object3D()).mirror.quaternion.angleTo(views.mirror.quaternion) < 1e-6)
+    views.reset()
+    assert.ok(views.mirror.quaternion.angleTo(home) < 1e-6)
+  }
+  orientation.identity()
+  right.pressed = true
+  assert.equal(read('race').shift, 1)
+  assert.equal(read('race').shift, 0)
 })

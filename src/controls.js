@@ -368,12 +368,12 @@ export class Tracking {
       g.pads = pads
       for (const [i, h] of g.hands.entries()) {
         h.raw = samples[i]
-        if (h.raw) h.raw.closed = phase !== 'race' && !garage && !!pads[i]?.buttons[1]?.pressed
+        if (h.raw) h.raw.closed = !garage && !!pads[i]?.buttons[1]?.pressed
       }
-      if (!garage) this.mirrors?.(phase === 'race' ? [null, null] : samples, g)
+      this.mirrors?.(garage ? [null, null] : samples, g)
       const enabled = pads.every(Boolean) && (phase === 'race' || phase === 'ready')
       const rim = g.controllerRim(dt, samples, enabled)
-      g.command = this.touch.read(dt, pads, speed, phase, rim)
+      g.command = this.touch.read(dt, pads, speed, phase, rim, samples)
       g.steeringRim = this.touch.onRim
       g.action = this.touch.action
       return g.command

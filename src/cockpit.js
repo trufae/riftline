@@ -590,13 +590,16 @@ export function cockpit(rig) {
     box(shell, sill, 0.346 + s * 0.841, -0.355, 1.162, 0.213, 0.422, 1.54, 0.079)
     box(shell, sill, 0.346 + s * 0.892, -0.35, 0.025, 0.084, 0.393, 1.307, 0.038)
   }
+  const seats = group(eye),
+    decks = group(rig)
   for (const x of [0, 0.709]) {
-    box(shell, leather, x, -0.652, 0.154, 0.508, 0.139, 0.589, 0.058)
-    box(shell, leather, x, -0.344, 0.382, 0.485, 0.662, 0.136, 0.065).rotation.x = 0.186
-    box(shell, leather, x, 0.016, 0.464, 0.297, 0.233, 0.152, 0.069)
+    box(seats, leather, x, -0.652, 0.154, 0.508, 0.139, 0.589, 0.058)
+    box(seats, leather, x, -0.344, 0.382, 0.485, 0.662, 0.136, 0.065).rotation.x = 0.186
+    box(seats, leather, x, 0.016, 0.464, 0.297, 0.233, 0.152, 0.069)
     for (const s of [-1, 1])
-      box(shell, leather, x + s * 0.204, -0.361, 0.304, 0.086, 0.491, 0.16, 0.042).rotation.x = 0.207
+      box(seats, leather, x + s * 0.204, -0.361, 0.304, 0.086, 0.491, 0.16, 0.042).rotation.x = 0.207
   }
+  bake(seats)
   box(shell, leather, 0.352, -0.406, -0.917, 1.685, 0.38, 0.641, 0.083).rotation.x = -0.103
   box(shell, carbon, 0.352, -0.288, -0.636, 1.611, 0.142, 0.118, 0.031)
   box(shell, trim, 0.352, -0.347, -0.574, 1.58, 0.013, 0.028, 0.005)
@@ -637,7 +640,7 @@ export function cockpit(rig) {
   bake(shifter)
   const { mount, wheel, tap, updateWheel } = createWheel(eye, leather, carbon)
   const hands = makeHands(eye)
-  const views = mirrors(eye)
+  const views = mirrors(eye, [seats, decks])
   const suit = group(eye)
   const legs = driver(suit)
   const upper = torso(suit)
@@ -672,15 +675,12 @@ export function cockpit(rig) {
   }
   hud.screen.visible = false
   badge.screen.visible = false
-  let interval = 0,
-    exterior
+  let interval = 0
   return {
     eye,
     setCar(next) {
       interval = 0
-      exterior?.removeFromParent()
-      exterior = next
-      rig.add(exterior)
+      decks.clear().add(next)
     },
     nearControls: controls.near,
     grabMirrors: views.grab,

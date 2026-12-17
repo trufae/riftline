@@ -29,7 +29,7 @@ export class TouchDrive {
     this.rumble = 0
     this.landing = 0
   }
-  read(dt, pads, speed, phase, rim = null) {
+  read(dt, pads, speed, phase, rim = null, samples = []) {
     const [left, right] = pads
     const driving = phase === 'race'
     const now = {
@@ -70,7 +70,9 @@ export class TouchDrive {
       cmd.brake = cmd.pull = values[0]
       cmd.gas = cmd.brake > 0.03 ? 0 : values[1]
       cmd.hand = Number(this.handbrake)
-      if (driving) cmd.shift = Number(edge('up')) - Number(edge('down'))
+      // Remember the physical grip edges even when the mirror owns a press.
+      if (driving)
+        cmd.shift = Number(edge('up') && !samples[1]?.mirror) - Number(edge('down') && !samples[0]?.mirror)
     } else {
       this.turn = 0
       cmd.stop = cmd.brake = 0.32

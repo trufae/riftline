@@ -35,7 +35,7 @@ function silverGlass(target, width, height, side) {
       capture: { value: V(0, 0, 1) },
       span: { value: new T.Vector2() },
       size: { value: new T.Vector2(width / 2, height / 2) },
-      curvature: { value: side ? 0.82 : 0.36 },
+      curvature: { value: side ? 0.82 : 0.5 },
     },
     vertexShader: `
       varying vec3 observer;
@@ -78,22 +78,24 @@ function silverGlass(target, width, height, side) {
   })
 }
 
-export function mirrors(eye) {
+export function mirrors(eye, rearObstructions = []) {
   const views = []
   function add(parent, side, w, h, depth) {
     // Bisect the nominal line to the driver and the desired rearward sightline.
-    const rear = side ? V(side * 0.157, -0.085, 1) : V(0.048, -0.041, 1)
-    const normal = parent.position.clone().normalize().negate().add(rear.normalize()).normalize()
-    parent.rotation.set(-Math.asin(normal.y), Math.atan2(normal.x, normal.z), 0, 'YXZ')
-    parent.position.addScaledVector(normal, -depth)
+    const rear = (side ? V(side * 0.157, -0.085, 1) : V(0, -0.047, 1)).normalize()
+    const pivot = parent.position.clone()
+    const home = new T.Euler()
+    function fit(height) {
+      const normal = V(0, height, 0).sub(pivot).normalize().add(rear).normalize()
+      home.set(-Math.asin(normal.y), Math.atan2(normal.x, normal.z), 0, 'YXZ')
+      adjust(offset.x, offset.y)
+    }
     const target = new T.WebGLRenderTarget(side ? 512 : 640, side ? 256 : 224)
     target.depthTexture = new T.DepthTexture(target.width, target.height)
     const glass = silverGlass(target, w, h, side)
     const face = plane(parent, glass, 0, 0, depth, w, h)
     const cam = new T.PerspectiveCamera(45, 1, 0.1, 400)
     const { capture, span, curvature } = glass.uniforms
-    const pivot = parent.position.clone().addScaledVector(normal, depth)
-    const home = parent.rotation.clone()
     const offset = new T.Vector2()
     const key = 'rl-mirror-' + side
     try {
@@ -109,8 +111,9 @@ export function mirrors(eye) {
           localStorage.setItem(key, JSON.stringify(offset.toArray()))
         } catch {}
     }
-    adjust(offset.x, offset.y)
+    fit(0)
     views.push({
+      fit,
       pivot,
       offset,
       adjust,
@@ -128,10 +131,11 @@ export function mirrors(eye) {
       ready: false,
     })
   }
-  const mirror = group(eye, 0.275, 0.127, -0.634)
-  box(mirror, 0x080a0c, 0, 0, 0, 0.282, 0.091, 0.025, 0.012)
+  let seatHeight = 0
+  const mirror = group(eye, 0.345, 0.148, -0.604)
+  box(mirror, 0x080a0c, 0, 0, 0, 0.316, 0.105, 0.025, 0.012)
   box(mirror, 0x080a0c, 0, 0.088, -0.04, 0.024, 0.143, 0.035)
-  add(mirror, 0, 0.263, 0.074, 0.014)
+  add(mirror, 0, 0.297, 0.088, 0.014)
   const paint = new T.MeshStandardMaterial({ color: 0xfd4716, metalness: 0, roughness: 0.51 })
   for (const s of [-1, 1]) {
     const pod = group(eye, 0.346 + s * 1.032, -0.106, -0.535)
@@ -148,6 +152,11 @@ export function mirrors(eye) {
   const ray = new T.Ray(),
     inv = new T.Quaternion(),
     tip = V()
+  // Follow the pointer at the original grab distance so rotating the glass
+  // never changes the drag reference, even if the ray leaves the mirror.
+  function pointer(s, distance) {
+    return tip.set(0, 0, -distance).applyQuaternion(s.ray.orientation).add(s.ray.position)
+  }
   function grab(samples, gestures, enabled, blocks) {
     for (const v of views) v.halo.value = 0
     for (const [i, s] of samples.entries()) {
@@ -157,39 +166,49 @@ export function mirrors(eye) {
       previously[i] = closed
       const held = holds[i]
       if (held) {
-        const { v, origin, offset } = held
-        if (!closed || !enabled) {
+        const { v, origin, offset, distance } = held
+        if (!closed || !enabled || (distance && !s.ray)) {
           v.adjust(v.offset.x, v.offset.y, true)
           holds[i] = null
           hand.target = ''
         } else {
-          const delta = tip.subVectors(s.p, origin)
-          v.adjust(offset.x + delta.x * 1.65, offset.y - delta.y * 1.35)
+          const delta = distance ? pointer(s, distance).sub(origin) : tip.subVectors(s.p, origin)
+          v.adjust(offset.x + delta.x * 1.25, offset.y - delta.y)
           v.age = 100
           v.halo.value = 1
           s.mirror = true
         }
         continue
       }
-      if (!enabled || !s || hand.target || s.touching || blocks?.(s)) continue
+      // Touch uses a trigger for the panel and a grip for mirrors. A ray
+      // from the lap can cross both, even when the glass is clearly visible.
+      if (!enabled || !s || hand.target || s.touching || (!gestures.controller && blocks?.(s))) continue
       for (const v of views) {
         if (holds[1 - i]?.v === v) continue
         inv.copy(v.face.parent.quaternion).invert()
         tip.subVectors(s.tip ?? s.p, v.pivot).applyQuaternion(inv)
         let hit =
           Math.abs(tip.x) < v.w / 2 + 0.045 && Math.abs(tip.y) < v.h / 2 + 0.038 && Math.abs(tip.z) < 0.075
-        if (!hit && s.ray && s.p.y > -0.29) {
+        let distance = 0
+        if (!hit && s.ray && (gestures.controller || s.p.y > -0.29)) {
           ray.origin.subVectors(s.ray.position, v.pivot).applyQuaternion(inv)
           ray.direction.set(0, 0, -1).applyQuaternion(s.ray.orientation).applyQuaternion(inv)
           if (ray.origin.z > 0 && ray.direction.z < -0.08) {
-            ray.at(-ray.origin.z / ray.direction.z, tip)
+            distance = -ray.origin.z / ray.direction.z
+            ray.at(distance, tip)
             hit = Math.abs(tip.x) < v.w / 2 + 0.028 && Math.abs(tip.y) < v.h / 2 + 0.022
           }
         }
         if (!hit) continue
         v.halo.value = 0.72
         if (start) {
-          holds[i] = { v, origin: s.p.clone(), offset: v.offset.clone() }
+          if (!gestures.controller) distance = 0
+          const origin = distance ? pointer(s, distance).clone() : s.p.clone()
+          holds[i] = { v, origin, offset: v.offset.clone(), distance, hand }
+          if (gestures.controller) {
+            hand.target = 'mirror'
+            gestures.pulse(i, 0.28, 38)
+          }
           s.mirror = true
         }
         break
@@ -199,15 +218,22 @@ export function mirrors(eye) {
   return {
     grab,
     reset() {
+      for (const held of holds) if (held) held.hand.target = ''
       holds.fill(null)
       for (const v of views) v.adjust(0, 0, true)
     },
     mirror,
     paint,
-    reflect(renderer, scene, sky, enabled, pose) {
+    reflect(renderer, scene, sky, enabled, pose, height = 0) {
       // Never sample the current framebuffer or draw a mirror inside itself.
       for (const v of views) v.face.visible = false
       if (!enabled) return
+      // Refit on calibration only. Leaning should still move the reflection.
+      if (height !== seatHeight) {
+        seatHeight = height
+        views[0].fit(height)
+        views[0].age = 100
+      }
       eye.updateWorldMatrix(true, true)
       head.copy(pose.position).applyMatrix4(eye.matrixWorld)
       forward.set(0, 0, -1).applyQuaternion(pose.quaternion).transformDirection(eye.matrixWorld)
@@ -232,10 +258,13 @@ export function mirrors(eye) {
         renderer.xr.enabled = false
         sky.scale.setScalar(0.41)
         renderer.setRenderTarget(target)
+        // Keep the rear wing and seat backs out of the center sightline.
+        if (!view.side) for (const part of rearObstructions) part.visible = false
         renderer.render(scene, cam)
         view.age = 0
         view.ready = true
       } finally {
+        for (const part of rearObstructions) part.visible = true
         renderer.setRenderTarget(last)
         sky.scale.setScalar(scale)
         renderer.xr.enabled = xr
