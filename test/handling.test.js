@@ -108,3 +108,63 @@ test('a heavier car changes speed less on impact and the pair conserves momentum
   assert.ok(gain > loss && loss > 1)
   assert.ok(Math.abs(heavy.mass * loss - light.mass * gain) < 1)
 })
+
+test('handbrake slides respond to throttle, countersteer and lift in both directions', () => {
+  function slide(model, side, gas, counter) {
+    const car = straight(model, 24)
+    car.h = 0
+    car.gear = 2
+    for (let i = 0; i < 145; i++) {
+      const entry = i < 40
+      car.drive(
+        STEP,
+        {
+          ...idle(),
+          steer: side * (entry ? 0.42 : -counter),
+          gas: entry ? 0.6 : gas,
+          hand: Number(entry && i > 10),
+        },
+        0,
+        true,
+      )
+    }
+    const lateral = car.vx * Math.cos(car.h) + car.vz * Math.sin(car.h)
+    return { angle: -side * Math.atan2(lateral, car.speed), car }
+  }
+  for (const model of fleet) {
+    const { angle, car } = slide(model, 1, 1, 0.18)
+    assert.ok(angle > 0.15 && angle < 0.62, model.name)
+    assert.ok(car.rearSlip > 0.3 && car.drift > 0.75)
+    assert.ok(Math.abs(slide(model, -1, 1, 0.18).angle - angle) < 1e-6)
+    assert.ok(slide(model, 1, 1, 0.6).angle < angle)
+    assert.ok(Math.abs(slide(model, 1, 0, 0).angle) < 0.08)
+    car.place(track, 0, 0)
+    assert.equal(car.drift + car.skid + car.rearSpin, 0)
+  }
+})
+
+test('gravity pulls a car pointing across the track back down the grade and bank', () => {
+  const across = (bank) => {
+    const car = straight(fleet[0], 0)
+    car.h = Math.PI / 2
+    car.vx = 10
+    Object.assign(car.road, { h: 0, grade: 0.1, bank })
+    car.drive(STEP, idle(), 0, true)
+    return car
+  }
+  const uphill = across(0.1)
+  assert.ok(uphill.ay > 0 && uphill.ax < across(0).ax)
+})
+
+test('rear drive spins the driven axle and loses contact in the air', () => {
+  const car = straight(fleet[1], 0)
+  car.gear = 1
+  const gas = { ...idle(), gas: 1 }
+  for (let i = 0; i < 35; i++) car.drive(STEP, gas, 0, true)
+  assert.ok(car.rearSpin > 0.25 && car.rearSlip > 0.2)
+  assert.equal(car.frontSlip, 0)
+  assert.equal(car.drift, 0)
+  car.airborne = true
+  car.drive(STEP, { ...gas, hand: 1, steer: 1 }, 0, true)
+  assert.equal(car.skid + car.drift + car.rearSpin, 0)
+})

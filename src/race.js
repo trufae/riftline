@@ -47,6 +47,8 @@ export class Car {
     this.road = track.project(this.x, this.z, s)
     this.vx = this.vz = this.speed = this.yaw = this.ax = this.ay = this.skid = this.steer = 0
     this.steerAngle = this.draft = 0
+    this.drift = this.driftSide = this.frontSlip = this.rearSlip = 0
+    this.frontSpin = this.rearSpin = 0
     this.gear = 1
     this.reverseHold = this.autoDelay = 0
     this.rpm = 950
@@ -122,9 +124,22 @@ export class Car {
     this.brake = damp(this.brake, pedals.brake, 22, dt)
     this.hand = damp(this.hand, c.hand, 26, dt)
     this.steer = damp(this.steer, c.steer, 32, dt)
-    // Progressive rack. Fast corners require small inputs. Full lock is available at rest.
+    const speed = Math.abs(u)
+    const slipR = Math.atan2(v - this.yaw * this.rear, Math.max(3, speed))
+    const contact = !this.airborne && !this.loopPitch
+    // A handbrake flick starts the slide. Rear slip and power sustain it after release.
+    const canDrift = contact && !this.reverse && u > 6
+    if (canDrift && this.hand > 0.3 && Math.abs(this.steer) > 0.1 && this.drift < 0.15)
+      this.driftSide = Math.sign(this.steer)
+    const sliding = clamp((-this.driftSide * slipR - 0.04) / 0.14, 0, 1)
+    const hold = Math.max(this.hand, gas * sliding) * clamp((u - 6) / 6, 0, 1)
+    this.drift = canDrift && this.driftSide ? damp(this.drift, hold, hold > this.drift ? 12 : 4, dt) : 0
+    if (!canDrift || (this.drift < 0.01 && this.hand < 0.1)) this.driftSide = 0
+    // Give countersteer extra lock without making normal high-speed inputs twitchy.
+    const counter = clamp(-this.steer * this.driftSide, 0, 1)
     const delta = (this.steerAngle =
-      (this.model.rack * this.steer * (0.245 + 0.38 * this.steer ** 2)) / (1 + 0.00049 * u * u))
+      (this.model.rack * this.steer * (0.245 + 0.38 * this.steer ** 2)) / (1 + 0.00049 * u * u) -
+      this.driftSide * counter * this.drift * 0.29)
     const { mass, frontWeight, cgHeight, frontDrive, downforce, drag } = this.model.dynamics
     const rpm = rpmAt(u, this.gear, this.model)
     this.rpm = damp(this.rpm, Math.max(950 + gas * 1250, rpm) * (this.cut > 0 ? 0.89 : 1), 18, dt)
@@ -140,8 +155,8 @@ export class Car {
     const slope = this.loopPitch ? Math.sin(this.loopPitch) : this.road.grade
     const along = Math.cos(this.h - this.road.h),
       across = Math.sin(this.h - this.road.h)
-    const grade = G * (slope * along - this.road.bank * across)
-    const gravity = -G * (slope * across + this.road.bank * along)
+    const grade = G * (slope * along + this.road.bank * across)
+    const gravity = G * (slope * across - this.road.bank * along)
     const rain = Math.max(0, wet - 0.6 * snow)
     const mu =
       this.model.grip *
@@ -155,10 +170,13 @@ export class Car {
       0.86 * weight,
     )
     const rearLoad = weight - frontLoad
+    // Uneven loading across an axle costs grip as the inside tire unloads.
+    const transfer = (mass * cgHeight * this.ay) / weight
+    const [frontHub, rearHub] = this.model.chassis.hubs
+    const frontGrip = mu * frontLoad * (1 - 0.065 * Math.min(1, (transfer / frontHub) ** 2))
+    const rearGrip = mu * rearLoad * (1 - 0.075 * Math.min(1, (transfer / rearHub) ** 2))
     const sign = clamp(u * 3, -1, 1)
-    const slipF =
-      Math.atan2(v + this.yaw * this.front, Math.max(3, Math.abs(u))) - delta * clamp(u / 3, -1, 1)
-    const slipR = Math.atan2(v - this.yaw * this.rear, Math.max(3, Math.abs(u)))
+    const slipF = Math.atan2(v + this.yaw * this.front, Math.max(3, speed)) - delta * clamp(u / 3, -1, 1)
     // Brake distribution follows axle load. As slip builds, ease longitudinal
     // demand to leave grip for steering, especially on wet corner exits.
     const cornering = clamp(Math.abs(delta * u * u) / (this.wheelbase * mu * G), 0, 1)
@@ -167,21 +185,22 @@ export class Car {
     const bias = clamp(frontLoad / weight + 0.035, 0.5, 0.84)
     const fxF = clamp(
       frontDrive * thrust - bias * braking,
-      -frontLoad * mu * (0.95 - reserve),
-      frontLoad * mu * (0.94 - reserve),
+      -frontGrip * (0.95 - reserve),
+      frontGrip * (0.94 - reserve),
     )
-    const rearLimit = rearLoad * mu * (0.91 - reserve + 0.09 * this.hand)
+    const rearLimit = rearGrip * (0.91 - reserve + 0.09 * this.hand)
     const fxR = clamp(
-      (1 - frontDrive) * thrust * (1 - this.hand) - (1 - bias) * braking - this.hand * rearLoad * mu * sign,
+      (1 - frontDrive) * thrust * (1 - this.hand) - (1 - bias) * braking - this.hand * rearGrip * sign,
       -rearLimit,
       rearLimit,
     )
     // Friction circles couple longitudinal traction and cornering at each contact axle.
-    const fyF = -Math.tanh(10.3 * slipF) * Math.sqrt(Math.max(0, (mu * frontLoad) ** 2 - fxF * fxF))
+    const fyF = -Math.tanh(10.3 * slipF) * Math.sqrt(Math.max(0, frontGrip ** 2 - fxF * fxF))
     const fyR =
       -Math.tanh(11.9 * slipR) *
-      Math.sqrt(Math.max(0, (mu * rearLoad) ** 2 - fxR * fxR)) *
-      (1 - 0.83 * this.hand)
+      Math.sqrt(Math.max(0, rearGrip ** 2 - fxR * fxR)) *
+      (1 - 0.83 * this.hand) *
+      (1 - 0.12 * this.drift * gas)
     const sideF = fyF * Math.cos(delta) + fxF * Math.sin(delta)
     const aero = drag * u * Math.abs(u) * (1 - 0.38 * this.draft)
     const resistance = sign * (mass * G * (0.013 + this.dirt * 0.019) + (1 - gas) * this.rpm * 0.065)
@@ -196,7 +215,6 @@ export class Car {
     this.ay = damp(this.ay, ay, 10, dt)
     if (this.airborne) this.yaw *= 0.975
     else this.yaw += ((this.front * sideF - this.rear * fyR) / this.inertia - 0.62 * this.yaw) * dt
-    // Stability control applies a corrective yaw moment while the parking brake is off.
     const desired = clamp(
       (u * Math.tan(delta)) / (this.wheelbase + 0.00092 * u * u),
       (-mu * G) / Math.max(3, Math.abs(u)),
@@ -205,10 +223,28 @@ export class Car {
     const assist = this.airborne ? 0 : clamp((Math.abs(u) - 5) / 10, 0, 1) * (1 - this.hand)
     const correction = (desired - this.yaw) * (7.6 + 4 * rain) + slipR * (4 + 3 * rain)
     this.yaw += clamp(correction, -3.4, 3.4) * dt * assist
+    // Match yaw to the velocity vector's turn rate during a drift. Easing off
+    // or steering against the turn reduces the target sideslip progressively.
+    if (this.drift > 0) {
+      const beta = Math.atan2(v, u)
+      const trajectory = (u * ay - v * ax) / (u * u + v * v)
+      const angle = clamp(0.13 + 0.35 * gas + 0.18 * this.hand + 0.32 * this.steer * this.driftSide, 0, 0.59)
+      const target = trajectory + 3.8 * (beta + this.driftSide * angle)
+      this.yaw = damp(this.yaw, target, 11 * this.drift, dt)
+    }
     this.yaw = clamp(this.yaw, -3.3, 3.3)
-    this.skid =
-      clamp((Math.max(Math.abs(slipF), Math.abs(slipR)) - 0.105) * 4 + this.hand, 0, 1) *
-      clamp(Math.abs(u) / 6, 0, 1)
+    // Tire scrub and excess drive torque feed the same sound, haptics and wheel smoke.
+    const rolling = clamp(speed / 6, 0, 1)
+    const spin = (1 - this.hand) * Math.max(this.drift, clamp(1 - speed / 17, 0, 1))
+    const excess = (drive, grip) => clamp(((drive * Math.abs(thrust)) / grip - 1) * 0.57, 0, 1) * spin
+    this.frontSpin = contact ? damp(this.frontSpin, excess(frontDrive, frontGrip), 12, dt) : 0
+    this.rearSpin = contact ? damp(this.rearSpin, excess(1 - frontDrive, rearGrip), 12, dt) : 0
+    const scrub = (angle) => clamp((Math.abs(angle) - 0.09) * 4.2, 0, 1) * rolling
+    const front = Math.max(scrub(slipF), this.frontSpin)
+    const rear = Math.max(scrub(slipR), this.rearSpin, this.hand * rolling)
+    this.frontSlip = contact ? damp(this.frontSlip, front, 15, dt) : 0
+    this.rearSlip = contact ? damp(this.rearSlip, rear, 15, dt) : 0
+    this.skid = Math.max(this.frontSlip, this.rearSlip)
     u += ax * dt
     v += ay * dt
     if (Math.abs(u) < 0.15 && gas < 0.03 && (this.brake > 0.1 || this.hand > 0.1 || Math.abs(grade) < 0.12))

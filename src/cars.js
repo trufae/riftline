@@ -516,8 +516,11 @@ export function vehicle(scene, id, hero = false) {
       body.scale.z = 1 - 0.075 * c.damage
       for (const w of wheels) {
         w.rotation.order = 'YXZ'
-        w.userData.spin.rotation.x -= (c.speed * dt) / chassis.radius
-        if (w.position.z < 0) w.rotation.y = -c.steerAngle
+        const front = w.position.z < 0
+        const spin = front ? c.frontSpin : c.rearSpin
+        const tread = (c.speed + (c.reverse ? -12 : 12) * spin) * (front ? 1 : 1 - c.hand)
+        w.userData.spin.rotation.x -= (tread * dt) / chassis.radius
+        if (front) w.rotation.y = -c.steerAngle
       }
       paintLights(c.brake > 0.1 || c.hand > 0.2, weather.wet, weather.night)
     },
