@@ -1,6 +1,6 @@
 # Riftline
 
-An original seated racing game for Quest 3, built with Three.js and WebXR like the neighboring r3 project. Race five rivals for two laps. Play standalone on the headset or in a browser.
+An original seated racing game for Quest 3, built with Three.js and WebXR like the neighboring r3 project. Race five rivals or chase your best lap solo. Play standalone on the headset or in a browser.
 
 ![Porsche 911 GT3 R on Frostwood Run](docs/garage.jpg)
 
@@ -88,7 +88,9 @@ The driver has a torso, harness and articulated arms, knees and ankles. In Seat 
 
 ## Cars and races
 
-Each car has its own body, wheelbase, track widths, wheels and collision dimensions. The hood and rear deck you see from the seat come from the garage model. The six drivers on the grid always have different cars.
+Choose **Race** beside the lap count on Web or under **Event** in the headset to race five rivals over two laps. Each car has its own body, wheelbase, track widths, wheels and collision dimensions. The hood and rear deck you see from the seat come from the garage model. The six drivers on the grid always have different cars.
+
+Choose **Time trial** to drive two laps alone. Timing starts when you cross the line. Your fastest lap becomes a blue ghost on the next lap, including on future runs. The ghost fades as you approach it and has no collisions. The gap on the windshield and map display compares elapsed time at the same point on the circuit. Negative means you're ahead. Best runs are saved locally for each circuit, car, weather setting and difficulty.
 
 ![All seven in-game cars from the front quarter, side and rear quarter](docs/lineup.jpg)
 

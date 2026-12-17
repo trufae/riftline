@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { coachwork, skin } from './bodywork.js'
 import { vector, bison, vela, neunelf, mustangGT, maranello } from './models.js'
-import { mix } from './track.js'
+import { clamp, mix } from './track.js'
 import { fastback } from './mustang.js'
 import { fleet } from './fleet.js'
 import { reflective, bodyPaint } from './reflection.js'
@@ -351,6 +351,46 @@ function decks(body, chassis) {
     mesh(decks, geo, material)
   }
   return decks
+}
+
+// Reuse the car's geometry without its lights, shadows, or reflective paint.
+// The ghost never enters the physics or proximity calculations.
+export function ghostCar(scene) {
+  const root = group(scene)
+  const tint = new T.MeshLambertMaterial({
+    color: 0x44cffa,
+    emissive: 0x095574,
+    transparent: true,
+    depthWrite: false,
+  })
+  root.visible = false
+  let source
+  return {
+    hide() {
+      root.visible = false
+    },
+    update(car, track, ghost, player) {
+      root.visible = false
+      if (!ghost) return
+      const gap = Math.abs(ghost.s - (player.s - (player.lap - 1) * track.length))
+      if (gap < 3 || gap > 180) return
+      if (source !== car) {
+        root.clear()
+        source = car
+        car.updateWorldMatrix(true, true)
+        const inverse = car.matrixWorld.clone().invert()
+        car.traverse((part) => {
+          if (!part.isMesh || part.material.transparent) return
+          const copy = mesh(root, part.geometry, tint)
+          copy.matrixAutoUpdate = false
+          copy.matrix.multiplyMatrices(inverse, part.matrixWorld)
+        })
+      }
+      track.pose(ghost, root)
+      tint.opacity = 0.19 * clamp((gap - 3) / 5, 0, 1) * clamp((180 - gap) / 25, 0, 1)
+      root.visible = true
+    },
+  }
 }
 
 export function vehicle(scene, id, hero = false) {

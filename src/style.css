@@ -179,6 +179,15 @@ h2 {
   background: #ff7946;
   border-radius: 100%;
 }
+#eventType {
+  margin: 0;
+  padding: 5px 30px 5px 11px;
+  border: 1px solid #ff804a;
+  border-radius: 6px;
+  font: inherit;
+  background-color: #341f19d9;
+  background-position: right 9px center;
+}
 #tracks {
   margin-top: 5vh;
   gap: 11px;

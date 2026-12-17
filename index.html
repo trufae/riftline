@@ -85,7 +85,11 @@
         </div>
         <h1 id="title">Alpine<br />Crest</h1>
         <div class="stats">
-          <span id="length">2.81 km</span><em></em><span>2 laps</span><em></em><span>6 drivers</span>
+          <span id="length">2.81 km</span><em></em><span>2 laps</span><em></em>
+          <select id="eventType" aria-label="Event type">
+            <option>Race</option>
+            <option>Time trial</option>
+          </select>
         </div>
         <div id="tracks" aria-label="Select circuit"></div>
       </section>
@@ -150,7 +154,7 @@
             <svg><use href="#vr" /></svg>Enter VR
           </button>
           <button id="start">
-            Start race<svg><use href="#arrow" /></svg>
+            <span id="startLabel">Start race</span><svg><use href="#arrow" /></svg>
           </button>
         </div>
       </footer>
@@ -282,7 +286,11 @@
         switches transmission. The orange wheel buttons open the menu on the left and toggle the lights on the
         right. The three stunt circuits turn the entire cockpit upside down.
       </p>
-      <h3>Difficulty</h3>
+      <h3>Race or time trial</h3>
+      <p>
+        Choose Race for five rivals or Time trial to drive solo. Cross the start line to begin timing.
+        The blue ghost follows your best lap. A negative gap means you're ahead.
+      </p>
       <p>
         Look for a turn direction and target speed before tight bends. Brake when the cue turns red.
         On straights, tuck in behind another car for less drag, then pull out to pass.

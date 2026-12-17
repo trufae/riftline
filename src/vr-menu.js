@@ -215,7 +215,7 @@ export function vrMenu(api) {
         568,
         667,
         125,
-        mode === 'ready' ? 'Start race' : mode === 'finish' ? 'Race again' : 'Resume',
+        mode === 'ready' ? 'Start' : mode === 'finish' ? 'Retry' : 'Resume',
         api.run,
         'primary',
         49,
@@ -280,16 +280,16 @@ export function vrMenu(api) {
           label(x + 122, y + 32, track.name, 30, pale, 'left', 218)
           label(x + 122, y + 68, (track.length / 1000).toFixed(2) + ' km', 25, muted)
         })
-        ;['period', 'weather', 'gearing', 'difficulty'].forEach((id, i) => {
+        ;['eventType', 'period', 'weather', 'gearing', 'difficulty'].forEach((id, i) => {
           const select = el(id)
-          const x = 40 + i * 284
-          button(x, 578, 267, 94, '', () => {
+          const x = 40 + i * 226
+          button(x, 578, 216, 94, '', () => {
             select.selectedIndex = (select.selectedIndex + 1) % select.options.length
             select.dispatchEvent(new Event('change'))
           })
-          label(x + 16, 606, ['TIME OF DAY', 'WEATHER', 'GEARS', 'DIFFICULTY'][i], 21, muted)
-          label(x + 16, 644, select.value, 32, pale, 'left', 210)
-          label(x + 240, 628, '›', 41, accent, 'center')
+          label(x + 16, 606, ['EVENT', 'TIME OF DAY', 'WEATHER', 'GEARS', 'DIFFICULTY'][i], 21, muted)
+          label(x + 16, 644, select.value, 32, pale, 'left', 158)
+          label(x + 191, 628, '›', 41, accent, 'center')
         })
       } else if (page === 1) {
         const ids = [
@@ -416,7 +416,7 @@ export function vrMenu(api) {
           759,
           650,
           77,
-          mode === 'ready' ? 'Start race' : mode === 'finish' ? 'Race again' : 'Resume',
+          mode === 'ready' ? 'Start' : mode === 'finish' ? 'Retry' : 'Resume',
           api.run,
           'primary',
           37,

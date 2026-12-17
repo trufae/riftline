@@ -1,4 +1,5 @@
 import { fleet } from './fleet.js'
+import { TimeTrial } from './time-trial.js'
 import { resetStunts, stuntStep } from './stunts.js'
 import { clamp, damp, mod, wrap, strike, shoulder, dirtAt } from './track.js'
 
@@ -441,7 +442,7 @@ function pilot(c, field, track, wet, dt, snow, pace) {
 }
 
 export class Race {
-  constructor(track, automatic = true, selection = 0, difficulty = 'Sport') {
+  constructor(track, automatic = true, selection = 0, difficulty = 'Sport', solo = false) {
     this.difficulty = difficulty
     this.level = levels[difficulty] || levels.Sport
     this.track = track
@@ -449,11 +450,16 @@ export class Race {
     this.lights = 0
     this.hits = []
     for (const b of track.bays) b.broken = false
-    this.cars = Array.from({ length: 6 }, (_, i) => new Car(track, i, fleet[(selection + i) % fleet.length]))
+    this.trial = solo ? new TimeTrial(track.length) : null
+    this.cars = Array.from(
+      { length: solo ? 1 : 6 },
+      (_, i) => new Car(track, i, fleet[(selection + i) % fleet.length]),
+    )
     this.player = this.cars[0]
+    if (solo) this.player.place(track, -34, 0)
     this.player.damageRate = this.level.damage
     this.time = -3
-    this.rank = 6
+    this.rank = this.cars.length
     this.lastLap = 0
     this.advice = null
     this.nextAdvice = 0
@@ -503,17 +509,33 @@ export class Race {
       const previous = c.s
       c.s = c.road.s
       stuntStep(c, this.track, dt, previous)
+      const step = c.s - previous
+      if (this.trial && c.lap > 0)
+        this.trial.sample(c, c.s - len * (c.lap - 1), step, this.time - c.split, dt)
       if (c.s >= len * c.lap && !c.finished) {
+        const crossing = this.time - (step > 0 ? dt * clamp((c.s - len * c.lap) / step, 0, 1) : 0)
         if (c.lap > 0) {
-          const elapsed = this.time - c.split
+          const elapsed = crossing - c.split
           c.best = Math.min(c.best, elapsed)
           if (c === this.player) this.lastLap = elapsed
+          this.trial?.finish(c, elapsed)
         }
-        c.split = this.time
-        if (c.lap === LAPS) c.finished = this.time
-        else c.lap++
+        c.split = crossing
+        if (c.lap === LAPS) c.finished = crossing
+        else {
+          c.lap++
+          this.trial?.begin(c)
+        }
       }
     }
-    this.rank = 1 + this.cars.filter((c) => c !== this.player && (c.finished || c.s > this.player.s)).length
+    this.rank =
+      1 +
+      this.cars.filter(
+        (c) =>
+          c !== this.player &&
+          (this.player.finished
+            ? c.finished && c.finished < this.player.finished
+            : c.finished || c.s > this.player.s),
+      ).length
   }
 }

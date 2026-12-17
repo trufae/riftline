@@ -251,9 +251,9 @@ export class Sound {
     set(this.bass.filter, pulse * 1.6)
     set(this.bass.gain, recorded ? 0.055 * clamp((4100 - car.rpm) / 2100, 0, 1) : 0.08 + underLoad * 0.09)
     const nearest = race.cars.slice(1).sort((a, b) => Math.abs(a.s - car.s) - Math.abs(b.s - car.s))[0]
-    set(this.rivals.freq, nearest.rpm / 22)
+    if (nearest) set(this.rivals.freq, nearest.rpm / 22)
     set(this.rivals.filter, 500)
-    set(this.rivals.gain, 0.04 / (1 + Math.abs(nearest.s - car.s) * 0.25))
+    set(this.rivals.gain, nearest ? 0.04 / (1 + Math.abs(nearest.s - car.s) * 0.25) : 0)
     set(this.air.filter, 380 + speed * 1050)
     set(this.air.gain, speed ** 1.65 * 0.29 + car.boost * 0.052)
     set(this.road.filter, 86 + speed * 93 + car.dirt * 217)

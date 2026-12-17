@@ -6,7 +6,7 @@ import { Tracking, Keyboard } from './controls.js'
 import { createWorld } from './world.js'
 import { cockpit, makeHands } from './cockpit.js'
 import { vrMenu } from './vr-menu.js'
-import { vehicle } from './cars.js'
+import { vehicle, ghostCar } from './cars.js'
 import { climate, windshield, Sound } from './weather.js'
 import { group } from './mesh.js'
 import { headlamps } from './light.js'
@@ -41,6 +41,11 @@ const lamps = headlamps(rig),
   pedals = new Pedals(),
   speedFX = rush(cabin.eye)
 const garageCars = [vehicle(scene, 0, true)]
+const ghost = ghostCar(scene)
+const solo = () => el('eventType').value === 'Time trial'
+el('eventType').onchange = () => {
+  el('startLabel').textContent = solo() ? 'Start trial' : 'Start race'
+}
 let selection = 0,
   showroom = garageCars[0],
   orbit = 0,
@@ -250,7 +255,7 @@ tracking.nearPanel = (s) => panel.near(s) || (phase === 'race' && cabin.nearCont
 function updateModeUI() {
   el('garage').hidden = xr() || phase !== 'garage'
   el('playModes').hidden = xr() || phase === 'garage'
-  el('pit').textContent = phase === 'race' ? 'Pause' : phase === 'finish' ? 'Race again' : 'Resume'
+  el('pit').textContent = phase === 'race' ? 'Pause' : phase === 'finish' ? 'Retry' : 'Resume'
   el('webVR').disabled = !supports.VR
   el('webXR').disabled = !supports.XR
   el('enterXR').hidden = !supports.XR
@@ -338,6 +343,7 @@ function notice(message) {
   notice.timer = setTimeout(() => (el('notice').hidden = true), 7000)
 }
 function garage() {
+  ghost.hide()
   fx(0, null, 0, false)
   phase = 'garage'
   showroom.root.visible = true
@@ -358,17 +364,21 @@ function grid(inVR) {
   stage.visible = false
   world.root.visible = true
   if (inVR) tracking.center(false)
-  race = new Race(track, el('gearing').value === 'Automatic', selection, el('difficulty').value)
-  race.recordKey = ['riftline-best', track.id, selection, race.difficulty].join('-')
+  ghost.hide()
+  mode = el('weather').value
+  race = new Race(track, el('gearing').value === 'Automatic', selection, el('difficulty').value, solo())
+  const recordType = race.trial ? 'riftline-trial-v1-' + mode : 'riftline-best'
+  race.recordKey = [recordType, track.id, selection, race.difficulty].join('-')
   try {
     localStorage.setItem('rl-level', race.difficulty)
   } catch {}
   race.lights = el('period').value === 'Night' ? 1 : 0
   reflected.reset()
   try {
-    race.record = Number(localStorage.getItem(race.recordKey)) || Infinity
+    const saved = localStorage.getItem(race.recordKey)
+    if (race.trial) race.trial.load(JSON.parse(saved))
+    else race.record = Number(saved) || Infinity
   } catch {}
-  mode = el('weather').value
   phase = inVR ? 'ready' : 'race'
   latch = false
   acc = 0
@@ -680,6 +690,7 @@ function gameplay(frame, dt) {
   const weather = weatherAt(Math.max(0, race.time))
   if (phase === 'race') {
     acc += dt
+    const previousTrace = race.trial?.trace
     if (input.shift) queuedShift = input.shift
     while (acc >= STEP) {
       input.shift = queuedShift
@@ -687,18 +698,28 @@ function gameplay(frame, dt) {
       race.tick(STEP, input, weather.wet, weather.snow)
       acc -= STEP
     }
+    if (race.trial && previousTrace !== race.trial.trace) {
+      try {
+        localStorage.setItem(race.recordKey, JSON.stringify(race.trial.trace))
+      } catch {}
+    }
     if (race.player.finished) {
       phase = 'finish'
       updatePanel()
       latch = true
-      const key = race.recordKey
-      try {
-        const previous = Number(localStorage.getItem(key)) || Infinity
-        if (race.player.best < previous) localStorage.setItem(key, String(race.player.best))
-      } catch {}
+      if (!race.trial) {
+        try {
+          const previous = Number(localStorage.getItem(race.recordKey)) || Infinity
+          if (race.player.best < previous) localStorage.setItem(race.recordKey, String(race.player.best))
+        } catch {}
+      }
     }
   }
   const c = race.player
+  if (race.trial) {
+    race.ghost = c.lap && !c.finished ? race.trial.ghostAt(race.time - c.split) : null
+    ghost.update(showroom.root, track, race.ghost, c)
+  }
   if (g && phase === 'race') tracking.touch.feedback(g, c, dt, c.hit > impact + 0.066 ? c.hit : 0)
   impact = c.hit
   cabin.room(false, false)

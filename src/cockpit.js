@@ -31,6 +31,8 @@ const charcoal = 0x191b21,
   silver = 0x939ba1,
   orange = 0xf4501c
 const white = glow(0xfaf1d9)
+const gapText = (delta) => (delta > 0 ? '+' : '') + delta.toFixed(2) + ' S'
+const gapColor = (delta) => (delta <= 0 ? '#64edc4' : '#ff9876')
 export const clock = (t) => {
   const ms = Math.floor(Math.max(0, t) * 1000)
   return (
@@ -123,15 +125,23 @@ function instruments(panel, race, weather) {
     text(c, 512, 235, speed, 158)
     text(c, 512, 278, 'KM/H', 34, '#c0cbd8')
   }
-  text(c, 91, 102, 'POS', 35, '#9babbf')
-  text(c, 73, 185, race.rank + ' / 6', 51)
+  text(c, 91, 102, race.trial ? 'TIME' : 'POS', 35, '#9babbf')
+  text(c, 81, 185, race.trial ? 'TRIAL' : race.rank + ' / 6', 51)
   text(c, 68, 238, 'L' + Math.max(1, car.lap) + ' / ' + LAPS, 34, '#ff6926')
   text(c, 936, 101, 'GEAR', 36, '#9babbf')
   text(c, 936, 211, car.reverse ? 'R' : car.gear, 119, car.reverse || car.rpm > 6810 ? '#ff602e' : '#f1f3ea')
   text(c, 936, 257, race.auto ? 'AT' : 'MT', 35, '#ff6926')
   c.fillStyle = '#263544'
   c.fillRect(20, 299, 984, 3)
-  text(c, 30, 364, clock(race.time - car.split), 50, '#ffffff', 'left')
+  text(
+    c,
+    30,
+    364,
+    clock(car.finished ? race.lastLap : car.lap ? race.time - car.split : 0),
+    50,
+    '#ffffff',
+    'left',
+  )
   text(c, 990, 364, weather.label.toUpperCase(), 38, '#ccdae6', 'right')
   text(
     c,
@@ -180,16 +190,23 @@ function navigation(panel, race) {
     94,
     264,
     248,
-    race.cars.map((o) => o.s),
+    race.ghost ? [car.s, race.ghost.s] : race.cars.map((o) => o.s),
     '#95abbb',
     7,
   )
-  const record = Math.min(car.best, race.record ?? Infinity)
+  const record = Math.min(car.best, race.trial?.best ?? race.record ?? Infinity)
   const best = Number.isFinite(record) ? clock(record) : '–:––.–––'
   text(c, 430, 121, 'BEST LAP', 31, '#afc4ce')
   text(c, 430, 175, best, 45)
-  text(c, 430, 238, 'RACE TIME', 31, '#afc4ce')
-  text(c, 430, 288, clock(race.time), 43, '#ff6529')
+  const delta = race.trial?.delta
+  if (race.trial) {
+    text(c, 430, 238, car.finished ? 'LAST LAP' : 'TO GHOST', 31, '#afc4ce')
+    if (car.finished) text(c, 430, 288, clock(race.lastLap), 43)
+    else text(c, 430, 288, delta == null ? '—' : gapText(delta), 43, gapColor(delta))
+  } else {
+    text(c, 430, 238, 'RACE TIME', 31, '#afc4ce')
+    text(c, 430, 288, clock(race.time), 43, '#ff6529')
+  }
   text(c, 430, 350, Math.round((clamp(car.s / race.track.length, 0, LAPS) * 100) / LAPS) + ' %', 32)
   map.needsUpdate = true
 }
@@ -730,6 +747,9 @@ export function cockpit(rig) {
       } else if (!msg && c.draft > 0.18) {
         msg = 'SLIPSTREAM'
         ink = '#64edc4'
+      } else if (!msg && race.trial?.delta != null) {
+        msg = 'GHOST   /   ' + gapText(race.trial.delta)
+        ink = gapColor(race.trial.delta)
       } else if (!msg && c.dirt > 0.45)
         msg = weather.snow > 0.4 ? 'SNOW   /   GRAVEL' : weather.wet > 0.4 ? 'WET GRAVEL' : 'GRAVEL'
       if (pad && !g.pads.every(Boolean)) msg = 'CONNECT BOTH CONTROLLERS'
@@ -747,8 +767,10 @@ export function cockpit(rig) {
       else if (phase === 'pause') announce(g ? '' : 'PAUSED', g ? '' : 'P   /   Resume race')
       else if (phase === 'finish')
         announce(
-          'FINISH   ' + race.rank + ' / 6',
-          clock(race.time) +
+          race.trial
+            ? (race.trial.improved ? 'NEW BEST   ' : 'BEST LAP   ') + clock(c.best)
+            : 'FINISH   ' + race.rank + ' / 6',
+          (race.trial ? 'Time trial' : clock(c.finished)) +
             '    •    ' +
             (pad ? 'A to retry' : g ? 'Grip both sides to race again' : 'Enter to race again'),
         )
@@ -757,7 +779,7 @@ export function cockpit(rig) {
           race.time <= 0 ? String(Math.ceil(-race.time)) : 'GO',
           race.track.name.toUpperCase() +
             '   /   ' +
-            race.difficulty.toUpperCase() +
+            (race.trial ? 'TIME TRIAL' : race.difficulty.toUpperCase()) +
             '   /   ' +
             LAPS +
             ' LAPS',
