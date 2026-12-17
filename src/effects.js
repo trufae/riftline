@@ -26,12 +26,12 @@ export function effects(scene, eye) {
     geometry.setAttribute(name, new T.BufferAttribute(data, n).setUsage(T.DynamicDrawUsage))
   }
   const atlas = texture(128, 128, (c) => {
-    for (let i = 0; i < 520; i++) {
+    for (let i = 0; i < 320; i++) {
       const a = rng() * Math.PI * 2,
         d = Math.sqrt(rng()) * 49
       const x = 64 + Math.cos(a) * d,
         y = 64 + Math.sin(a) * d,
-        r = 3 + rng() ** 2 * 20
+        r = 3 + rng() ** 2 * 17
       const grad = c.createRadialGradient(x, y, 0, x, y, r)
       grad.addColorStop(0, 'rgba(255,255,255,' + (0.18 + rng() * 0.52) + ')')
       grad.addColorStop(1, '#ffffff00')
@@ -51,7 +51,7 @@ export function effects(scene, eye) {
     attribute float radius,life,style,spin;
     uniform float scale;
     varying vec4 tint;
-    varying vec2 twist;
+    varying vec2 twist,up;
     varying float type;
     void main(){
       vec4 view=modelViewMatrix*vec4(position,1.);
@@ -60,13 +60,14 @@ export function effects(scene, eye) {
       gl_PointSize=clamp(scale*projectionMatrix[1][1]*radius/(-view.z),1.,164.);
       float angle=spin+life*1.35;
       twist=vec2(cos(angle),sin(angle));
+      up=vec2(viewMatrix[1].x,-viewMatrix[1].y);
       type=style;
       tint=vec4(color,life*smoothstep(.35,2.1,-view.z));
     }`,
       fragmentShader: `
     uniform sampler2D cloud;
     varying vec4 tint;
-    varying vec2 twist;
+    varying vec2 twist,up;
     varying float type;
     void main(){
       vec2 p=gl_PointCoord-.5;
@@ -76,6 +77,9 @@ export function effects(scene, eye) {
       if(type<3.5){
         vec2 uv=mat2(twist.x,twist.y,-twist.y,twist.x)*p+.5;
         alpha*=texture2D(cloud,uv).a*(type<.5 ? .54*tint.a:type<1.5 ? .2:.31);
+        // Feather the bottom of each puff before the billboard intersects
+        // the road. Project world up into each eye to allow for head roll.
+        if(type<.5) alpha*=smoothstep(-.18,.075,dot(p,up));
       }
       gl_FragColor=vec4(tint.rgb,tint.a*alpha);
       #include <colorspace_fragment>
@@ -114,7 +118,7 @@ export function effects(scene, eye) {
     point
       .set(
         sx + (rng() - 0.5) * 0.136 - across * age,
-        impact ? 0.43 : jet ? 0.266 : 0.113,
+        impact ? 0.43 : jet ? 0.266 : type === 0 ? 0.16 : 0.113,
         back + rng() * 0.17 + (car.speed - car.yaw * sx) * age,
       )
       .applyQuaternion(pose.quaternion)
@@ -124,7 +128,7 @@ export function effects(scene, eye) {
     vec
       .set(
         (rng() - 0.5) * drift + side * 0.49 + (type === 0 ? across * 0.15 : 0),
-        type === 0 ? 0.35 + rng() * 1.1 : rng() * (jet ? 0.67 : impact ? 6.7 : powder ? 1.7 : 3.3),
+        type === 0 ? 0.68 + rng() * 0.98 : rng() * (jet ? 0.67 : impact ? 6.7 : powder ? 1.7 : 3.3),
         (jet ? 9 : 2) * rng() - car.speed * (jet ? 0.6 : 0.13),
       )
       .applyQuaternion(pose.quaternion)
