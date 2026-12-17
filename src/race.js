@@ -137,9 +137,7 @@ export class Car {
     if (!canDrift || (this.drift < 0.01 && this.hand < 0.1)) this.driftSide = 0
     // Give countersteer extra lock without making normal high-speed inputs twitchy.
     const counter = clamp(-this.steer * this.driftSide, 0, 1)
-    const delta = (this.steerAngle =
-      (this.model.rack * this.steer * (0.245 + 0.38 * this.steer ** 2)) / (1 + 0.00049 * u * u) -
-      this.driftSide * counter * this.drift * 0.29)
+    const rack = (this.model.rack * this.steer * (0.245 + 0.38 * this.steer ** 2)) / (1 + 0.00049 * u * u)
     const { mass, frontWeight, cgHeight, frontDrive, downforce, drag } = this.model.dynamics
     const rpm = rpmAt(u, this.gear, this.model)
     this.rpm = damp(this.rpm, Math.max(950 + gas * 1250, rpm) * (this.cut > 0 ? 0.89 : 1), 18, dt)
@@ -163,6 +161,11 @@ export class Car {
       (1.56 - 0.4 * rain - 0.86 * snow) *
       (1 - 0.18 * this.dirt * (1 - snow)) *
       (Math.abs(this.road.offset) > this.trackWidth - 0.5 ? 0.72 : 1)
+    // At speed, winding on more lock can just scrub the fronts. Keep small
+    // corrections direct, then roll off the rack near the usable slip angle.
+    const lock = 0.062 + (1.55 * this.wheelbase * mu * G) / Math.max(1, u * u)
+    const turn = rack / (1 + (rack / lock) ** 4) ** 0.25
+    const delta = (this.steerAngle = turn + (rack - turn - this.driftSide * counter * 0.29) * this.drift)
     const weight = mass * G + downforce * u * u
     const frontLoad = clamp(
       weight * frontWeight - (mass * cgHeight * this.ax) / this.wheelbase,
@@ -181,18 +184,20 @@ export class Car {
     // demand to leave grip for steering, especially on wet corner exits.
     const cornering = clamp(Math.abs(delta * u * u) / (this.wheelbase * mu * G), 0, 1)
     const reserve = (0.17 + rain * 0.1) * (1 - this.hand) * cornering
+    // Reserve lateral force at both axles as the driver feeds in power.
+    const traction = (0.25 + 0.1 * snow) * cornering ** 2 * (1 - this.drift) * (1 - this.hand)
     const braking = this.brake * mass * 17 * sign
     const bias = clamp(frontLoad / weight + 0.035, 0.5, 0.84)
     const fxF = clamp(
       frontDrive * thrust - bias * braking,
       -frontGrip * (0.95 - reserve),
-      frontGrip * (0.94 - reserve),
+      frontGrip * (0.94 - reserve - traction),
     )
     const rearLimit = rearGrip * (0.91 - reserve + 0.09 * this.hand)
     const fxR = clamp(
       (1 - frontDrive) * thrust * (1 - this.hand) - (1 - bias) * braking - this.hand * rearGrip * sign,
       -rearLimit,
-      rearLimit,
+      rearLimit - rearGrip * traction,
     )
     // Friction circles couple longitudinal traction and cornering at each contact axle.
     const fyF = -Math.tanh(10.3 * slipF) * Math.sqrt(Math.max(0, frontGrip ** 2 - fxF * fxF))
@@ -206,13 +211,15 @@ export class Car {
     const resistance = sign * (mass * G * (0.013 + this.dirt * 0.019) + (1 - gas) * this.rpm * 0.065)
     // Turbo jets and the magnetic loop rails work independently of tire traction.
     // Taper the jet over the last 16 m/s so it settles smoothly at peak speed.
-    const jet = this.boost > 0 && !this.reverse
-      ? 46 * clamp((120 - u) / 16, 0, 1) * (1 - this.brake) * (1 - this.hand)
-      : 0
+    const jet =
+      this.boost > 0 && !this.reverse
+        ? 46 * clamp((120 - u) / 16, 0, 1) * clamp(1 - this.brake * 5, 0, 1) * (1 - this.hand)
+        : 0
+    // An air brake sheds the extra speed from a pad, including during flight.
+    const airBrake = this.turboBrake ? Math.max(0, u - 46) * 1.65 * this.brake : 0
     const rail = this.loopPitch ? Math.max(0, (30 - u) * 4) : 0
-    const ax = this.airborne
-      ? -aero / mass
-      : jet + rail + (fxF * Math.cos(delta) - fyF * Math.sin(delta) + fxR - aero - resistance) / mass - grade
+    const driveForce = fxF * Math.cos(delta) - fyF * Math.sin(delta) + fxR - resistance
+    const ax = (this.airborne ? 0 : jet + rail + driveForce / mass - grade) - aero / mass - airBrake
     const ay = this.airborne ? 0 : (sideF + fyR) / mass + gravity - 0.018 * v * Math.abs(v)
     this.ax = damp(this.ax, ax, 9, dt)
     this.ay = damp(this.ay, ay, 10, dt)
@@ -368,9 +375,9 @@ function barrier(c, track) {
 }
 
 const levels = {
-  Rookie: { pace: 0.76, damage: 0.44, assist: true },
-  Sport: { pace: 1, damage: 1, assist: false },
-  Expert: { pace: 1.095, damage: 1.52, assist: false },
+  Rookie: { pace: 0.76, damage: 0.44, assist: 0.91 },
+  Sport: { pace: 1, damage: 1, assist: 1.07 },
+  Expert: { pace: 1.095, damage: 1.52, assist: 0 },
 }
 // Only cars immediately behind another car benefit. Test the wake in the
 // leader's frame so adjacent lanes and nearby switchbacks give no tow.
@@ -530,10 +537,13 @@ export class Race {
     for (const c of this.cars) {
       const ai = c !== this.player
       let cmd = ai ? pilot(c, this.cars, this.track, wet, dt, snow, this.level.pace) : input
-      if (!ai && this.level.assist && !c.airborne && !c.loopPitch) {
-        const excess = c.speed - cornerSpeed(c, this.track, wet, snow, 0.95)
-        if (excess > 0)
-          cmd = { ...input, gas: 0, brake: Math.max(input.brake, clamp(excess * 0.19, 0, 0.91)) }
+      if (!ai && this.level.assist && c.speed > 10 && !c.loopPitch && !c.driftSide && !input.hand) {
+        const pace = this.level.assist * Math.sqrt(c.model.grip)
+        const excess = c.speed - cornerSpeed(c, this.track, wet, snow, pace)
+        if (excess > -2) {
+          const brake = clamp(excess * 0.27, 0, 0.94)
+          cmd = { ...input, gas: input.gas * clamp(-excess / 2, 0, 1), brake: Math.max(input.brake, brake) }
+        }
       }
       if (ai) cmd.gas *= Math.min(1, this.level.pace)
       c.dirt = dirtAt(this.track, c.s)

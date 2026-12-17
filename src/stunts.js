@@ -9,6 +9,7 @@ export function rampProfile(ramp, s) {
 export function resetStunts(c) {
   c.boost = c.elevation = c.vertical = c.jumpPitch = c.landing = c.loopPitch = 0
   c.airborne = false
+  c.turboBrake = false
   c.lastPad = -Infinity
 }
 
@@ -17,6 +18,7 @@ export function stuntStep(c, track, dt, previous) {
   const s = mod(c.s, track.length),
     lap = Math.floor(c.s / track.length) * track.length
   c.boost = Math.max(0, c.boost - dt)
+  if (!c.boost && c.speed <= 46) c.turboBrake = false
   c.landing = Math.max(0, c.landing - dt * 3)
   const { start, end, radius } = track.loop
   c.loopPitch = s >= start && s < end ? (s - start) / radius : 0
@@ -31,6 +33,7 @@ export function stuntStep(c, track, dt, previous) {
     ) {
       c.lastPad = lap + pad.s
       c.boost = 1.38
+      c.turboBrake = true
     }
   }
   let ground = 0,

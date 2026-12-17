@@ -168,3 +168,36 @@ test('rear drive spins the driven axle and loses contact in the air', () => {
   car.drive(STEP, { ...gas, hand: 1, steer: 1 }, 0, true)
   assert.equal(car.skid + car.drift + car.rearSpin, 0)
 })
+
+test('Sport eases power approaching a bend and leaves the steering to the driver', () => {
+  const approach = (difficulty) => {
+    const race = new Race(track, true, 1, difficulty, true)
+    race.time = 0
+    const car = race.player
+    car.place(track, 85, 0)
+    car.vz = -43
+    car.gear = 4
+    const input = { ...idle(), gas: 1 }
+    for (let i = 0; i < 270; i++) race.tick(STEP, input, 0)
+    assert.equal(car.steer, 0)
+    assert.equal(input.gas, 1)
+    return car.speed
+  }
+  const sport = approach('Sport')
+  assert.ok(approach('Rookie') < sport && sport < approach('Expert') - 7)
+})
+
+test('high-speed steering keeps small corrections precise and limits excess lock', () => {
+  for (const model of fleet) {
+    const turn = (speed, steer) => {
+      const car = straight(model, speed)
+      car.h = 0
+      car.steer = steer
+      car.drive(STEP, { ...idle(), steer }, 0, true)
+      return car.steerAngle
+    }
+    assert.ok(turn(4, 1) > 0.55)
+    assert.ok(turn(50, 1) < 0.1)
+    assert.ok(turn(50, 0.2) > 1.9 * turn(50, 0.1))
+  }
+})

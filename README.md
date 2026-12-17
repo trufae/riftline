@@ -132,7 +132,7 @@ The Vector and Vela drive all four wheels. The other cars drive the rear wheels.
 
 Dynamic weather brings snow to Alpine Crest and Frostwood Run, with rain and fog on the other routes. Fixed Snow works on every circuit. Snow lowers both braking and cornering grip. The four time settings change sky, sun direction, fog and light color. Choose a time, then open **Settings** to tune sunlight intensity and the blue-to-yellow balance. Each time of day remembers its own adjustments. The defaults are 100% sunlight and 0% color shift.
 
-**Rookie** adds pre-corner braking, slower rivals and reduced damage. **Sport** is the default with full pedal control. **Expert** raises rival pace and collision damage. Difficulty and best laps by track, car and difficulty are saved locally.
+**Rookie** brakes early, slows rivals and reduces damage. **Sport** eases off the throttle and helps brake if you approach a bend too fast. Both leave steering to you and suspend the help during a handbrake drift. **Expert** leaves braking to you and raises rival pace and collision damage. After a turbo pad, braking deploys an air brake to shed excess speed even during a jump. Difficulty and best laps by track, car and difficulty are saved locally.
 
 **Corner guide** shows the direction and suggested entry speed when you're approaching a bend too fast. The cue turns red and says **BRAKE** as you reach the braking zone. The guide accounts for weather, surface and car grip. Switch it off in Settings for an unobstructed view.
 
