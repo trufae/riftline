@@ -306,6 +306,7 @@ export function vrMenu(api) {
           'audio',
           'bodyPose',
           'halos',
+          'cornerGuide',
         ]
         const names = [
           'Touch controller driving',
@@ -321,6 +322,7 @@ export function vrMenu(api) {
           'Game sound',
           'Body poses',
           'Neon glow',
+          'Corner guide',
         ]
         ids.forEach((id, i) => {
           const on = id === 'audio' ? api.audio.enabled : el(id).checked

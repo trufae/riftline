@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fleet } from '../src/fleet.js'
-import { Car, Race, STEP, idle } from '../src/race.js'
+import { Car, Race, STEP, idle, cornerAdvice, slipstream } from '../src/race.js'
 import { Track } from '../src/track.js'
 
 const track = new Track(1)
@@ -12,6 +12,44 @@ function straight(model, speed) {
   car.gear = 3
   return car
 }
+
+test('slipstream reduces drag behind a fast rival, only inside its wake', () => {
+  const c = straight(fleet[0], 45),
+    leader = straight(fleet[1], 45)
+  leader.place(track, 10, 0)
+  leader.speed = c.speed = 45
+  const field = [c, leader]
+  c.draft = slipstream(c, field)
+  assert.ok(c.draft > 0.6 && !slipstream(leader, field))
+  const solo = straight(fleet[0], 45)
+  c.drive(STEP, idle(), 0, true)
+  solo.drive(STEP, idle(), 0, true)
+  assert.ok(c.speed > solo.speed && c.speed < 45)
+  leader.x += 3
+  assert.equal(slipstream(c, field), 0)
+  leader.x -= 3
+  leader.airborne = true
+  assert.equal(slipstream(c, field), 0)
+  leader.airborne = false
+  leader.speed = 5
+  assert.equal(slipstream(c, field), 0)
+})
+
+test('the guide calls for earlier braking and a lower entry speed on wet tarmac', () => {
+  const car = straight(fleet[1], 42)
+  car.place(track, 140, 0)
+  car.speed = 42
+  const dry = cornerAdvice(car, track, 0, 0)
+  const wet = cornerAdvice(car, track, 1, 0)
+  assert.equal(dry.direction, 'RIGHT')
+  assert.ok(!dry.brake && wet.brake && wet.speed < dry.speed)
+  assert.ok(cornerAdvice(car, track, 0.6, 1).speed < wet.speed)
+  car.h += Math.PI
+  assert.equal(cornerAdvice(car, track, 1, 0), null)
+  car.h -= Math.PI
+  car.speed = 15
+  assert.equal(cornerAdvice(car, track, 0, 0), null)
+})
 
 test('braking distances reflect the road surface across the fleet', () => {
   const brake = { ...idle(), brake: 1, stop: 1 }

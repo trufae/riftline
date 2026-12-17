@@ -127,6 +127,10 @@ Dynamic weather brings snow to Alpine Crest and Frostwood Run, with rain and fog
 
 **Rookie** adds pre-corner braking, slower rivals and reduced damage. **Sport** is the default with full pedal control. **Expert** raises rival pace and collision damage. Difficulty and best laps by track, car and difficulty are saved locally.
 
+**Corner guide** shows the direction and suggested entry speed when you're approaching a bend too fast. The cue turns red and says **BRAKE** as you reach the braking zone. The guide accounts for weather, surface and car grip. Switch it off in Settings for an unobstructed view.
+
+**Slipstream** on the straights by lining up behind a fast rival. The green cue means drag has dropped. Close the gap and pull out to pass before the turn. Rivals can use the same tactic.
+
 ## Rendering and build
 
 Settings can disable neon glow, the three live mirrors, moving reflections, ray-traced reflections, extended draw distance, particles, boost streaks, suspension motion intensity and the swinging fox. For better performance, try disabling ray-traced reflections and extended distance first. The renderer combines rasterization with an updating environment cubemap and a secondary reflection ray against simplified nearby vehicles, storefronts and vegetation. Each mirror reflects the live viewer position across its own glass. Each eye samples the reflection using its own sightline and the depth of the reflected scenery. The mirrors share a budget of one scene capture per frame, prioritizing the direction you face. The garage caches the selected car’s sun shadow. The forests use instanced conifers with tapered trunks and staggered branches. Distant trees switch to simpler 3D crowns, and snow settles on the upper branches.

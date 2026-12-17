@@ -716,10 +716,21 @@ export function cockpit(rig) {
                   : Math.abs(c.speed) > 3 && Math.cos(diff) < -0.45
                     ? 'WRONG WAY'
                     : ''
+      const guide = settings.cornerGuide && race.advice
+      let ink = '#ffae79'
       if (c.airborne) msg = 'AIR   ' + c.elevation.toFixed(1) + ' M'
-      else if (c.boost > 0) msg = 'TURBO   ' + Math.round((c.boost * 100) / 1.38) + '%'
       else if (c.loopPitch) msg = 'LOOP'
-      else if (!msg && c.dirt > 0.45)
+      else if (guide && (!msg || msg === 'SHIFT UP')) {
+        msg = (guide.brake ? 'BRAKE   /   ' : '') + guide.direction + '   ' + guide.speed + ' KM/H'
+        ink = guide.brake ? '#ff725b' : '#f6f7fa'
+      } else if (c.boost > 0) msg = 'TURBO   ' + Math.round((c.boost * 100) / 1.38) + '%'
+      else if (!msg && race.lastLap && race.time - c.split < 3) {
+        msg = 'LAP 1   /   ' + clock(race.lastLap)
+        ink = '#64edc4'
+      } else if (!msg && c.draft > 0.18) {
+        msg = 'SLIPSTREAM'
+        ink = '#64edc4'
+      } else if (!msg && c.dirt > 0.45)
         msg = weather.snow > 0.4 ? 'SNOW   /   GRAVEL' : weather.wet > 0.4 ? 'WET GRAVEL' : 'GRAVEL'
       if (pad && !g.pads.every(Boolean)) msg = 'CONNECT BOTH CONTROLLERS'
       if (phase !== 'race') msg = ''
@@ -729,7 +740,7 @@ export function cockpit(rig) {
         badge.c.clearRect(0, 0, 512, 110)
         badge.c.fillStyle = '#0a111bd9'
         badge.c.fillRect(0, 13, 512, 69)
-        text(badge.c, 256, 64, msg, msg.length > 22 ? 35 : 46, '#ffae79')
+        text(badge.c, 256, 64, msg, msg.length > 22 ? 35 : 46, ink)
         badge.map.needsUpdate = true
       }
       if (phase === 'ready') announce('', '')

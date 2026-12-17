@@ -45,7 +45,7 @@ export class Car {
     this.h = p.h
     this.road = track.project(this.x, this.z, s)
     this.vx = this.vz = this.speed = this.yaw = this.ax = this.ay = this.skid = this.steer = 0
-    this.steerAngle = 0
+    this.steerAngle = this.draft = 0
     this.gear = 1
     this.reverseHold = this.autoDelay = 0
     this.rpm = 950
@@ -182,7 +182,7 @@ export class Car {
       Math.sqrt(Math.max(0, (mu * rearLoad) ** 2 - fxR * fxR)) *
       (1 - 0.83 * this.hand)
     const sideF = fyF * Math.cos(delta) + fxF * Math.sin(delta)
-    const aero = drag * u * Math.abs(u)
+    const aero = drag * u * Math.abs(u) * (1 - 0.38 * this.draft)
     const resistance = sign * (mass * G * (0.013 + this.dirt * 0.019) + (1 - gas) * this.rpm * 0.065)
     // Turbo jets and the magnetic loop rails work independently of tire traction.
     const jet = this.boost > 0 && u < 76 ? 18.5 * (1 - this.brake) * (1 - this.hand) : 0
@@ -332,6 +332,57 @@ const levels = {
   Sport: { pace: 1, damage: 1, assist: false },
   Expert: { pace: 1.095, damage: 1.52, assist: false },
 }
+// Only cars immediately behind another car benefit. Test the wake in the
+// leader's frame so adjacent lanes and nearby switchbacks give no tow.
+export function slipstream(c, field) {
+  if (c.airborne || c.loopPitch || c.speed <= 16) return 0
+  let best = 0
+  for (const other of field) {
+    if (other === c || other.airborne || other.loopPitch || other.speed <= 16) continue
+    const x = c.x - other.x,
+      z = c.z - other.z
+    if (x * x + z * z > 42 ** 2 || Math.cos(other.h - c.h) < 0.97) continue
+    const sin = Math.sin(other.h),
+      cos = Math.cos(other.h)
+    const gap = z * cos - x * sin
+    if (gap < c.model.chassis.halfLength + other.model.chassis.halfLength || gap >= 42) continue
+    const lateral = Math.abs(x * cos + z * sin)
+    const tow = clamp((Math.min(c.speed, other.speed) - 16) / 15, 0, 1)
+    best = Math.max(best, (tow * (1 - lateral / 2.2) * (42 - gap)) / 38)
+  }
+  return best
+}
+
+// Sample fixed points on the road so the suggested entry speed doesn't
+// fluctuate as the car moves. Allow room to react before the braking zone.
+export function cornerAdvice(c, track, wet, snow) {
+  if (c.speed < 12 || c.airborne || c.loopPitch || Math.cos(c.h - c.road.h) < 0.6) return null
+  const rain = Math.max(0, wet - 0.6 * snow)
+  const grip = c.model.grip * (1 - 0.25 * rain - 0.55 * snow)
+  const decel = 9.5 * grip * (1 - 0.18 * c.dirt)
+  const horizon = clamp(c.speed * 1.7 + c.speed ** 2 / (2 * decel), 60, 350)
+  let urgent = Infinity,
+    entry,
+    direction
+  const start = Math.ceil(c.s / track.step)
+  for (let i = start; i * track.step < c.s + horizon; i++) {
+    const { curve } = track.nodes[mod(i, track.count)]
+    if (Math.abs(curve) < 0.003) continue
+    const distance = i * track.step - c.s
+    const surface = 1 - 0.18 * dirtAt(track, i * track.step) * (1 - snow)
+    const target = (10.4 * grip * surface) / Math.abs(curve)
+    if (target >= (c.speed - 1) ** 2) continue
+    const margin = distance - (c.speed ** 2 - target) / (2 * decel)
+    if (margin < urgent) {
+      urgent = margin
+      entry = Math.sqrt(target)
+      direction = curve > 0 ? 'RIGHT' : 'LEFT'
+    }
+  }
+  if (urgent > 1.7 * c.speed) return null
+  return { direction, speed: Math.round((entry * 3.6) / 5) * 5, brake: urgent < c.speed * 0.58 }
+}
+
 function cornerSpeed(c, track, wet, snow, pace) {
   let target = Infinity
   for (let d = 0; d < 235; d += 9) {
@@ -404,6 +455,8 @@ export class Race {
     this.time = -3
     this.rank = 6
     this.lastLap = 0
+    this.advice = null
+    this.nextAdvice = 0
   }
   recover() {
     const car = this.player
@@ -417,12 +470,18 @@ export class Race {
     )
       s -= 7
     car.place(this.track, s, 0)
+    this.advice = null
   }
   tick(dt, input, wet, snow = 0) {
     if (this.player.finished) return
     this.time += dt
     if (this.time < 0) return
     const len = this.track.length
+    if (this.time >= this.nextAdvice) {
+      this.advice = cornerAdvice(this.player, this.track, wet, snow)
+      this.nextAdvice = this.time + 0.1
+    }
+    for (const c of this.cars) c.draft = slipstream(c, this.cars)
     for (const c of this.cars) {
       const ai = c !== this.player
       let cmd = ai ? pilot(c, this.cars, this.track, wet, dt, snow, this.level.pace) : input

@@ -143,7 +143,7 @@ if (standalone) {
   for (const id of ['bodyPose', 'v8']) el(id).disabled = true
   el('bodyPose').checked = false
 }
-for (const option of document.querySelectorAll('#visuals input, #stickThrottle, #touchDrive')) {
+for (const option of document.querySelectorAll('#visuals input, #stickThrottle, #touchDrive, #cornerGuide')) {
   try {
     const stored = localStorage.getItem('rl-' + option.id)
     if (!option.disabled && stored != null) option.checked = stored === 'true'
