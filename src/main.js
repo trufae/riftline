@@ -147,7 +147,7 @@ function loadLighting() {
   }
 }
 if (standalone) {
-  for (const id of ['bodyPose', 'v8']) el(id).disabled = true
+  el('bodyPose').disabled = true
   el('bodyPose').checked = false
 }
 for (const option of document.querySelectorAll('#visuals input, #stickThrottle, #touchDrive, #cornerGuide')) {

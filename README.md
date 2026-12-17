@@ -14,7 +14,7 @@ adb install -r dist-metavr/Riftline.apk
 
 Unplug USB and open **Riftline** under **Unknown Sources** in the headset library. The APK includes the game and assets and opens directly in the VR garage. It needs no browser, network or computer to play. Rebuild on the same machine to reuse the local debug signing key for updates.
 
-The APK uses the experimental [IWER Native runtime](https://meta-quest.github.io/immersive-web-emulation-runtime/native.html). It plays recorded V8 audio for all cars. Synthesized effects, body tracking, keyboard input and foot-camera pairing are available only in the browser build.
+The APK uses the experimental [IWER Native runtime](https://meta-quest.github.io/immersive-web-emulation-runtime/native.html). It plays the same per-car engine recordings as the browser. Synthesized effects, body tracking, keyboard input and foot-camera pairing are available only in the browser build.
 
 ## Play in a browser
 
@@ -45,7 +45,7 @@ Sit comfortably facing forward, with room to move your hands. Choose **Start rac
 | Input | Action |
 | --- | --- |
 | Both controllers at the wheel | Reach to 9 and 3 o’clock. A short pulse confirms contact. Turn both arms together without pressing any buttons. Keep one controller at the rim while you reposition the other for a tighter turn. The triggers and grips keep working. |
-| Left thumbstick | Steer with your arms down or override the wheel. Full travel gives tighter turns at low speed. |
+| Either thumbstick | Steer with either stick, even while holding the rim. Push both the same way for more steering, up to 360° on either side. Opposite inputs cancel. |
 | Right trigger | Accelerate. In reverse, brake and hold to return to first. |
 | Left trigger | Brake. Hold firmly for 0.4 seconds at rest to reverse. |
 | Left / right grip | Shift down / up. Release between shifts. In Seat Fit or the pit menu, point and hold grip to adjust a mirror. |
@@ -109,7 +109,7 @@ Use **Paint** beside the car name to pick any color on Web. The **Race** and **D
 
 The four real-car designs use original geometry, liveries and arcade tuning. The reference photographs in the selector show the real cars in their own colors. See [photo credits](public/licenses/assets.md#garage-photos).
 
-The Bison GT is selected by default. All cars initially use the V8 sound. Ten loops from [a recorded GranTurismo S V8](https://commons.wikimedia.org/wiki/File:Maserati_GranTurismo_S_Exhaust.ogg) blend with simulated exhaust pulses, intake, shifts and turbo sound. Disable **V8 sound on every car** in Settings for individual firing patterns.
+The Bison GT is selected by default. Each car has its own set of [recorded engine loops](public/licenses/assets.md#engine-recordings). The recordings are tuned to approximate each drivetrain. RPM controls pitch and blends between loops. Throttle, lifting off and gear changes shape the volume and tone. The browser also simulates exhaust pulses, cabin reflections and turbo spool on the two twin-turbo cars. To use the Bison everywhere, enable **V8 sound on every car** in Settings.
 
 | Circuit | Length | Setting | Ambient sound |
 | --- | --- | --- | --- |

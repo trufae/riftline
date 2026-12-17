@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { exhaust } from './exhaust.js'
+import { exhaust, voices } from './exhaust.js'
 import { standalone } from './platform.js'
 import { group, rod, box, plane, V, bake } from './mesh.js'
 import { clamp, random } from './track.js'
@@ -264,6 +264,7 @@ export class Sound {
     this.rain = this.voice(null, 3150, 'highpass')
     this.slip = this.voice(null, 1280, 'bandpass', 13)
     this.turbo = this.voice(null, 850, 'bandpass', 2.4)
+    this.spool = 0
     this.reverse = this.voice('triangle', 300, 'lowpass')
     this.hit = this.voice(null, 90, 'lowpass', 2)
     this.last = 0
@@ -278,37 +279,44 @@ export class Sound {
     const set = (v, x, k = 0.046) => v.setTargetAtTime(x, t, k)
     set(this.out.gain, this.enabled && active ? 0.47 : 0)
     if (!active) return
-    if (standalone) {
-      this.samples?.(car, true)
-      return
-    }
+    const key = this.v8 ? 'bison' : car.model.chassis.body
+    this.samples?.(car, key)
+    if (standalone) return
+    const voice = voices[key]
     const speed = clamp(Math.abs(car.speed) / 76, 0, 1)
-    set(this.turbo.filter, 920 + car.boost * 530, 0.072)
-    set(this.turbo.gain, car.boost * 0.092)
+    const underLoad = car.gas * (car.cut > 0 ? 0.15 : 1)
+    // Turbo pressure builds under load and vents on a lift or shift. Track
+    // boost pads still have their own whoosh on naturally aspirated cars.
+    const demand = voice.turbo * underLoad * clamp((car.rpm - 1800) / 3200, 0, 1)
+    const vent = Math.max(0, this.spool - demand)
+    const elapsed = t - (this.lastTime ?? t)
+    this.spool += (demand - this.spool) * (1 - Math.exp(-elapsed * (vent ? 9 : 5)))
+    this.lastTime = t
+    set(this.turbo.filter, 920 + car.boost * 530 + 1550 * this.spool, 0.072)
+    set(this.turbo.gain, car.boost * 0.092 + this.spool * 0.05 + vent * 0.24, 0.023)
     set(this.reverse.freq, 125 + Math.abs(car.speed) * 55)
     set(this.reverse.filter, 1480)
     set(this.reverse.gain, car.reverse ? Math.min(0.067, Math.abs(car.speed) * 0.007) : 0)
     const cylinders = this.v8 ? 8 : car.model.cylinders
-    this.samples?.(car, cylinders === 8)
-    const recorded = !!this.samples && cylinders === 8
-    set(this.pipeGain.gain, recorded ? 0.31 - 0.16 * clamp((car.rpm - 3000) / 3300, 0, 1) : 1)
+    const recorded = !!this.samples
+    set(this.pipeGain.gain, recorded ? 0.25 - 0.12 * clamp((car.rpm - 3000) / 3300, 0, 1) : 1)
     this.engine?.port.postMessage({
       rpm: car.rpm,
       gas: car.gas,
       cut: car.cut > 0,
       cylinders,
+      pipe: voice.pipe,
       boost: car.boost,
     })
     const pulse = (car.rpm * cylinders) / 120
-    const underLoad = car.gas * (car.cut > 0 ? 0.15 : 1)
     set(this.motor.freq, pulse)
-    set(this.motor.filter, pulse * (2.1 + underLoad * 4))
+    set(this.motor.filter, pulse * (2.1 + underLoad * voice.intake / 1000))
     set(this.motor.gain, recorded ? 0 : this.engine ? 0.014 + 0.021 * underLoad : 0.12 + 0.14 * underLoad)
     set(this.bass.freq, pulse * 0.5)
     set(this.bass.filter, pulse * 1.6)
     set(this.bass.gain, recorded ? 0.055 * clamp((4100 - car.rpm) / 2100, 0, 1) : 0.08 + underLoad * 0.09)
     const nearest = race.cars.slice(1).sort((a, b) => Math.abs(a.s - car.s) - Math.abs(b.s - car.s))[0]
-    if (nearest) set(this.rivals.freq, nearest.rpm / 22)
+    if (nearest) set(this.rivals.freq, (nearest.rpm * nearest.model.cylinders) / 120)
     set(this.rivals.filter, 500)
     set(this.rivals.gain, nearest ? 0.04 / (1 + Math.abs(nearest.s - car.s) * 0.25) : 0)
     set(this.air.filter, 380 + speed * 1050)

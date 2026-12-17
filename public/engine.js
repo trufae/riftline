@@ -25,8 +25,8 @@ class Powertrain extends AudioWorkletProcessor {
     const channels = outputs[0],
       left = channels[0],
       right = channels[1]
-    const { rpm, gas, cylinders: n, cut, boost } = this.target
-    const len = Math.round(sampleRate * (n === 8 ? 0.0052 : n === 6 ? 0.0042 : 0.0031))
+    const { rpm, gas, cylinders: n, cut, boost, pipe = 0.0042 } = this.target
+    const len = Math.min(920, Math.round(sampleRate * pipe))
     const [a, b] = this.pipes
     const k = 1 / sampleRate
     for (let i = 0; i < left.length; i++) {

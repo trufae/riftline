@@ -27,9 +27,19 @@ The game uses [Three.js](three.txt) and the [Barlow](barlow.txt) and [Barlow Con
 | [Forest Ground 04](https://polyhaven.com/a/forest_ground_04) | Rob Tuytel and Rico Cilliers |
 | [Qwantani Night Pure Sky](https://polyhaven.com/a/qwantani_night_puresky), [Kloofendal 48d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | Greg Zaal and Jarod Guest |
 
-## Engine recording
+## Engine recordings
 
-The exhaust sample bank in `assets/exhaust.wav` adapts [Maserati GranTurismo S Exhaust by lmartins](https://freesound.org/people/lmartins/sounds/465453/), April 2019, obtained from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Maserati_GranTurismo_S_Exhaust.ogg). The recording is licensed under [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/). The game uses ten loop bands, resynthesized at higher RPM, resampled to mono 24 kHz, level matched, looped with crossfades, pitch shifted, filtered and mixed with synthesized engine sound.
+The game uses edited excerpts in `assets/exhaust.wav`. Each source links to the original recording on Wikimedia Commons. The adaptations include trimming, mono conversion, resampling to 24 kHz, pitch and level adjustment, filtering and crossfading to form RPM loops. Playback blends these loops with synthesized sounds. Car names identify the in-game tuning. Some use recordings from related engines and road cars.
+
+| Car | Source and author | License |
+| --- | --- | --- |
+| Vector RS | [Nissan GT-R with Fi Exhaust](https://commons.wikimedia.org/wiki/File:Nissan_GT-R_with_Fi_Exhaust_-_engine_and_exhaust_sound_%28YouTube_FC-YlgfD7sc%29.opus) by FiExhaust | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Vela R10 | [Lamborghini Gallardo LP560-4 with Fi Exhaust](https://commons.wikimedia.org/wiki/File:Lamborghini_Gallardo_LP560-4_with_Fi_Exhaust_-_engine_and_exhaust_sound_%28YouTube_C-oenmi1FZE%29.opus) by FiExhaust | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Porsche 911 GT3 R | [Porsche 991](https://commons.wikimedia.org/wiki/File:Porsche_991_-_engine_and_exhaust_sound_%28YouTube_dIqHpt2gySA%29.opus) by ThePetrolHeart, [Porsche 911 GT3 RS](https://commons.wikimedia.org/wiki/File:Porsche_911_GT3_RS_-_engine_and_exhaust_sound_%28YouTube_1t2wz1iLHJ4%29.opus) by Supercars67 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Ford Mustang GT3 | [Ford Mustang GT (S550)](https://commons.wikimedia.org/wiki/File:Ford_Mustang_GT_%28S550%29_-_engine_and_exhaust_sound_%28YouTube_2ceiDjGgpI8%29.opus) by Cestni dirkač | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Ferrari 296 GT3 | [Maserati Ghibli with Fi Exhaust](https://commons.wikimedia.org/wiki/File:Maserati_Ghibli_with_Fi_Exhaust_-_engine_and_exhaust_sound_%28YouTube_MJnqedvF5Yg%29.opus) by FiExhaust | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Mustang Boss 429 | [Ford Mustang GT with modified exhaust](https://commons.wikimedia.org/wiki/File:Ford_Mustang_GT_with_modified_exhaust_-_engine_and_exhaust_sound_%28YouTube_3iVvHi5mXLg%29.opus) by Summit Auto 4K Reviews, [Ford GT40 (1965)](https://commons.wikimedia.org/wiki/File:Ford_GT40_%281965%29_-_engine_and_exhaust_sound_%28YouTube_CMkcU4WozHM%29.opus) by Italiansupercarvideo | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Bison GT | [Maserati GranTurismo S Exhaust](https://commons.wikimedia.org/wiki/File:Maserati_GranTurismo_S_Exhaust.ogg) by [lmartins](https://freesound.org/people/lmartins/sounds/465453/), April 2019, with resynthesis at high RPM | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 ## Garage photos
 

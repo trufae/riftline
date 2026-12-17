@@ -1,6 +1,18 @@
-import bands from './exhaust.json'
+import bands from './exhaust.json' with { type: 'json' }
 import { clamp } from './track.js'
 import { standalone } from './platform.js'
+
+// Resonance and intake cutoff in Hz, exhaust delay in seconds. Keep the two
+// turbo sixes distinct even on devices using only the synthesized fallback.
+export const voices = {
+  vector:    { resonance: 165, intake: 3200, pipe: 0.0048, turbo: 1 },
+  bison:     { resonance: 138, intake: 3450, pipe: 0.0052, turbo: 0 },
+  vela:      { resonance: 370, intake: 5300, pipe: 0.0031, turbo: 0 },
+  neunelf:   { resonance: 270, intake: 5100, pipe: 0.0036, turbo: 0 },
+  mustangGT: { resonance: 203, intake: 4600, pipe: 0.0044, turbo: 0 },
+  maranello: { resonance: 315, intake: 4850, pipe: 0.0033, turbo: 0.72 },
+  fastback:  { resonance: 112, intake: 2770, pipe: 0.0061, turbo: 0 },
+}
 
 function filters(ctx, out) {
   const lowpass = ctx.createBiquadFilter(),
@@ -38,8 +50,7 @@ export async function exhaust(ctx, out) {
   if (!response.ok) throw Error('Exhaust unavailable')
   const bank = await ctx.decodeAudioData(await response.arrayBuffer())
   const fx = standalone ? null : filters(ctx, out)
-  const start = ctx.currentTime + 0.012
-  const loops = bands.map(([rpm, index, n]) => {
+  function loop([rpm, index, n], start, initialRPM) {
     const source = ctx.createBufferSource(),
       amp = ctx.createGain()
     amp.gain.value = 0
@@ -48,17 +59,28 @@ export async function exhaust(ctx, out) {
     source.loopStart = index / 24000
     source.loopEnd = (index + n) / 24000
     source.connect(amp).connect(fx?.lowpass ?? out)
-    source.playbackRate.value = 950 / rpm
+    source.playbackRate.value = initialRPM / rpm
     source.start(start, source.loopStart)
-    return { rpm, rate: source.playbackRate, gain: amp.gain }
-  })
-  let priorLoad = 0,
+    return { rpm, source, gain: amp.gain }
+  }
+  let current,
+    loops = [],
+    priorLoad = 0,
     surge = 0,
     last = ctx.currentTime
-  return (car, enabled) => {
+  return (car, key) => {
     const t = ctx.currentTime,
       rpm = clamp(car.rpm, 830, 7840),
       load = car.cut > 0 ? 0.02 : car.gas
+    if (current !== key) {
+      for (const { source, gain } of loops) {
+        gain.setTargetAtTime(0, t, 0.008)
+        source.stop(t + 0.05)
+      }
+      current = key
+      loops = bands[key].map((band) => loop(band, t + 0.012, rpm))
+      priorLoad = surge = 0
+    }
     let i = 0
     while (i < loops.length - 2 && rpm > loops[i + 1].rpm) i++
     const progress = clamp((rpm - loops[i].rpm) / (loops[i + 1].rpm - loops[i].rpm), 0, 1)
@@ -67,15 +89,16 @@ export async function exhaust(ctx, out) {
     surge = Math.max(load - priorLoad, surge * Math.exp(-10 * (t - last)))
     priorLoad = load
     last = t
-    const level = enabled ? (car.cut > 0 ? 0.48 : 0.78 + load * 0.91 + 0.23 * surge) : 0
+    const level = car.cut > 0 ? 0.47 : 0.72 + high * 0.12 + load * 0.83 + 0.25 * surge
     for (const [j, l] of loops.entries()) {
       const gain = j === i ? Math.cos(blend) : j === i + 1 ? Math.sin(blend) : 0
-      l.rate.setTargetAtTime(rpm / l.rpm, t, car.cut > 0 ? 0.032 : 0.018)
+      l.source.playbackRate.setTargetAtTime(rpm / l.rpm, t, car.cut > 0 ? 0.032 : 0.018)
       l.gain.setTargetAtTime(gain * level, t, car.cut > 0 ? 0.009 : 0.029)
     }
     if (!fx) return
-    fx.lowpass.frequency.setTargetAtTime(830 + rpm * 0.12 + load * (3850 - high * 1120) + surge * 820, t, 0.038)
-    fx.growl.frequency.setTargetAtTime(155 + high * 66, t, 0.06)
-    fx.growl.gain.setTargetAtTime(3.2 + load * 1.6, t, 0.045)
+    const { intake, resonance } = voices[key]
+    fx.lowpass.frequency.setTargetAtTime(720 + rpm * 0.15 + load * intake + surge * 820, t, 0.038)
+    fx.growl.frequency.setTargetAtTime(resonance * (1 + high * 0.37), t, 0.06)
+    fx.growl.gain.setTargetAtTime(2.4 + load * 1.4, t, 0.045)
   }
 }
