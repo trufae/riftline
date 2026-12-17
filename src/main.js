@@ -484,7 +484,7 @@ function action(key) {
   if (el('guide').open || (el('settings').open && key !== 'gearMode')) return
   if (key === 'audio') {
     audio.enabled = !audio.enabled
-    if (audio.enabled) audio.start()
+    if (audio.enabled) audio.listen()
     el('audio').classList.toggle('off', !audio.enabled)
     el('audio').setAttribute('aria-pressed', String(audio.enabled))
     return
@@ -527,9 +527,11 @@ function action(key) {
 }
 el('audio').onclick = () => action('audio')
 // A gesture unlocks the browser's audio context for garage previews.
-el('garage').addEventListener('click', () => {
-  if (!audio.ctx && audio.enabled) audio.start()
-})
+function previewAudio() {
+  if (audio.enabled && (!audio.ctx || audio.ctx.state === 'suspended')) audio.listen()
+}
+el('garage').addEventListener('pointerdown', previewAudio)
+el('garage').addEventListener('click', previewAudio)
 el('how').onclick = () => el('guide').showModal()
 el('close').onclick = el('ok').onclick = () => el('guide').close()
 el('start').onclick = () => {

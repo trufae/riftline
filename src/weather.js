@@ -169,19 +169,24 @@ async function ambience(ctx) {
 // Engine firing harmonics, intake, slip, rain and impact transients. No streamed audio.
 export class Sound {
   enabled = true
-  start() {
+  listen() {
     if (this.ctx) {
       this.ctx.resume()
       return
     }
     const ctx = (this.ctx = new AudioContext())
-    const out = (this.out = ctx.createGain())
-    out.gain.value = 0
     ambience(ctx)
       .then((mix) => {
         this.ambience = mix
       })
       .catch((error) => console.warn('Circuit audio unavailable', error))
+  }
+  start() {
+    this.listen()
+    if (this.out) return
+    const ctx = this.ctx
+    const out = (this.out = ctx.createGain())
+    out.gain.value = 0
     exhaust(ctx, out)
       .then((play) => {
         this.samples = play
@@ -255,7 +260,7 @@ export class Sound {
     this.shift = 0
   }
   update(race, weather, active) {
-    if (!this.ctx) return
+    if (!this.out) return
     const ctx = this.ctx,
       t = ctx.currentTime,
       car = race.player
