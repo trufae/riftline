@@ -259,7 +259,8 @@ export function effects(scene, eye) {
 // The shared red channel stores height, independent of the gravel's colour.
 let rutMap
 function ruts() {
-  const w = 256, h = 512
+  const w = 256,
+    h = 512
   const pixels = new Uint8Array(w * h)
   const rng = random(968)
   for (let x = 0; x < w; x++) {
@@ -284,20 +285,20 @@ function ruts() {
 
 // Headlamp pools and reflected roadside lights on wet asphalt.
 export function illuminate(road, track) {
-  if (track.gravel) {
-    road.bumpMap = rutMap ??= ruts()
-    road.bumpScale = 0.067
-  }
   const car = { value: new T.Vector4() },
     power = { value: 0 },
     wetness = { value: 0 },
     frost = { value: 0 },
+    aggregate = { value: photo('asphalt_02_nor_gl', false) },
+    grooves = { value: (rutMap ??= ruts()) },
     gravel = { value: photo('gravelly_sand_diff') },
     stones = { value: photo('gravelly_sand_nor_gl', false) },
     salt = { value: photo('asphalt_snow_diff') },
     powder = { value: photo('snow_02_diff') }
   road.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { driver: car, power, wetness, frost, salt, powder, gravel, stones })
+    Object.assign(shader.uniforms, {
+      driver: car, power, wetness, frost, salt, powder, gravel, stones, grooves, aggregate,
+    })
     shader.vertexShader =
       'attribute float earth; varying vec3 surface; varying float along,soil;\n' +
       shader.vertexShader.replace(
@@ -305,7 +306,12 @@ export function illuminate(road, track) {
         '#include <begin_vertex>\n surface=position; along=uv.y*5.5; soil=earth;',
       )
     shader.fragmentShader =
-      'varying vec3 surface; varying float along,soil; uniform vec4 driver; uniform float power,wetness,frost;uniform sampler2D salt,powder,gravel,stones;\n' +
+      `varying vec3 surface;
+       varying float along,soil;
+       uniform vec4 driver;
+       uniform float power,wetness,frost;
+       uniform sampler2D salt,powder,gravel,stones,grooves,aggregate;
+      ` +
       shader.fragmentShader
         .replace(
           '#include <shadowmap_pars_fragment>',
@@ -324,7 +330,13 @@ export function illuminate(road, track) {
         float packedTread=1.-smoothstep(.07,.38,abs(rut-.86));
         vec2 gravelUV=vMapUv*1.93;
         float earthMask=0.;
-        float relief=0.;
+        // Fine aggregate over the broad wear pattern of the track scan.
+        // Smooth the polished wheel paths and fade distant subpixel detail.
+        vec2 chipUV=vBumpMapUv*.81;
+        float detail=(1.-smoothstep(6.,36.,length(vViewPosition)))*(1.-.44*packedTread);
+        float chips=texture2D(bumpMap,chipUV).r-.366;
+        float relief=chips*bumpScale*detail;
+        diffuseColor.rgb*=1.+detail*chips*1.83;
         if(soil>.001){
           vec3 grain=texture2D(gravel,gravelUV).rgb;
           float variation=texture2D(gravel,vMapUv*.41).r;
@@ -335,10 +347,9 @@ export function illuminate(road, track) {
           float dirtLine=1.-smoothstep(.13,.5,abs(lane-.86));
           earthMask=smoothstep(.04,.96,soil+(grain.r-.21)*1.3+shoulder*.18);
           vec3 terra=grain*vec3(1.05,.86,.75)*(.74+variation*1.26);
-          #ifdef USE_BUMPMAP
-            relief=texture2D(bumpMap,vec2(across,along*.5)/4.16).r;
-            terra*=.88+.24*relief;
-          #endif
+          float bed=texture2D(grooves,vec2(across,along*.5)/4.16).r-.5;
+          relief=mix(relief,bed*.067,earthMask);
+          terra*=1.+.24*bed;
           terra*=1.-dirtLine*.28-tread*.17;
           diffuseColor.rgb=mix(diffuseColor.rgb,terra,earthMask);
           packedTread=mix(packedTread,tread,earthMask);
@@ -350,24 +361,24 @@ export function illuminate(road, track) {
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
+           roughnessFactor*=1.+(.68*chips*detail-.12*packedTread)*(1.-frost);
            roughnessFactor=mix(roughnessFactor,roughness*(1.-.19*packedTread),earthMask*(1.-frost));`,
         )
         .replace(
           '#include <normal_fragment_maps>',
           `
           #include <normal_fragment_maps>
+          vec2 chipNormal=texture2D(aggregate,chipUV).xy*2.-1.;
+          normal=normalize(normal+tbn*vec3(chipNormal*detail*(1.-.92*frost)*1.12,0.));
           if(earthMask>0.){
             vec3 grit=texture2D(stones,gravelUV).xyz*2.-1.;
             grit.xy*=mix(.91,.42,packedTread);
             normal=normalize(mix(normal,normalize(tbn*grit),earthMask*(1.-frost*.84)));
           }
-          #ifdef USE_BUMPMAP
-            // Three normally picks either a normal or a bump map. Layer the
-            // rut slope over the stone normals, with height in world metres.
-            vec2 span=vec2(length(dFdx(vViewPosition)),length(dFdy(vViewPosition)));
-            vec2 slope=bumpScale*vec2(dFdx(relief),dFdy(relief))/max(span,vec2(.012));
-            normal=perturbNormalArb(-vViewPosition,normal,slope*earthMask*(1.-.92*frost),faceDirection);
-          #endif
+          // Layer the height gradient in world metres over the tangent normals.
+          vec2 span=vec2(length(dFdx(vViewPosition)),length(dFdy(vViewPosition)));
+          vec2 slope=vec2(dFdx(relief),dFdy(relief))/max(span,vec2(.004));
+          normal=perturbNormalArb(-vViewPosition,normal,slope*(1.-.92*frost),faceDirection);
         `,
         )
         .replace(
