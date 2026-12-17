@@ -375,10 +375,19 @@ function barrier(c, track) {
 }
 
 const levels = {
-  Rookie: { pace: 0.76, damage: 0.44, assist: 0.91 },
-  Sport: { pace: 1, damage: 1, assist: 1.07 },
-  Expert: { pace: 1.095, damage: 1.52, assist: 0 },
+  Rookie: { pace: 0.73, damage: 0.44, assist: 0.95 },
+  Sport: { pace: 0.94, damage: 1, assist: 1.14 },
+  Expert: { pace: 1.09, damage: 1.52, assist: 0 },
 }
+// Mix the grid so faster drivers have to pass. Speeds are in m/s, lateral
+// and braking targets in m/s², and the turn-in margin in metres.
+const drivers = [
+  { speed: 64, lateral: 10.1, decel: 8.6, margin: 15, throttle: 0.96 },
+  { speed: 56, lateral: 8.5, decel: 7.2, margin: 22, throttle: 0.89 },
+  { speed: 72, lateral: 12.2, decel: 10.4, margin: 9, throttle: 1 },
+  { speed: 60, lateral: 9.3, decel: 7.9, margin: 18, throttle: 0.93 },
+  { speed: 68, lateral: 11.1, decel: 9.4, margin: 12, throttle: 1 },
+]
 // Only cars immediately behind another car benefit. Test the wake in the
 // leader's frame so adjacent lanes and nearby switchbacks give no tow.
 export function slipstream(c, field) {
@@ -430,36 +439,44 @@ export function cornerAdvice(c, track, wet, snow) {
   return { direction, speed: Math.round((entry * 3.6) / 5) * 5, brake: urgent < c.speed * 0.58 }
 }
 
-function cornerSpeed(c, track, wet, snow, pace) {
+function cornerSpeed(c, track, wet, snow, pace, driver) {
+  const grip = c.model.grip * (1 - 0.19 * wet - 0.48 * snow)
+  const lateral = (driver?.lateral ?? 9.6) * pace ** 2 * grip
+  const decel = (driver?.decel ?? 9.2) * (1 - 0.31 * wet - 0.38 * snow)
+  const margin = driver?.margin ?? 13
   let target = Infinity
-  for (let d = 0; d < 235; d += 9) {
-    const bend = Math.abs(track.at(c.s + d).curve)
+  // Sample fixed road nodes so a sharp apex doesn't move in and out of the
+  // braking plan between frames. Compare squared speeds until the last step.
+  const start = Math.ceil(c.s / (track.step * 3)) * 3
+  for (let i = start; i * track.step < c.s + 265; i += 3) {
+    const bend = Math.abs(track.nodes[mod(i, track.count)].curve)
     if (bend < 0.001) continue
-    const corner =
-      ((9.6 + c.id * 0.29) *
-        pace *
-        pace *
-        (1 - 0.15 * wet - 0.48 * snow - 0.11 * dirtAt(track, c.s + d) * (1 - snow))) /
-      bend
-    target = Math.min(target, Math.sqrt(corner + Math.max(0, d - 19) * (16 - 5 * wet - 6 * snow)))
+    const surface = 1 - 0.14 * dirtAt(track, i * track.step) * (1 - snow)
+    const distance = Math.max(0, i * track.step - c.s - margin)
+    target = Math.min(target, (lateral * surface) / bend + 2 * decel * distance)
   }
-  return target
+  return Math.sqrt(target)
 }
 function pilot(c, field, track, wet, dt, snow, pace) {
+  const driver = drivers[c.id - 1]
   const v = Math.max(0, c.speed),
     lead = 9 + v * 0.47
-  let lane = Math.sign(c.lane) * 1.95
-  let target = Math.min((52 + c.id * 2.35) * pace, cornerSpeed(c, track, wet, snow, pace))
+  const apex = clamp(track.at(c.s + lead).curve * 58, -1.6, 1.6)
+  let lane = Math.sign(c.lane) * 1.8 + apex
+  let target = Math.min(driver.speed * pace, cornerSpeed(c, track, wet, snow, pace, driver))
   for (const other of field) {
     if (other === c) continue
     const ahead = mod(other.s - c.s + track.length * 0.5, track.length) - track.length * 0.5
-    if (ahead < 0 || ahead > 13 + v * 0.6 || Math.abs(c.road.offset - other.road.offset) > 2.7) continue
+    const closing = Math.max(0, v - other.speed)
+    if (ahead < 0 || ahead > 12 + v * 0.5 + closing || Math.abs(c.road.offset - other.road.offset) > 2.7)
+      continue
     const passing = other.road.offset > 0 ? -2.45 : 2.45
     const blocked = field.some(
       (o) => o !== c && Math.abs(o.s - c.s) < 8 && Math.abs(o.road.offset - passing) < 2,
     )
     if (!blocked) lane = passing
-    if (blocked || ahead < 8) target = Math.min(target, Math.max(3, other.speed + (ahead - 8) * 1.6))
+    if (blocked || ahead < 7 + closing * 0.5)
+      target = Math.min(target, Math.max(3, other.speed + (ahead - 7) * 1.6))
   }
   c.lane = damp(c.lane, lane, 2.2, dt)
   const aim = track.at(c.s + lead, c.lane)
@@ -481,7 +498,7 @@ function pilot(c, field, track, wet, dt, snow, pace) {
   } else c.stuck = 0
   return {
     steer: clamp(steer, -1, 1),
-    gas: clamp((target - v) * 0.45, 0, 1),
+    gas: clamp((target - v) * 0.6, 0, 1) * driver.throttle * Math.min(1, pace),
     brake: clamp((v - target) * 0.29, 0, 1),
     hand: 0,
   }
@@ -538,14 +555,12 @@ export class Race {
       const ai = c !== this.player
       let cmd = ai ? pilot(c, this.cars, this.track, wet, dt, snow, this.level.pace) : input
       if (!ai && this.level.assist && c.speed > 10 && !c.loopPitch && !c.driftSide && !input.hand) {
-        const pace = this.level.assist * Math.sqrt(c.model.grip)
-        const excess = c.speed - cornerSpeed(c, this.track, wet, snow, pace)
-        if (excess > -2) {
+        const excess = c.speed - cornerSpeed(c, this.track, wet, snow, this.level.assist)
+        if (excess > -1) {
           const brake = clamp(excess * 0.27, 0, 0.94)
-          cmd = { ...input, gas: input.gas * clamp(-excess / 2, 0, 1), brake: Math.max(input.brake, brake) }
+          cmd = { ...input, gas: input.gas * clamp(-excess, 0, 1), brake: Math.max(input.brake, brake) }
         }
       }
-      if (ai) cmd.gas *= Math.min(1, this.level.pace)
       c.dirt = dirtAt(this.track, c.s)
       c.drive(dt, cmd, wet, ai || this.auto, snow)
     }

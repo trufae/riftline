@@ -134,6 +134,17 @@ test('difficulty changes actual racing and collision penalties', () => {
   assert.ok(results[0].lead < results[2].lead)
 })
 
+test('rivals run different paces and the fastest driver can pass from the middle of the grid', () => {
+  const race = new Race(new Track(1), true, 1, 'Sport')
+  race.time = 0
+  for (let i = 0; i < 120 * 75; i++) race.tick(STEP, idle(), 0)
+  const field = race.cars.slice(1)
+  assert.ok(field.every((c) => c.s > race.track.length * 0.75 && c.damage < 0.35))
+  const distances = field.map((c) => c.s)
+  assert.ok(Math.max(...distances) - Math.min(...distances) > 130)
+  assert.ok(race.cars[3].s > race.cars[5].s)
+})
+
 test('wheel and stick brake before backing up, ordinary brakes stay in first', () => {
   for (const automatic of [true, false]) {
     const race = new Race(new Track(0), automatic)
