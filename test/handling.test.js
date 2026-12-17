@@ -156,6 +156,21 @@ test('gravity pulls a car pointing across the track back down the grade and bank
   assert.ok(uphill.ay > 0 && uphill.ax < across(0).ax)
 })
 
+test('the air brake after a turbo run does not amplify a small steering correction', () => {
+  for (const model of fleet) {
+    const c = straight(model, 118)
+    c.h = 0
+    c.turboBrake = true
+    const correction = { ...idle(), steer: 0.04, gas: 1 }
+    const brake = { ...idle(), brake: 0.9 }
+    for (let i = 0; i < 10; i++) c.drive(STEP, correction, 0, true)
+    const start = c.x
+    for (let i = 0; i < 112; i++) c.drive(STEP, i < 30 ? brake : idle(), 0, true)
+    assert.ok(c.speed < 95 && c.speed > 80, model.name)
+    assert.ok(Math.abs(c.x - start) < 0.4 && Math.abs(c.h) < 0.01, model.name)
+  }
+})
+
 test('rear drive spins the driven axle and loses contact in the air', () => {
   const car = straight(fleet[1], 0)
   car.gear = 1

@@ -51,6 +51,7 @@ export class Car {
     this.h = p.h
     this.road = track.project(this.x, this.z, s)
     this.vx = this.vz = this.speed = this.yaw = this.ax = this.ay = this.skid = this.steer = 0
+    this.tireAx = 0
     this.steerAngle = this.draft = 0
     this.drift = this.driftSide = this.frontSlip = this.rearSlip = 0
     this.frontSpin = this.rearSpin = 0
@@ -173,7 +174,7 @@ export class Car {
     const delta = (this.steerAngle = turn + (rack - turn - this.driftSide * counter * 0.29) * this.drift)
     const weight = mass * G + downforce * u * u
     const frontLoad = clamp(
-      weight * frontWeight - (mass * cgHeight * this.ax) / this.wheelbase,
+      weight * frontWeight - (mass * cgHeight * this.tireAx) / this.wheelbase,
       0.14 * weight,
       0.86 * weight,
     )
@@ -228,6 +229,9 @@ export class Car {
     const airBrake = this.turboBrake ? Math.max(0, u - 46) * 1.65 * this.brake : 0
     const rail = this.loopPitch ? Math.max(0, (30 - u) * 4) : 0
     const driveForce = fxF * Math.cos(delta) - fyF * Math.sin(delta) + fxR - resistance
+    // The turbo and air brake act through the body. Only forces at the
+    // contact patches pitch weight onto the other axle before a jump.
+    this.tireAx = damp(this.tireAx, this.airborne ? 0 : driveForce / mass, 9, dt)
     const ax = (this.airborne ? 0 : jet + rail + driveForce / mass - grade) - aero / mass - airBrake
     const ay = this.airborne ? 0 : (sideF + fyR) / mass + gravity - 0.018 * v * Math.abs(v)
     this.ax = damp(this.ax, ax, 9, dt)
