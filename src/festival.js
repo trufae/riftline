@@ -123,7 +123,8 @@ function ramps(root, track) {
   })
   for (const r of track.ramps) {
     const y = (s) => rampProfile(r, s).height + 0.033
-    section(root, track, deck, r.base, r.lip, -w, w, y, 3)
+    const ramp = section(root, track, deck, r.base, r.lip, -w, w, y, 3)
+    ramp.castShadow = ramp.receiveShadow = true
     const p = track.surface(r.lip, 0, r.rise / 2)
     const lip = group(root, p.x, p.y, p.z)
     lip.quaternion.copy(p.q)
@@ -361,7 +362,7 @@ export function* festival(root, track, chunks, tree, halos) {
       }
     }
     halos.collect(props)
-    bake(props)
+    bake(props, true)
     tree.flush(part)
     yield
   }

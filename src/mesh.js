@@ -150,7 +150,7 @@ export function disposeScenery(root) {
   for (const resource of release) resource.dispose()
 }
 
-export function bake(root) {
+export function bake(root, shadows = false) {
   const buckets = new Map()
   root.updateWorldMatrix(true, true)
   const inv = root.matrixWorld.clone().invert()
@@ -178,7 +178,10 @@ export function bake(root) {
     buckets.get(m).push(g)
   })
   root.clear()
-  for (const [m, gs] of buckets) mesh(root, mergeGeometries(gs), m)
+  for (const [m, gs] of buckets) {
+    const part = mesh(root, mergeGeometries(gs), m)
+    if (shadows && !m.isMeshBasicMaterial) part.castShadow = part.receiveShadow = true
+  }
   return root
 }
 export function shadowMaterial() {

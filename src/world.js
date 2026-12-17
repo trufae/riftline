@@ -43,7 +43,10 @@ function ribbon(parent, track, mat, left, right, period = 4, repeat = 1, step = 
     if (a >= 0 && (!railSide || !shoulder(track, (i - 0.5) * track.step, railSide)))
       indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
   }
-  return mesh(parent, geometry(pos, uv, indices, mat.vertexColors ? colors : null), mat)
+  const strip = mesh(parent, geometry(pos, uv, indices, mat.vertexColors ? colors : null), mat)
+  strip.receiveShadow = !mat.isMeshBasicMaterial
+  strip.castShadow = !!railSide && strip.receiveShadow
+  return strip
 }
 
 function* pavement(parent, track) {
@@ -116,11 +119,7 @@ function* pavement(parent, track) {
       pos.push(p.x, p.y, p.z)
       dirt.push(earth)
       uv.push(x / 5.5, s / 5.5)
-      const shadow =
-        uid === 0
-          ? Math.max(0, Math.cos(s * 0.46 + x * 0.31) * Math.sin(s * 0.38 + x * 0.57)) * 0.32 * (1 - x / w)
-          : 0
-      const value = shade * light * (1 - shadow)
+      const value = shade * light
       if (candy) {
         const dye = new T.Color(
           [0xff3176, 0xff8821, 0xffde55, 0x24ffb8, 0x2da4ff, 0x913dff, 0xff4edf][
@@ -128,7 +127,7 @@ function* pavement(parent, track) {
           ],
         )
         colors.push(dye.r * value, dye.g * value, dye.b * value)
-      } else colors.push(value, value, value + 0.05 * shadow)
+      } else colors.push(value, value, value)
       const n = section.length
       if (i && j) index.push(k - n - 1, k - n, k - 1, k - n, k, k - 1)
     }
@@ -229,8 +228,8 @@ function* pavement(parent, track) {
         0.65 + 0.16 * Math.cos(i * 0.63),
       ]
       const top = (i) => [sign * (w + 17), cliff(i) * (18 + 4 * Math.sin(i * 0.26)) + 1, 0.86]
-      ribbon(parent, track, rock, foot, wall, 10, 1.3)
-      ribbon(parent, track, rock, wall, top, 10, 1.2)
+      ribbon(parent, track, rock, foot, wall, 10, 1.3).castShadow = true
+      ribbon(parent, track, rock, wall, top, 10, 1.2).castShadow = true
       const ledge = [sign * 33, -9, 0.72]
       ribbon(parent, track, soil, top, ledge, 9, 2)
       ribbon(parent, track, rock, ledge, [sign * 47, -49, 0.47], 9, 6)
@@ -479,6 +478,10 @@ function* scenery(scene, track, halos) {
       }
       if (track.id === 0 && side === 1 && (start === 0 || end > track.length - 70)) {
         for (let i = 0; i < 34; i++) {
+          if (i % 5 === 2) {
+            const verge = anchor(start + i * 3.1, w + 3.6 + rng() * 1.8, -0.37)
+            tree.plant(verge, rng, 8.5 + rng() * 3)
+          }
           const g = anchor(start + i * 3.1, w + 11 + rng() * 5, -1.7)
           tree.plant(g, rng, 4 + rng() * 3)
           const back = anchor(start + i * 3.1 + rng() * 2, w + 16 + rng() * 3, -3.5)
@@ -512,7 +515,7 @@ function* scenery(scene, track, halos) {
       }
     }
     halos.collect(part)
-    bake(part)
+    bake(part, true)
     tree.flush(part)
     chunks.push({ part, s: (start + end) * 0.5 })
     yield
@@ -532,7 +535,7 @@ function* scenery(scene, track, halos) {
         p.bank
     }
   halos.collect(gate)
-  bake(gate)
+  bake(gate, true)
   const animate = track.stunt ? yield* festival(scene, track, chunks, tree, halos) : null
   const roadsideProps = yield* roadside(scene, track, materials, tree)
   return { chunks, animate, roadsideProps, tree }
@@ -548,6 +551,7 @@ export function* buildWorld(scene, track) {
   })
   const floor = plane(root, ground, 150, -11, 0, 2400, 2400)
   floor.rotation.x = -Math.PI * 0.5
+  floor.receiveShadow = true
   const { road, soil, groundMap } = yield* pavement(root, track)
   const lights = illuminate(road, track)
   reflective(road, 0.62, 'road')
@@ -556,7 +560,7 @@ export function* buildWorld(scene, track) {
   const { chunks, animate, roadsideProps, tree } = yield* scenery(root, track, halos)
   yield
   const glowLights = halos.finish()
-  let winter = false
+  let winter = false, shadowsDirty = false
   return {
     root,
     track,
@@ -566,7 +570,11 @@ export function* buildWorld(scene, track) {
       light.dispose()
       disposeScenery(root)
     },
-    showroomShadow: light.showroomShadow,
+    shadows(center, showroom) {
+      const refresh = light.shadows(center, showroom, shadowsDirty)
+      shadowsDirty = false
+      return refresh
+    },
     objects: roadsideProps.objects,
     update(s, center, time, weather, race, settings) {
       const { wet, rain, snow, night } = weather
@@ -576,7 +584,7 @@ export function* buildWorld(scene, track) {
       flakes(center, time, snow, settings.particles)
       glowLights(settings.halos, weather)
       animate?.(time)
-      roadsideProps.update(s, time, race, settings.particles)
+      shadowsDirty = roadsideProps.update(s, time, race, settings.particles)
       if (winter !== snow > 0.16) {
         winter = snow > 0.16
         if (groundMap) soil.bumpMap = soil.map = winter ? photo('snow_02_diff') : groundMap

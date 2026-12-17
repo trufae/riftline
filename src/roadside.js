@@ -56,9 +56,9 @@ export function* roadside(root, track, materials, tree) {
       }
     }
     g.remove(front)
-    bake(g)
+    bake(g, true)
     if (treeHeight) tree.falling(front, treeHeight)
-    else bake(front)
+    else bake(front, true)
     g.add(front)
     objects.push({ b, g, front, tint, pos: V(p.x, p.y, p.z), fall: 0 })
     yield
@@ -78,11 +78,15 @@ export function* roadside(root, track, materials, tree) {
     update(s, time, race, enabled) {
       const dt = clamp(time - prevTime, 0, 0.06)
       prevTime = time
+      let dirty = false
       for (const o of objects) {
         const d = Math.abs(o.b.s - s)
         o.g.visible = Math.min(d, track.length - d) < 171
+        const before = o.fall
         if (!race || !o.b.broken) o.fall = 0
         else o.fall = Math.min(1, o.fall + dt * 1.52)
+        if (o.g.visible && (!!before !== !!o.fall || Math.floor(before * 4) !== Math.floor(o.fall * 4)))
+          dirty = true
         o.front.visible = !o.fall || o.b.type !== 'building'
         o.front.rotation.x = -1.52 * o.fall * o.fall
       }
@@ -138,6 +142,7 @@ export function* roadside(root, track, materials, tree) {
         chips.instanceMatrix.needsUpdate = true
         chips.instanceColor.needsUpdate = true
       }
+      return dirty
     },
   }
 }

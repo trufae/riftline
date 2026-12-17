@@ -163,21 +163,22 @@ export function conifers() {
     side: T.DoubleSide,
     vertexColors: true,
   })
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.snow = snow
-    shader.vertexShader =
-      'attribute float frost; varying float coating;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-      coating=frost;
+  const depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking })
+  const crown = `#include <begin_vertex>
       #ifdef USE_INSTANCING
         // Vary crown spread and trunk lean without a separate mesh per tree.
         vec2 variation=fract(instanceMatrix[3].xz*vec2(.673,.376))-.5;
         transformed.xz*=1.+variation.x*(position.y-.5)*1.25;
         transformed.xz+=variation*position.y*position.y*.079;
-      #endif`,
-      )
+      #endif`
+  depth.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', crown)
+  }
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.snow = snow
+    shader.vertexShader =
+      'attribute float frost; varying float coating;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', crown + '\n coating=frost;')
     shader.fragmentShader =
       'uniform float snow; varying float coating;\n' +
       shader.fragmentShader.replace(
@@ -201,6 +202,8 @@ export function conifers() {
     flush(part) {
       if (!batch.length) return
       const trees = new T.InstancedMesh(near, material, batch.length)
+      trees.castShadow = trees.receiveShadow = true
+      trees.customDepthMaterial = depth
       const rng = random(batch.length * 137)
       batch.forEach((m, i) => {
         trees.setMatrixAt(i, m)
@@ -216,6 +219,8 @@ export function conifers() {
     },
     falling(parent, height) {
       const tree = new T.Mesh(near, material)
+      tree.castShadow = tree.receiveShadow = true
+      tree.customDepthMaterial = depth
       tree.scale.setScalar(height)
       tree.position.y = 0
       parent.add(tree)
@@ -232,6 +237,7 @@ export function conifers() {
       far.dispose()
       material.map.dispose()
       material.dispose()
+      depth.dispose()
     },
   }
 }

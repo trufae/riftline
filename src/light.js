@@ -53,17 +53,43 @@ const periods = {
     tint: [0.26, 0.39, 0.8],
   },
 }
+// Keep the shadow camera fixed between captures. Snapping its centre in
+// light space stops the edge of a shadow crawling as the driver moves.
+export function shadowCache(sun) {
+  const { shadow, target } = sun
+  const anchor = V(), right = V(), up = V(), lastDir = V()
+  let caster
+  sun.castShadow = true
+  shadow.mapSize.set(1536, 1536)
+  return (center, direction, showroom, dirty) => {
+    if (!dirty && caster === showroom && lastDir.equals(direction) && center.distanceToSquared(anchor) < 144)
+      return false
+    caster = showroom
+    lastDir.copy(direction)
+    anchor.copy(center)
+    const r = showroom ? 32 : 64
+    const texel = (2 * r) / shadow.mapSize.x
+    Object.assign(shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 340 })
+    shadow.camera.updateProjectionMatrix()
+    shadow.normalBias = texel * 0.8
+    shadow.bias = -texel * 0.0008
+    right.set(direction.z, 0, -direction.x).normalize()
+    up.crossVectors(direction, right)
+    target.position.copy(center)
+    for (const axis of [right, up]) {
+      const projection = center.dot(axis)
+      target.position.addScaledVector(axis, Math.round(projection / texel) * texel - projection)
+    }
+    sun.position.copy(target.position).addScaledVector(direction, 180)
+    return true
+  }
+}
+
 export function daylight(root, track, scene) {
   const sun = new T.DirectionalLight(),
     ambient = new T.HemisphereLight()
   root.add(ambient, sun, sun.target)
-  // Fit the static shadow frustum around one car. No shadow pass in a race.
-  Object.assign(sun.shadow.camera, { left: -3.5, right: 3.5, top: 3.5, bottom: -3.5, near: 86, far: 113 })
-  sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.mapSize.set(1024, 1024)
-  sun.shadow.bias = -0.00015
-  sun.shadow.normalBias = 0.007
-  let caster, shadowPeriod
+  const shadows = shadowCache(sun)
   const fog = new T.FogExp2(0xbdd7eb, 0.002)
   const uniforms = {
     sky: { value: photo(track.sky) },
@@ -110,15 +136,8 @@ export function daylight(root, track, scene) {
   return {
     sky,
     dispose: () => sun.shadow.dispose(),
-    showroomShadow(car) {
-      sun.castShadow = !!car
-      if (car === caster && shadowPeriod === previous) return false
-      caster = car
-      shadowPeriod = previous
-      if (!car) return false
-      sun.target.position.copy(car.position)
-      sun.position.copy(car.position).addScaledVector(uniforms.sunDir.value, 100)
-      return true
+    shadows(center, showroom, dirty) {
+      return shadows(center, uniforms.sunDir.value, showroom, dirty)
     },
     update(center, time, weather, { sunlight, warmth }) {
       const { rain, snow, mist, period, night } = weather
@@ -135,8 +154,9 @@ export function daylight(root, track, scene) {
                 ? 'kloofendal_48d_partly_cloudy_puresky'
                 : track.sky
         uniforms.sky.value = photo(name)
-        uniforms.sunDir.value.set(...light.dir).normalize()
-        sun.position.copy(sun.target.position).addScaledVector(uniforms.sunDir.value, 100)
+        // Light the mountain straight from the forest side of the valley.
+        const dir = track.id === 0 && period === 'Day' ? [78, 48, 29] : light.dir
+        uniforms.sunDir.value.set(...dir).normalize()
         ambient.groundColor.setHex(night ? 0x464466 : 0x9e8776)
         uniforms.tint.value.set(...light.tint)
         dryFog.setHex(light.fog)

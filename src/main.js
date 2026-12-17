@@ -831,10 +831,10 @@ renderer.setAnimationLoop((now, frame) => {
   if (phase === 'garage' && xr()) immersiveGarage(frame, dt)
   else if (phase === 'garage') preview()
   else gameplay(frame, dt)
-  // The stationary car only needs a new depth map after a model or sun change.
-  renderer.shadowMap.needsUpdate = world.showroomShadow(
-    phase === 'garage' && !(xr() && settings.room) ? showroom.root : null,
-  )
+  // Capture after mirrors and reflections, with the full scene visible.
+  const parked = phase === 'garage' ? showroom.root : null
+  renderer.shadowMap.needsUpdate =
+    world.root.visible && world.shadows(parked?.position ?? rig.position, parked)
   renderer.render(scene, camera)
 })
 

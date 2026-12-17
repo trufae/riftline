@@ -460,12 +460,11 @@ export function vehicle(scene, id, hero = false) {
       wheels.push(tire(root, x, z, hero, chassis))
       if (hero) plane(root, contact, x, 0.02, z, 0.853, 1.251).rotation.x = -Math.PI / 2
     }
-  if (hero)
-    root.traverse((o) => {
-      if (!o.isMesh || o.material.transparent) return
-      o.castShadow = true
-      o.receiveShadow = true
-    })
+  root.traverse((o) => {
+    if (!o.isMesh || o.material.transparent) return
+    o.castShadow = hero
+    o.receiveShadow = true
+  })
   let exterior
   const shade = plane(root, contact, 0, 0.027, 0, chassis.halfWidth * 3.67, chassis.halfLength * 3.245)
   shade.rotation.x = -Math.PI / 2
