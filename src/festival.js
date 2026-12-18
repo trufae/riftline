@@ -348,6 +348,69 @@ function candy(g, rng, pepper, color) {
     }
   }
 }
+function wafer() {
+  const rng = random(185)
+  const map = texture(256, 256, (c, w, h) => {
+    c.fillStyle = '#d67837'
+    c.fillRect(0, 0, w, h)
+    for (let i = 0; i < 8000; i++) {
+      c.fillStyle = i % 2 ? '#76311d55' : '#ffedaf55'
+      c.fillRect(rng() * w, rng() * h, 2, 2)
+    }
+    for (const [dy, color] of [
+      [0, '#84382480'],
+      [3, '#ffe4959c'],
+    ]) {
+      c.strokeStyle = color
+      c.lineWidth = 3
+      c.beginPath()
+      for (let x = -w; x <= 2 * w; x += 32) {
+        c.moveTo(x, dy - 8)
+        c.lineTo(x + w + 16, dy + h + 8)
+        c.moveTo(x, dy - 8)
+        c.lineTo(x - w - 16, dy + h + 8)
+      }
+      c.stroke()
+    }
+  })
+  return new T.MeshLambertMaterial({ map, bumpMap: map, bumpScale: 0.28 })
+}
+
+function gingerbread(g, rng, biscuit, pepper) {
+  const cream = 0xfff3d9
+  const flavor = Math.floor(rng() * 5)
+  const icing = [0xff78a4, 0x56e1ce, 0xbd8af5, 0xfff5dc, 0xf94465][flavor]
+  const wall = flavor === 3 ? 0xf78884 : biscuit
+  g.scale.set(0.88 + rng() * 0.53, 0.9 + rng() * 0.54, 1)
+  box(g, wall, 0, 1.65, 0, 8, 5.3, 6.6)
+  for (const side of [-1, 1]) {
+    const z = side * 3.3
+    mesh(g, geometry([-4 * side, 4.3, z, 4 * side, 4.3, z, 0, 8.3, z], [0, 0, 1, 0, 0.5, 1], [0, 1, 2]), wall)
+    box(g, icing, side * 2.34, 6.06, 0, 6.82, 0.45, 8).rotation.z = (-side * Math.PI) / 4
+    rod(g, cream, V(0, 8.48, 4), V(side * 4.75, 3.73, 4), 0.23)
+    for (let i = 0; i < 5; i++) {
+      const x = 0.62 + i * 0.9
+      cyl(g, spectrum[(flavor + i) % 7], side * x, 8.51 - x, 4.14, 0.29, 0.34, 0.32, 9).rotation.x =
+        Math.PI / 2
+    }
+    const x = side * 2.42
+    box(g, cream, x, 2.47, 3.34, 2.08, 2.2, 0.2)
+    box(g, glow(0xffbd56), x, 2.47, 3.46, 1.73, 1.85, 0.08)
+    box(g, 0x793449, x, 2.47, 3.54, 0.12, 1.96, 0.1)
+    box(g, 0x793449, x, 2.47, 3.54, 1.83, 0.12, 0.1)
+    for (let i = 0; i < 9; i++)
+      cyl(g, i % 2 ? 0xef335a : cream, side * 3.89, i * 0.5, 3.3, 0.25, 0.25, 0.5, 8)
+  }
+  plane(g, pepper, 0, 5.71, 3.36, 2.13, 2.13)
+  box(g, cream, 0, 1.66, 3.4, 2.24, 3.5, 0.24)
+  box(g, flavor === 3 ? 0x37bab3 : icing, 0, 1.56, 3.56, 1.86, 3.35, 0.14)
+  ball(g, 0xffb534, 0.61, 1.7, 3.7, 0.15, 0.15, 0.15)
+  if (flavor % 2) {
+    box(g, biscuit, 2.71, 6.72, -1.7, 1.23, 3.6, 1.26)
+    box(g, cream, 2.71, 8.46, -1.7, 1.51, 0.53, 1.52)
+  }
+}
+
 function rainbow(g) {
   for (let j = 0; j < 7; j++) {
     const geo = new T.TorusGeometry(11 + j * 0.68, 0.36, 7, 48, Math.PI)
@@ -375,7 +438,8 @@ export function* festival(root, track, chunks, tree, halos, stone) {
   const windows = cyber ? neonWindows(rng) : null,
     ad = cyber ? holo() : null,
     signs = cyber ? nightSigns() : null,
-    pepper = track.id === 5 ? peppermint() : null
+    pepper = track.id === 5 ? peppermint() : null,
+    biscuit = track.id === 5 ? wafer() : null
   const arrows = ramps(root, track)
   yield
   const { start: entry, end: exit } = track.loop
@@ -434,10 +498,15 @@ export function* festival(root, track, chunks, tree, halos, stone) {
           const b = anchor(s + 11, sign * (dist + 53 + rng() * 28), -7)
           tower(b, rng, windows, ad, track.stunt.colors[1])
         } else if (track.id === 5 && i % 2 === 0) {
-          const g = anchor(s, sign * dist, -0.2)
-          candy(g, rng, pepper, spectrum[Math.floor(7 * rng())])
-          ball(g, spectrum[i % 7], sign * 19, -5, 0, 17, 9 + rng() * 8, 16)
-          ball(g, 0xffeffa, sign * 9, -3, 6, 7, 5, 6)
+          const house = !clear && (sign > 0 ? i === 8 || i === 12 : i === 4 || i === 0)
+          const g = anchor(s, sign * (house ? w + 10 : dist), -0.36)
+          if (house) {
+            g.rotateY(-sign * 0.99)
+            gingerbread(g, rng, biscuit, pepper)
+          } else candy(g, rng, pepper, spectrum[Math.floor(7 * rng())])
+          const hill = anchor(s, sign * (dist + (house ? 26 : 22)))
+          ball(hill, spectrum[i % 7], 0, -5, 0, 17, 9 + rng() * 8, 16)
+          ball(hill, 0xffeffa, -sign * 12, -3, 7, 7, 5, 6)
         }
       }
     }
