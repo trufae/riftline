@@ -1,5 +1,17 @@
 # Cockpit guide
 
+## Walk from the VR garage
+
+On the **Race** tab, select **Walk** to face the full-size car. You can also push the left stick to move straight from the menu, flick the right stick sideways to turn, or take a physical step away from the panel. Wait for the selected circuit to finish loading first.
+
+The left stick moves relative to where you look. The right stick turns in 30° steps. Release it between turns. Press **B** or hold both pinches to return to the garage menu. If you only walked physically, stepping back to your starting point restores the panel. Your car, paint and circuit stay selected.
+
+| VR garage | After selecting Walk |
+| --- | --- |
+| ![Walk beside Recenter seat and Enter cockpit](cockpit/garage-menu.jpg) | ![The selected car parked on the Alpine Crest circuit](cockpit/garage-walk.jpg) |
+
+Choose **Enter cockpit** when you're ready to sit down. The countdown waits for **Start**. In XR passthrough, the garage keeps the miniature car in your room.
+
 ## Set your height
 
 Sit back and choose **Recenter seat**. On the right, point at the orange slider under **Seat height**, hold the trigger and drag vertically. The dashboard follows the laser. Drag up to bring the dashboard higher into view or down to see more road. The number shows the height of your eyes relative to your seated origin, so it decreases when the dashboard rises.

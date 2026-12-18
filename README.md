@@ -34,7 +34,8 @@ Sit comfortably facing forward, with room to move your hands. Choose **Start rac
 
 The [illustrated cockpit guide](docs/cockpit.md) shows the seat handle, mirror controls, driver and crash damage.
 
-- **Explore on foot** while the grid is waiting, paused or finished. Stand up or step out of the seat to see the full car, then return to the same seat. To travel farther, select **Walk**. Use the left stick to walk and strafe relative to your head and flick the right stick for 30° turns. Press **B** or hold both pinches to go back to the cockpit. The car stays still until you select **Start** or resume a paused race.
+- **Walk from the VR garage** on the **Race** tab. Select **Walk** to face the car, use the sticks directly or step away from the panel. The left stick moves relative to your head. Flick the right stick sideways for 30° turns. Press **B** or hold both pinches to return to the menu.
+- **Explore from the cockpit** while the grid is waiting, paused or finished. Stand up or step out of the seat to see the full car, then return to the same seat. You can also select **Walk** and use the same controls as in the garage. The car stays still until you select **Start** or resume a paused race.
 - **Seat fit** appears on your right before driving. Sit back and tap **Recenter seat** to use your current seated position. Aim at **Seat height** and hold a trigger. The dashboard follows your laser up or down. To move your eyes in the direction of the laser instead, open **Driver** and switch **Laser moves dash** to **Laser moves eyes**. With tracked hands, drag the slider or grab the orange handle beside your left hip. Lift your hand to raise the seat. The view and saved height change immediately in 1 cm steps. The initial setting is −4 cm. The game saves the height adjustment, and each new session uses a fresh seated origin. Press X facing forward to reset direction too.
 - **Modes** are available in the headset garage and pit menu. Tap **MENU** under the map, press B or pinch both hands near your chest for a second to pause. Choose **Web**, **VR** or **XR** to switch while keeping your race. Choose **Garage** to leave that race. On Web, use the buttons at the top right. If the browser requires a fresh gesture, tap the requested mode again on the web page.
 - **Pause and adjust controls** with MENU, B or two pinches near your chest. Choose **Settings** for throttle and transmission, graphics and sound, or **Driver** for pedals and seat fit. **Resume** continues your current race. On Web, **Settings** pauses immediately. Close the dialog, then choose **Resume**.
@@ -48,12 +49,12 @@ The [illustrated cockpit guide](docs/cockpit.md) shows the seat handle, mirror c
 | Input | Action |
 | --- | --- |
 | Both controllers at the wheel | Reach to 9 and 3 o’clock. A short pulse confirms contact. Turn both arms together without pressing any buttons. Keep one controller at the rim while you reposition the other for a tighter turn. The triggers and grips keep working. |
-| Either thumbstick | Both horizontal positions add together. Hold one stick fully left or right for 180° of wheel rotation. Push the other stick the same way to reach 360°, even at rest or in reverse. Equal opposite inputs cancel. |
+| Either thumbstick while driving | Both horizontal positions add together. Hold one stick fully left or right for 180° of wheel rotation. Push the other stick the same way to reach 360°, even at rest or in reverse. Equal opposite inputs cancel. |
 | Right trigger | Accelerate. In reverse, brake and hold to return to first. |
 | Left trigger | Brake. Hold firmly for 0.4 seconds at rest to reverse. |
 | Left / right grip | Shift down / up. Release between shifts. When a mirror is highlighted, hold grip or trigger to adjust it in Seat Fit, the pit menu or during a race. |
 | A | Enter the cockpit, resume or retry. During a race hold for the handbrake. |
-| B | Pit menu or resume. Return to the garage from Seat Fit or Finish. |
+| B | Leave a walk, open the pit menu or resume. Return to the garage from Seat Fit or Finish. |
 | X / Y | Recenter / recover. |
 | Right thumbstick click | Cycle low beams, high beams and off. |
 
