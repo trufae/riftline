@@ -445,11 +445,21 @@ export function strike(c, track, hits) {
     c.vz *= 1 - loss
     c.yaw -= b.side * clamp(speed * 0.021, 0, 0.8)
     // Nearest point of the roadside object, rotated from road to car axes.
-    const lateral = b.offset - c.road.offset, forward = b.s - s
+    const lateral = b.offset - c.road.offset,
+      forward = b.s - s
     const x = lateral - clamp(lateral, -b.half, b.half)
     const z = clamp(forward, -b.length, b.length) - forward
-    const turn = c.h - c.road.h
-    c.impact(speed * loss, x * Math.cos(turn) - z * Math.sin(turn), z * Math.cos(turn) + x * Math.sin(turn))
+    if (x || z) {
+      const turn = c.h - c.road.h
+      c.impact(speed * loss, x * Math.cos(turn) + z * Math.sin(turn), z * Math.cos(turn) - x * Math.sin(turn))
+    } else {
+      // When already inside the prop, the closest point has no direction.
+      // Use the car's direction of travel to identify the leading panel.
+      const cos = Math.cos(c.h),
+        sin = Math.sin(c.h),
+        reach = c.model.chassis.halfLength / (speed * (1 - loss))
+      c.impact(speed * loss, (c.vx * cos + c.vz * sin) * reach, (c.vz * cos - c.vx * sin) * reach)
+    }
     hits.push({ b, speed, car: c.id })
   }
 }
