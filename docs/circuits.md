@@ -2,6 +2,8 @@
 
 These pairs show the browser game from the same camera position on each circuit before and after the scenery changes. The views use the default time of day and clear weather, except for snow on Frostwood Run. Open a frame to inspect the full 1280 × 720 image.
 
+The [close-up comparisons](architecture-textures.md) show Alpine Crest's tiled roofs and the interiors behind Neon Harbor's windows.
+
 ## Alpine Crest
 
 The [gravel trails in the Dolomites](https://cyclinghero.cc/bike-tour/dolomites-gravel-bike-tour-7-days) and [mountain pastures](https://www.holimites.com/en/sport-packages/dolomites-360-panorama-trekking-081) inspired the timber fences along the gravel, breaks between stands of pines and chalet siding.
