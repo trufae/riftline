@@ -34,6 +34,8 @@ const charcoal = 0x191b21,
 const white = glow(0xfaf1d9)
 const gapText = (delta) => (delta > 0 ? '+' : '') + delta.toFixed(2) + ' S'
 const gapColor = (delta) => (delta <= 0 ? '#64edc4' : '#ff9876')
+// Keep the full car in frame throughout the orbit, including on narrow screens.
+export const finishFov = (aspect) => T.MathUtils.radToDeg(2 * Math.atan(Math.max(0.49, 0.46 / aspect)))
 export const clock = (t) => {
   const ms = Math.floor(Math.max(0, t) * 1000)
   return (
@@ -690,7 +692,8 @@ export function cockpit(rig) {
   for (const part of [shell, seats, wheel]) part.traverse((o) => {
     if (o.isMesh && !o.material.transparent && !o.material.isMeshBasicMaterial) o.receiveShadow = true
   })
-  const hands = makeHands(eye)
+  const gloves = group(eye)
+  const hands = makeHands(gloves)
   const views = mirrors(eye, [seats, decks])
   const suit = group(eye)
   const legs = driver(suit)
@@ -699,6 +702,9 @@ export function cockpit(rig) {
   const dampers = suspension(views.mirror)
   const chase = group(rig)
   chase.visible = false
+  const finish = group(rig)
+  finish.visible = false
+  let angle = 0
   const readouts = group(chase)
   const strip = panel(readouts, 0, 0.7, -2.35, 1.792, 0.24, 896)
   strip.screen.material.transparent = true
@@ -741,16 +747,23 @@ export function cockpit(rig) {
     eye,
     air,
     chase,
-    setChase(active, chassis) {
-      chase.visible = active
-      eye.visible = decks.visible = !active
+    finish,
+    setView(viewer, chassis) {
+      chase.visible = viewer === chase
+      finish.visible = viewer === finish
+      eye.visible = decks.visible = viewer === eye
       chase.position.set(0, 2.7, chassis.halfLength + 3.55)
-      const viewer = active ? chase : eye
-      viewer.add(air)
-      const overlay = active ? readouts : eye
+      angle = -2.35
+      const driving = chase.visible ? chase : eye
+      driving.add(air)
+      const overlay = chase.visible ? readouts : viewer
       overlay.add(cues)
-      cues.scale.setScalar(active ? 2 : 1)
-      cues.position.y = active ? 0.22 : 0
+      const handSpace = finish.visible ? finish : eye
+      handSpace.add(gloves)
+      cues.scale.setScalar(chase.visible ? 2 : 1)
+      cues.position.y = chase.visible ? 0.22 : 0
+      hud.screen.scale.setScalar(1)
+      hud.screen.position.y = 0.018
       interval = 0
       return viewer
     },
@@ -768,6 +781,25 @@ export function cockpit(rig) {
       const c = race.player
       race.track.pose(c, rig)
       this.updateCues(race, weather, input, g, phase, settings)
+      if (finish.visible) {
+        // Orbit the frozen crossing pose. Only the mount moves, so both
+        // headset eyes keep their tracked offsets and can still look around.
+        const vr = !!g
+        if (settings.motion) angle += dt * (vr ? 0.19 : 0.39)
+        // Rise above the verge and leave room for the full car under a steeper lens.
+        const clearance = race.track.width - Math.abs(c.road.offset)
+        const radius = clamp(clearance + 0.6, 1.4, vr ? 4.4 : 5.12)
+        const distance = vr ? 5.35 : 6.5 + 0.3 * (5.12 - radius)
+        const height = Math.sqrt(distance ** 2 - radius ** 2)
+        finish.position.set(Math.sin(angle) * radius, 0.65 + height, Math.cos(angle) * radius)
+        finish.rotation.set((vr ? 0.15 : -0.09) - Math.atan2(height, radius), angle, 0, 'YXZ')
+        // Put results above the car in VR and along the lower edge on Web.
+        const halfHeight = vr ? 0 : -hud.screen.position.z * Math.tan(T.MathUtils.degToRad(pose.fov / 2))
+        hud.screen.position.y = vr ? 0.5 : -0.8 * halfHeight
+        hud.screen.scale.setScalar(vr ? 1 : Math.min(halfHeight * 1.85, halfHeight * pose.aspect * 2.4))
+        hands(g)
+        return
+      }
       interval -= dt
       const refresh = interval <= 0
       if (refresh) interval = 1 / 25
@@ -892,7 +924,7 @@ export function cockpit(rig) {
         announce(
           race.trial
             ? (race.trial.improved ? 'NEW BEST   ' : 'BEST LAP   ') + clock(c.best)
-            : 'FINISH   ' + race.rank + ' / 6',
+            : (race.rank === 1 ? 'VICTORY' : 'FINISH') + '   ' + race.rank + ' / ' + race.cars.length,
           (race.trial ? 'Time trial' : clock(c.finished)) +
             '    •    ' +
             (pad ? 'A to retry' : g ? 'Select Retry to race again' : 'Enter to race again'),

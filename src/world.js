@@ -405,10 +405,26 @@ function* scenery(scene, track, halos, rock, sky, soil) {
       banner(s, city ? ['#ec5151', '#137188', '#8239b2', '#e67f30'][i] : '#412721', '#fff2dd', 640),
     ),
   }
+  const gate = group(scene)
+  for (const s of [-1, 1]) {
+    box(gate, 0x161b22, s * (w + 0.5), 3.12, 0, 0.8, 6.4, 0.76)
+    box(gate, glow(0xff5d20), s * (w + 0.5), 3.16, 0.41, 0.13, 6.29, 0.041)
+  }
+  box(gate, 0x141721, 0, 6.15, 0, w * 2 + 2, 1.79, 1)
+  plane(gate, banner('///    R I F T L I N E    ///', '#14171d', '#fff8e9'), 0, 6.18, 0.52, w * 1.86, 1.42)
+  const line = group()
+  for (let j = -13; j < 13; j++)
+    for (let i = 0; i < 2; i++) {
+      const x = ((j + 0.5) * w) / 13,
+        p = track.at(-0.23 + i * 0.45, x, 0.017)
+      box(line, (i + j) % 2 === 0 ? 0xf9f3e5 : 0x343435, p.x, p.y, p.z, w / 13, 0.01, 0.45).rotation.z =
+        p.bank
+    }
   const chunks = []
   yield
   for (let start = 0; start < track.length; start += 112) {
     const part = group(scene)
+    if (start === 0) part.add(line)
     const end = Math.min(start + 112, track.length)
     for (const side of [-1, 1]) {
       if (track.loop && start < track.loop.end + 4 && end > track.loop.start - 3) continue
@@ -433,6 +449,7 @@ function* scenery(scene, track, halos, rock, sky, soil) {
         }
         if (s % (city ? 28 : 56) === 0 && (city || town || s % 112 === 0)) {
           const post = anchor(s, w + 0.64)
+          if (s === 0) gate.add(post)
           const H = city ? 9 : 5.7
           cyl(post, 0x353c3e, 0, H * 0.5, 0, 0.063, 0.133, H, 7)
           rod(post, 0x353c3e, V(0, H, 0), V(-side * 2.5, H + 0.32, 0), 0.067, 6)
@@ -507,25 +524,11 @@ function* scenery(scene, track, halos, rock, sky, soil) {
     chunks.push({ part, s: (start + end) * 0.5 })
     yield
   }
-  const gate = group(scene)
-  for (const s of [-1, 1]) {
-    box(gate, 0x161b22, s * (w + 0.5), 3.12, 0, 0.8, 6.4, 0.76)
-    box(gate, glow(0xff5d20), s * (w + 0.5), 3.16, 0.41, 0.13, 6.29, 0.041)
-  }
-  box(gate, 0x141721, 0, 6.15, 0, w * 2 + 2, 1.79, 1)
-  plane(gate, banner('///    R I F T L I N E    ///', '#14171d', '#fff8e9'), 0, 6.18, 0.52, w * 1.86, 1.42)
-  for (let j = -13; j < 13; j++)
-    for (let i = 0; i < 2; i++) {
-      const x = ((j + 0.5) * w) / 13,
-        p = track.at(-0.23 + i * 0.45, x, 0.017)
-      box(gate, (i + j) % 2 === 0 ? 0xf9f3e5 : 0x343435, p.x, p.y, p.z, w / 13, 0.01, 0.45).rotation.z =
-        p.bank
-    }
-  halos.collect(gate)
-  bake(gate, true, materials.finish)
   const animate = track.stunt ? yield* festival(scene, track, chunks, tree, halos, rock, materials.finish) : null
   const roadsideProps = yield* roadside(scene, track, materials, tree)
-  return { chunks, animate, roadsideProps, tree, grass }
+  const glowLights = halos.finish(gate)
+  bake(gate, true, materials.finish)
+  return { chunks, animate, roadsideProps, tree, grass, gate, glowLights }
 }
 
 // Build off-scene. A superseded generator has no GPU resources or visible side effects.
@@ -548,7 +551,8 @@ export function* buildWorld(scene, track) {
   reflective(road, 0.62, 'road')
   const halos = neon(root, track)
   yield
-  const { chunks, animate, roadsideProps, tree, grass } = yield* scenery(root, track, halos, rock, light.sky, soil)
+  const { chunks, animate, roadsideProps, tree, grass, gate, glowLights } =
+    yield* scenery(root, track, halos, rock, light.sky, soil)
   // These meshes are baked in world coordinates. Their wind, snow and
   // lighting animate via uniforms, so repeated camera passes can reuse
   // the same transforms. Breakable roadside objects remain dynamic.
@@ -559,7 +563,6 @@ export function* buildWorld(scene, track) {
     })
   }
   yield
-  const glowLights = halos.finish()
   const textures = textureDetail(root, soil)
   let reduced = false
   let winter = false, shadowsDirty = false
@@ -588,17 +591,20 @@ export function* buildWorld(scene, track) {
       for (const part of distant) part.visible = !active
       drawRoad(viewS, active ? Math.min(roadRadius, 275) : roadRadius)
     },
-    update(s, center, time, weather, race, settings) {
+    update(s, center, time, weather, race, settings, orbit = false) {
       const { wet, rain, snow, night, ice } = weather
       const c = race?.player
       light.update(center, time, weather, settings)
       lights(c || track.at(s, -1.47), rain, wet, race?.lights ?? (night ? 1 : 0), night, snow, ice)
       flakes(center, time, snow, settings.particles)
+      // The posts can cross the camera path when finishing near a rail.
+      const gateChanged = gate.visible === orbit
+      gate.visible = !orbit
       glowLights(settings.halos, weather)
       animate?.(time, center, s, settings.particles)
       tide?.(time)
       grass?.update(time, snow, settings.lowScenery)
-      shadowsDirty = roadsideProps.update(s, time, race, settings.particles)
+      shadowsDirty = roadsideProps.update(s, time, race, settings.particles) || gateChanged
       if (winter !== snow > 0.16) {
         winter = snow > 0.16
         if (track.id === 0) soil.color.setRGB(...(winter ? [1, 1, 1] : [1.05, 1.48, 0.81]))

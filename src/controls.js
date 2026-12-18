@@ -303,7 +303,7 @@ export class Tracking {
     }
   }
   read(frame, dt, automatic, phase = 'race', speed = 0) {
-    const garage = phase === 'garage' || phase === 'walk'
+    const outside = phase === 'garage' || phase === 'walk' || phase === 'finish'
     if (!this.base) {
       const pose = this.origin && frame.getViewerPose(this.origin)
       if (!pose) return idle()
@@ -371,7 +371,7 @@ export class Tracking {
         samples[i] = {
           p,
           ray,
-          closed: !garage && closed,
+          closed: !outside && closed,
           pinched,
           joints,
           tip: index,
@@ -388,7 +388,7 @@ export class Tracking {
           p: point(transform.position, lift),
           gripPose: !!pose && !pose.emulatedPosition,
           ray,
-          closed: !garage && !!(pad?.buttons[1]?.pressed || pad?.buttons[0]?.pressed),
+          closed: !outside && !!(pad?.buttons[1]?.pressed || pad?.buttons[0]?.pressed),
           buttons: pad?.buttons,
           actuator: pad?.hapticActuators?.[0],
           orientation: transform.orientation,
@@ -403,9 +403,9 @@ export class Tracking {
       g.pads = pads
       for (const [i, h] of g.hands.entries()) {
         h.raw = samples[i]
-        if (h.raw) h.raw.closed = !garage && !!pads[i]?.buttons[1]?.pressed
+        if (h.raw) h.raw.closed = !outside && !!pads[i]?.buttons[1]?.pressed
       }
-      this.mirrors?.(garage ? [null, null] : samples, g)
+      this.mirrors?.(outside ? [null, null] : samples, g)
       const enabled = pads.every(Boolean) && (phase === 'race' || phase === 'ready')
       const rim = g.controllerRim(dt, samples, enabled)
       g.command = this.touch.read(dt, pads, speed, phase, rim, samples)
@@ -413,9 +413,9 @@ export class Tracking {
       g.action = this.touch.action
       return g.command
     }
-    if (!garage) for (const sample of samples) if (sample) sample.touching = this.nearPanel?.(sample)
-    this.seatBar(garage ? null : samples[0])
-    this.mirrors?.(garage ? [null, null] : samples, g)
+    if (!outside) for (const sample of samples) if (sample) sample.touching = this.nearPanel?.(sample)
+    this.seatBar(outside ? null : samples[0])
+    this.mirrors?.(outside ? [null, null] : samples, g)
     return g.update(dt, samples, viewer.transform.position.z, automatic, this.stickThrottle)
   }
 }

@@ -86,7 +86,10 @@ export function neon(root, track) {
         segment(edge(pad.s), edge(pad.s + 14), 0x1fccff, 1.35, 1.3)
       }
   }
-  function finish() {
+  function finish(gate) {
+    // Keep the gantry last so hiding it doesn't cost another draw.
+    const gateStart = indices.length
+    collect(gate)
     const geo = new T.BufferGeometry()
     for (const [key, data, n] of [
       ['position', vertices, 3],
@@ -141,6 +144,7 @@ export function neon(root, track) {
     root.add(light)
     return (enabled, weather) => {
       light.visible = enabled
+      geo.setDrawRange(0, gate.visible ? indices.length : gateStart)
       strength.value = (weather.night ? 0.93 : 0.38) + weather.wet * 0.06
     }
   }

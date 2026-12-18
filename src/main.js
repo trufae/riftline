@@ -4,7 +4,7 @@ import { Track, courses, clamp, damp, mod } from './track.js'
 import { Race, STEP } from './race.js'
 import { Tracking, Keyboard } from './controls.js'
 import { buildWorld } from './world.js'
-import { cockpit, makeHands } from './cockpit.js'
+import { cockpit, finishFov, makeHands } from './cockpit.js'
 import { vrMenu, walkHint } from './vr-menu.js'
 import { CircuitWalk, outsideSeat } from './walk.js'
 import { VideoSettings, displayChoices, pixelSize, dimensions } from './display.js'
@@ -304,25 +304,33 @@ function updateModeUI() {
   el('enter').classList.toggle('primary', supports.VR)
   el('start').classList.toggle('secondary', supports.VR)
 }
+function raceView() {
+  if (phase === 'finish') return cabin.finish
+  return phase === 'race' && thirdPerson ? cabin.chase : cabin.eye
+}
 function updatePanel() {
-  // Pit controls and walking always start at the seat. Restore the chosen
-  // driving view on resume without changing the XR tracking origin.
-  const chase = phase === 'race' && thirdPerson
-  if (chase !== cabin.chase.visible) {
-    const mount = cabin.setChase(chase, showroom.chassis)
-    showroom.setMoving(chase)
+  const view = raceView()
+  if (!view.visible) {
+    cabin.setView(view, showroom.chassis)
+    showroom.setMoving(view === cabin.chase)
     if (phase !== 'garage') {
-      showroom.root.visible = chase
-      if (chase) {
+      showroom.root.visible = view !== cabin.eye
+      if (showroom.root.visible) {
         showroom.root.scale.setScalar(1)
         showroom.update(race.player, 0, setupWeather(), track)
       }
-      if (xr()) tracking.mount(mount, camera)
-      else mount.add(camera)
+      if (xr()) tracking.mount(view, camera)
+      else {
+        view.add(camera)
+        if (view === cabin.finish) {
+          camera.fov = finishFov(camera.aspect)
+          camera.updateProjectionMatrix()
+        }
+      }
     }
   }
   const show = xr() && phase !== 'race' && !walk.active
-  panel.show(show ? phase : '', phase === 'garage' ? stage : cabin.eye)
+  panel.show(show ? phase : '', phase === 'garage' ? stage : view)
   updateModeUI()
 }
 function resize() {
@@ -337,6 +345,7 @@ function resize() {
     option.textContent = (native ? 'Native · ' : '') + dimensions(size(native ? 'Native' : Number(option.value)))
   }
   camera.aspect = w / h
+  if (phase === 'finish') camera.fov = finishFov(camera.aspect)
   camera.updateProjectionMatrix()
 }
 function resetProfile() {
@@ -682,7 +691,7 @@ async function switchMode(key) {
       stage.visible = true
       tracking.mount(stage, camera)
     } else {
-      tracking.mount(cabin.eye, camera)
+      tracking.mount(raceView(), camera)
       if (phase === 'pause' && race.time === -3) phase = 'ready'
     }
     updatePanel()
@@ -727,7 +736,7 @@ renderer.xr.addEventListener('sessionend', () => {
   else {
     phase = race.player.finished ? 'finish' : 'pause'
     yaw = pitch = 0
-    cabin.eye.add(camera)
+    raceView().add(camera)
     camera.position.set(0, 0, 0)
     camera.rotation.set(-0.126, 0, 0)
     camera.fov = 75
@@ -739,7 +748,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && phase === 'race') action('pause')
 })
 el('view').onpointerdown = (e) => {
-  if (entry.active) return
+  if (entry.active || phase === 'finish') return
   if (phase === 'garage') {
     drag = [e.clientX, e.clientY]
     el('view').setPointerCapture(e.pointerId)
@@ -853,6 +862,8 @@ function startGarageWalk(intent) {
 }
 function startWalk(physical) {
   if (entry.active || !tracking.base || phase === 'race' || phase === 'garage') return
+  // Physical walks start at the driver's seat, even during the aerial shot.
+  if (phase === 'finish') tracking.mount(cabin.eye, camera)
   walk.begin(track, race.player, tracking.seat, tracking.pose, physical)
   walk.root.add(camera)
   cabin.room(false, false)
@@ -869,9 +880,9 @@ function endWalk(recenter = false) {
     stage.visible = true
     tracking.mount(stage, camera)
   } else {
-    showroom.root.visible = false
+    showroom.root.visible = phase === 'finish'
     rig.visible = true
-    tracking.mount(cabin.eye, camera)
+    tracking.mount(raceView(), camera)
   }
   tracking.touch.turn = 0
   if (recenter) tracking.center()
@@ -935,7 +946,10 @@ function gameplay(frame, dt) {
     if (g.controller && phase === 'race' && ['resume', 'menu'].includes(g.action)) return
   }
   if (phase === 'garage') return
-  if (!vr) {
+  if (!vr && phase === 'finish') {
+    camera.position.set(0, 0, 0)
+    camera.rotation.set(0, 0, 0)
+  } else if (!vr) {
     if (!drag) {
       yaw = damp(yaw, 0, 6, dt)
       pitch = damp(pitch, 0, 6, dt)
@@ -977,7 +991,8 @@ function gameplay(frame, dt) {
   }
   const c = race.player
   const chase = cabin.chase.visible
-  if (chase) showroom.update(c, dt, weather, track)
+  const finished = phase === 'finish'
+  if (chase || finished) showroom.update(c, finished ? 0 : dt, weather, track)
   else showroom.damage.update(c.dents)
   if (race.trial) {
     race.ghost = c.lap && !c.finished ? race.trial.ghostAt(race.time - c.split) : null
@@ -1003,16 +1018,20 @@ function gameplay(frame, dt) {
   lamps(race.lights, weather.night, c.reverse, c.model.chassis)
   speedFX(time, c, settings.motion)
   const distance = mod(c.s, track.length)
-  world.update(distance, rig.position, time, weather, race, settings)
-  fx(phase === 'race' ? dt : 0, race, weather, settings.particles)
+  world.update(distance, rig.position, time, weather, race, settings, finished)
+  fx(phase === 'race' ? dt : 0, race, weather, settings.particles && !finished)
   rivals(rig.position, phase === 'race' ? dt : 0, weather)
   rain(dt, time, weather.rain, c.speed, settings.particles)
   audio.v8 = settings.v8
   audio.ambience?.(track.id, weather, c.speed, audio.enabled && (phase === 'race' || phase === 'ready'))
   audio.update(race, weather, phase === 'race')
   reflected.update(renderer, scene, rig, world, cars, race, settings, weather.wet, frameCount,
-    chase ? showroom.root : null)
+    chase || finished ? showroom.root : null)
   if (chase) return
+  if (finished) {
+    if (vr) panel.update(g, dt, !entry.active)
+    return
+  }
   // Spread the two offscreen views over separate frames. The mirror
   // controller still refreshes immediately during a drag or seat change.
   const refresh = settings.reduceCaptures ? frameCount % 2 === 1 : frameCount % 3 !== 0
@@ -1070,7 +1089,7 @@ renderer.setAnimationLoop((now, frame) => {
   else if (phase === 'garage') preview()
   else gameplay(frame, dt)
   // Capture after mirrors and reflections, with the full scene visible.
-  const parked = phase === 'garage' || walk.active ? showroom.root : null
+  const parked = phase === 'garage' || phase === 'finish' || walk.active ? showroom.root : null
   renderer.shadowMap.needsUpdate =
     world.root.visible && world.shadows(walk.active ? walk.position : parked?.position ?? rig.position, parked)
   if (video.bufferSize) {

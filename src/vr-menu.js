@@ -387,13 +387,15 @@ export function vrMenu(api) {
         750,
         gripOnly
           ? 'Pointing through a button · Hold grip to drag the mirror'
-          : mode === 'ready'
-            ? 'Stand up to explore  ·  Select Start to race'
-            : api.tracking.gestures.controller
-              ? 'Aim at any mirror · Hold trigger or grip and drag'
-              : el('stickThrottle').checked
-                ? 'Left hand on wheel · Right hand on stick'
-                : 'Point and pinch to select a button',
+          : mode === 'finish'
+            ? 'Select Retry to race again or Walk to explore'
+            : mode === 'ready'
+              ? 'Stand up to explore  ·  Select Start to race'
+              : api.tracking.gestures.controller
+                ? 'Aim at any mirror · Hold trigger or grip and drag'
+                : el('stickThrottle').checked
+                  ? 'Left hand on wheel · Right hand on stick'
+                  : 'Point and pinch to select a button',
         38,
         pale,
         'center',
