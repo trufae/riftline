@@ -92,6 +92,8 @@ The driver has a torso, harness and articulated arms, knees and ankles. In the m
 
 ## Cars and races
 
+Choose **Setup** beside the car name on Web or in the VR garage, Seat Fit or pit menu. Each car remembers its tires and suspension. Try **Winter + Soft** on snow, **Studded + Balanced** on ice, **Wet** in rain or **Road + Firm** for smooth dry corners. See the [setup guide](docs/setup.md) for braking distances, dry speeds and the effect of each suspension preset. On Web, open **Settings** to tune during a race.
+
 Choose **Race** beside the lap count on Web or under **Event** in the headset to race five rivals over two laps. Each car has its own body, wheelbase, track widths, wheels and collision dimensions. The hood and rear deck you see from the seat come from the garage model. The six drivers on the grid always have different cars. Rivals vary in how hard they accelerate, how late they brake and how much speed they carry through a bend. A quicker driver can start behind a more cautious one and challenge for the lead.
 
 Choose **Time trial** to drive two laps alone. Timing starts when you cross the line. Your fastest lap becomes a blue ghost on the next lap, including on future runs. The ghost fades as you approach it and has no collisions. The gap on the windshield and map display compares elapsed time at the same point on the circuit. Negative means you're ahead. Best runs are saved locally for each circuit, car, weather setting and difficulty.
@@ -137,7 +139,7 @@ The Vector and Vela drive all four wheels. The other cars drive the rear wheels.
 
 **Drifting.** Turn into a bend and tap the handbrake (**A** on Touch or **Space** on desktop). Release it, keep some throttle on and steer gently against the slide. More throttle holds a wider angle. Lift and unwind the steering to regain grip. On dry asphalt, smoke trails the slipping wheels. Check the mirrors to see it from the cockpit.
 
-Dynamic weather brings snow to Alpine Crest and Frostwood Run, with rain and fog on the other routes. Fixed Snow works on every circuit. Snow lowers both braking and cornering grip. The four time settings change sky, sun direction, fog and light color. Choose a time, then open **Settings** to tune sunlight intensity and the blue-to-yellow balance. Each time of day remembers its own adjustments. The defaults are 100% sunlight and 0% color shift.
+Dynamic weather brings snow to Alpine Crest and Frostwood Run, with rain and fog on the other routes. Fixed Snow and Ice work on every circuit. Snow lowers both braking and cornering grip. The four time settings change sky, sun direction, fog and light color. Choose a time, then open **Settings** to tune sunlight intensity and the blue-to-yellow balance. Each time of day remembers its own adjustments. The defaults are 100% sunlight and 0% color shift.
 
 **Rookie** brakes early, slows rivals and reduces damage. **Sport** eases off the throttle and helps brake if you approach a bend too fast. If you hold a tight turn beyond the tires’ grip, both modes ease off the gas and apply light braking near full lock. Unwind the wheel to accelerate out of the bend. You control the steering, and the help pauses during a handbrake drift. **Expert** leaves braking to you and raises rival pace and collision damage. After a turbo pad, braking deploys an air brake to shed excess speed even during a jump. Difficulty and best laps by track, car and difficulty are saved locally.
 
