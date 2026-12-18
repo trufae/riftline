@@ -2,6 +2,8 @@
 
 ## Walk from the VR garage
 
+The garage menu floats about 86 cm away, slightly to your left. Aim a controller at a button or reach toward it until the white fingertip cursor appears. In both the garage and the cockpit, you can tap at about 57 cm from your seated eye position.
+
 On the **Race** tab, select **Walk** to face the full-size car. You can also push the left stick to move straight from the menu, flick the right stick sideways to turn, or take a physical step away from the panel. Wait for the selected circuit to finish loading first.
 
 The left stick moves relative to where you look. The right stick turns in 30° steps. Release it between turns. Press **B** or hold both pinches to return to the garage menu. If you only walked physically, stepping back to your starting point restores the panel. Your car, paint and circuit stay selected.
@@ -10,7 +12,7 @@ The left stick moves relative to where you look. The right stick turns in 30° s
 | --- | --- |
 | ![Walk beside Recenter seat and Enter cockpit](cockpit/garage-menu.jpg) | ![The selected car parked on the Alpine Crest circuit](cockpit/garage-walk.jpg) |
 
-Choose **Enter cockpit** when you're ready to sit down. The countdown waits for **Start**. In XR passthrough, the garage keeps the miniature car in your room.
+Choose **Enter cockpit** when you're ready to sit down. Look right for **Seat Fit** above the passenger seat. The countdown waits for **Start**. In XR passthrough, the garage keeps the miniature car in your room.
 
 ## Set your height
 
@@ -18,7 +20,7 @@ Sit back and choose **Recenter seat**. On the right, point at the orange slider 
 
 Open **Driver** and tap **Laser moves dash** to change it to **Laser moves eyes**. This saves the opposite direction for both controllers. With tracked hands, lift the slider or the orange handle beside your left hip to raise your eyes. The laser setting leaves these hand controls unchanged.
 
-The cockpit panel sits about 1.18 m from the calibrated eye position. Aim a controller at the visible panel, or reach about 59 cm toward a button and watch the white fingertip cursor. Both seat controls change and save the height immediately in 1 cm steps. The panel moves with the seat so you can keep pointing at the slider.
+**Seat Fit**, the pit menu and the finish menu sit about 75 cm away over the passenger seat, clear of the dashboard and mirrors. Both seat controls change and save the height immediately in 1 cm steps. The panel moves with the seat so you can keep pointing at the slider.
 
 | Seat fit | Left seat handle |
 | --- | --- |
