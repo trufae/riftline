@@ -1,13 +1,14 @@
 // Run node tools/ambience.mjs to rebuild the original, offline scenery loops.
 // Each PCM region is 16 seconds. Render an extra second to crossfade the seam.
 import { writeFileSync } from 'node:fs'
+import { wave } from './wave.mjs'
 import { random } from '../src/track.js'
 
 const rate = 16000, frames = 16 * rate, tau = Math.PI * 2
 const rng = random(92843)
 const { sin, cos, exp } = Math
 const samples = new Float32Array(frames + rate)
-const bank = Buffer.alloc(44 + 7 * frames * 2)
+const bank = wave(rate, 7 * frames)
 let cursor = 44
 function save() {
   let peak = 0, power = 0
@@ -124,16 +125,4 @@ noise((t) => 375 + 430 * gust(t), 12, (t) => 0.34 * gust(t) ** 2)
 noise(() => 2250, 0.95, (t) => 0.085 * gust(t))
 save()
 
-bank.write('RIFF', 0)
-bank.writeUInt32LE(bank.length - 8, 4)
-bank.write('WAVEfmt ', 8)
-bank.writeUInt32LE(16, 16)
-bank.writeUInt16LE(1, 20)
-bank.writeUInt16LE(1, 22)
-bank.writeUInt32LE(rate, 24)
-bank.writeUInt32LE(rate * 2, 28)
-bank.writeUInt16LE(2, 32)
-bank.writeUInt16LE(16, 34)
-bank.write('data', 36)
-bank.writeUInt32LE(bank.length - 44, 40)
 writeFileSync(new URL('../public/assets/ambience.wav', import.meta.url), bank)

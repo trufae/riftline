@@ -139,12 +139,16 @@ export function windshield(eye, air = eye) {
   }
 }
 
+async function sample(ctx, name) {
+  const response = await fetch('./assets/' + name + '.wav')
+  if (!response.ok) throw Error(name + ' audio unavailable')
+  return ctx.decodeAudioData(await response.arrayBuffer())
+}
+
 // Six circuit loops and a separate layer of gusts, rendered by tools/ambience.mjs.
 // Use the sampled path on both platforms so the headset needs no synth graph.
 async function ambience(ctx) {
-  const response = await fetch('./assets/ambience.wav')
-  if (!response.ok) throw Error('Circuit audio unavailable')
-  const bank = await ctx.decodeAudioData(await response.arrayBuffer())
+  const bank = await sample(ctx, 'ambience')
   function loop(index) {
     const source = ctx.createBufferSource(), gain = ctx.createGain()
     source.buffer = bank
@@ -207,6 +211,7 @@ export class Sound {
     const ctx = this.ctx
     const out = (this.out = ctx.createGain())
     out.gain.value = 0
+    this.fanfare = sample(ctx, 'victory').catch((error) => console.warn('Finish music unavailable', error))
     exhaust(ctx, out)
       .then((play) => {
         this.samples = play
@@ -280,6 +285,28 @@ export class Sound {
     this.count = 0
     this.shift = 0
   }
+  async finish() {
+    if (!this.fanfare || this.song) return
+    const song = (this.song = {})
+    const buffer = await this.fanfare
+    // A quick retry or return to the garage can beat a slow decode.
+    if (!buffer || this.song !== song) return
+    const ctx = this.ctx
+    song.source = ctx.createBufferSource()
+    song.volume = ctx.createGain()
+    song.volume.gain.value = this.enabled ? 0.4 : 0
+    song.source.buffer = buffer
+    song.source.connect(song.volume).connect(ctx.destination)
+    song.source.start()
+  }
+  stopMusic() {
+    const song = this.song
+    this.song = null
+    if (!song?.source) return
+    const t = this.ctx.currentTime
+    song.volume.gain.setTargetAtTime(0, t, 0.025)
+    song.source.stop(t + 0.15)
+  }
   update(race, weather, active) {
     if (!this.out) return
     const ctx = this.ctx,
@@ -287,6 +314,7 @@ export class Sound {
       car = race.player
     const set = (v, x, k = 0.046) => v.setTargetAtTime(x, t, k)
     set(this.out.gain, this.enabled && active ? 0.47 : 0)
+    if (this.song?.volume) set(this.song.volume.gain, this.enabled ? 0.4 : 0)
     if (!active) return
     const key = this.v8 ? 'bison' : car.model.chassis.body
     this.samples?.(car, key)

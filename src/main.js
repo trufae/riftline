@@ -504,6 +504,7 @@ function notice(message) {
   notice.timer = setTimeout(() => (el('notice').hidden = true), 7000)
 }
 function garage() {
+  audio.stopMusic()
   if (walk.active) endWalk()
   ghost.hide()
   fx(0, null, 0, false)
@@ -529,6 +530,7 @@ function grid() {
     el('circuitStatus').textContent = 'Starting on ' + tracks[pending.id].name
     return
   }
+  audio.stopMusic()
   entry.start()
   drag = null
 }
@@ -982,6 +984,7 @@ function gameplay(frame, dt) {
     }
     if (race.player.finished) {
       entry.start('finish')
+      audio.finish()
       drag = null
       if (!race.trial) {
         try {
@@ -1026,8 +1029,9 @@ function gameplay(frame, dt) {
   rivals(rig.position, phase === 'race' ? dt : 0, weather)
   rain(dt, time, weather.rain, c.speed, settings.particles)
   audio.v8 = settings.v8
-  audio.ambience?.(track.id, weather, c.speed, audio.enabled && (phase === 'race' || phase === 'ready'))
-  audio.update(race, weather, phase === 'race')
+  const driving = phase === 'race' && !c.finished
+  audio.ambience?.(track.id, weather, c.speed, audio.enabled && (driving || phase === 'ready'))
+  audio.update(race, weather, driving)
   reflected.update(renderer, scene, rig, world, cars, race, settings, weather.wet, frameCount,
     chase || finished ? showroom.root : null)
   if (chase) return
