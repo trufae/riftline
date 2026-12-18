@@ -255,7 +255,7 @@ const panel = vrMenu({
   applyPaint,
   select,
   drive: grid,
-  walk: () => startWalk(false),
+  walk: () => phase === 'garage' ? startGarageWalk('button') : startWalk(false),
   run: () => action(phase === 'ready' ? 'start' : 'resume'),
   transmission: () => action('gearMode'),
   garage,
@@ -475,7 +475,7 @@ function garage() {
   updatePanel()
 }
 function grid() {
-  if (entry.active) return
+  if (entry.active || walk.active) return
   if (pending) {
     queuedRace = true
     el('circuitStatus').textContent = 'Starting on ' + tracks[pending.id].name
@@ -751,8 +751,13 @@ function preview() {
   if (race) audio.update(race, weather, false)
 }
 function immersiveGarage(frame, dt) {
-  tracking.read(frame, dt, true, phase)
+  tracking.read(frame, dt, true, walk.active ? 'walk' : phase)
   const g = tracking.gestures
+  const head = tracking.base && frame.getViewerPose(tracking.base)?.transform.position
+  if (walk.active) {
+    if (head) walkView(frame, dt, g)
+    return
+  }
   if (!entry.active && g.action === 'center') tracking.center()
   if (g.controller && g.action === 'resume' && !panel.inSettings) grid()
   const p = track.at(34, -1.47)
@@ -767,6 +772,13 @@ function immersiveGarage(frame, dt) {
   }
   roomLight.visible = settings.room
   world.root.visible = !settings.room
+  if (head && display === 'VR' && !panel.inSettings && !entry.active && !pending && !g.action) {
+    const intent = walk.garageIntent(frame.session.inputSources, head)
+    if (intent) {
+      startGarageWalk(intent)
+      if (walk.active) return walkView(frame, dt, g)
+    }
+  }
   const weather = weatherAt(time * 0.22)
   audio.ambience?.(track.id, weather, 0, audio.enabled)
   world.update(34, stage.position, time, weather, null, settings)
@@ -783,6 +795,13 @@ function immersiveGarage(frame, dt) {
 }
 const neck = new T.Vector3(0, -0.105, 0.108),
   look = new T.Euler()
+function startGarageWalk(intent) {
+  if (display !== 'VR' || entry.active || pending || !tracking.base) return
+  walk.beginGarage(track, tracking.seat, tracking.pose, showroom.root.position, intent)
+  walk.root.add(camera)
+  stage.visible = false
+  updatePanel()
+}
 function startWalk(physical) {
   if (entry.active || !tracking.base || phase === 'race' || phase === 'garage') return
   walk.begin(track, race.player, tracking.seat, tracking.pose, physical)
@@ -797,9 +816,14 @@ function startWalk(physical) {
 }
 function endWalk(recenter = false) {
   walk.active = hint.visible = false
-  showroom.root.visible = false
-  rig.visible = true
-  tracking.mount(cabin.eye, camera)
+  if (phase === 'garage') {
+    stage.visible = true
+    tracking.mount(stage, camera)
+  } else {
+    showroom.root.visible = false
+    rig.visible = true
+    tracking.mount(cabin.eye, camera)
+  }
   tracking.touch.turn = 0
   if (recenter) tracking.center()
   updatePanel()
@@ -814,18 +838,22 @@ function rivals(center, dt, weather) {
   })
 }
 function walkView(frame, dt, g) {
+  const garage = phase === 'garage'
   walk.pinch = g.hands.every((h) => h.raw?.pinched) ? walk.pinch + dt : 0
   if (walk.pinch > 0.8 || g.action === 'menu' || g.action === 'center')
-    return endWalk(g.action === 'center' || outsideSeat(walk.head))
-  if (walk.update(dt, frame.session.inputSources, tracking.pose, tracking.seat.position.y, [showroom, ...cars]))
+    return endWalk(garage || g.action === 'center' || outsideSeat(walk.head))
+  const vehicles = garage ? [] : cars
+  if (walk.update(dt, frame.session.inputSources, tracking.pose, tracking.seat.position.y, [showroom, ...vehicles]))
     return endWalk()
-  const weather = setupWeather()
-  world.update(walk.s, walk.position, time, weather, race, settings)
-  rivals(walk.position, 0, weather)
+  const weather = garage ? weatherAt(time * 0.22) : setupWeather()
+  const event = garage ? null : race
+  world.update(walk.s, walk.position, time, weather, event, settings)
+  if (garage) showroom.paintLights(false, weather.wet, weather.night)
+  else rivals(walk.position, 0, weather)
   audio.ambience?.(track.id, weather, 0, audio.enabled)
-  audio.update(race, weather, false)
+  if (race) audio.update(race, weather, false)
   hint.visible = false
-  reflected.update(renderer, scene, rig, world, cars, race, settings, weather.wet, frameCount, showroom.root)
+  reflected.update(renderer, scene, rig, world, vehicles, event, settings, weather.wet, frameCount, showroom.root)
   hint.visible = !walk.physical && walk.time < 6
 }
 function gameplay(frame, dt) {

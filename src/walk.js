@@ -48,6 +48,22 @@ const up = new Vector3(0, 1, 0)
 const heading = new Euler()
 const yaw = (q) => heading.setFromQuaternion(q, 'YXZ').y
 const local = new Vector3()
+function sticks(sources) {
+  let x = 0,
+    z = 0,
+    turn = 0
+  for (const { handedness, gamepad, hand } of sources) {
+    if (hand || gamepad?.connected === false || !gamepad?.axes) continue
+    const axes = gamepad.axes
+    const i = axes.length >= 4 ? 2 : 0
+    if (handedness === 'left') {
+      x = axes[i] || 0
+      z = axes[i + 1] || 0
+    } else if (handedness === 'right') turn = axes[i] || 0
+  }
+  return { x, z, turn }
+}
+
 function insideCar(p, { root, chassis }) {
   if (!root.visible || root.position.distanceToSquared(p) > 16) return false
   root.worldToLocal(local.copy(p))
@@ -64,20 +80,51 @@ export class CircuitWalk {
   head = new Vector3()
   move = new Vector3()
   active = false
+  garageArmed = true
 
-  begin(track, car, seat, pose, physical) {
+  // Give the player room to reach across the panel without dismissing it.
+  // After returning with B, a held stick has to spring back before re-entry.
+  garageIntent(sources, head) {
+    const { x, z, turn } = sticks(sources)
+    const push = Math.hypot(x, z)
+    if (push < 0.17 && Math.abs(turn) < 0.32) this.garageArmed = true
+    if (this.garageArmed && (push > 0.32 || Math.abs(turn) > 0.68)) return 'stick'
+    if (Math.hypot(head.x, head.z) > 0.8) return 'step'
+    return ''
+  }
+
+  start(track, seat, pose, physical) {
     this.active = true
     this.physical = physical
     this.turned = false
     this.pinch = this.time = 0
     this.ground = null
     this.track = track
-    this.s = mod(car.s, track.length)
     this.head.copy(pose.position).sub(seat.position)
     seat.getWorldPosition(this.root.position)
     seat.getWorldQuaternion(this.root.quaternion)
     this.root.rotation.set(0, yaw(this.root.quaternion), 0)
     this.position.copy(this.head).applyQuaternion(this.root.quaternion).add(this.root.position)
+  }
+  beginGarage(track, seat, pose, parked, intent) {
+    this.start(track, seat, pose, intent === 'step')
+    this.garage = true
+    this.garageArmed = false
+    // Stepping away or pushing a stick continues from the exact panel pose.
+    // The Walk button also turns the viewer to face the chosen car.
+    if (intent === 'button') {
+      this.root.rotation.y =
+        Math.atan2(this.position.x - parked.x, this.position.z - parked.z) - yaw(pose.quaternion)
+      this.place()
+    }
+    const ground = groundAt(track, this.position.x, this.position.z)
+    this.s = ground.s
+    this.eyeHeight = this.root.position.y - ground.y
+  }
+  begin(track, car, seat, pose, physical) {
+    this.start(track, seat, pose, physical)
+    this.garage = false
+    this.s = mod(car.s, track.length)
     if (!physical) {
       // Start on the less crowded side of the car, looking back at its nose.
       const surface = track.surface(this.s)
@@ -105,18 +152,7 @@ export class CircuitWalk {
     this.head.copy(pose.position)
     this.head.y -= lift
     this.position.copy(this.head).applyQuaternion(this.root.quaternion).add(this.root.position)
-    let x = 0,
-      z = 0,
-      turn = 0
-    for (const { handedness, gamepad, hand } of sources) {
-      if (hand || gamepad?.connected === false || !gamepad?.axes) continue
-      const axes = gamepad.axes
-      const i = axes.length >= 4 ? 2 : 0
-      if (handedness === 'left') {
-        x = axes[i] || 0
-        z = axes[i + 1] || 0
-      } else if (handedness === 'right') turn = axes[i] || 0
-    }
+    const { x, z, turn } = sticks(sources)
     const length = Math.hypot(x, z)
     if (Math.abs(turn) < 0.32) this.turned = false
     if (!this.turned && Math.abs(turn) > 0.68) {
@@ -148,6 +184,9 @@ export class CircuitWalk {
       this.position.y = damp(this.position.y, this.ground + this.eyeHeight + this.head.y, 10, dt)
     }
     this.place()
-    return this.physical && !outsideSeat(this.head, true)
+    return (
+      this.physical &&
+      (this.garage ? Math.hypot(this.head.x, this.head.z) < 0.48 : !outsideSeat(this.head, true))
+    )
   }
 }

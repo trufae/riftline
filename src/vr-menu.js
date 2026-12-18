@@ -543,12 +543,14 @@ export function vrMenu(api) {
           muted,
         )
       if (garage) {
-        button(40, 759, 453, 77, 'Recenter seat', () => api.tracking.center(false))
+        const walk = page === 0 && api.mode() === 'VR'
+        button(40, 759, walk ? 295 : 453, 77, 'Recenter seat', () => api.tracking.center(false))
+        if (walk) button(351, 759, 212, 77, 'Walk', api.loading() ? null : api.walk)
         const shortcut = page === 0 && api.tracking.gestures.controller
         button(
-          510,
+          walk ? 579 : 510,
           759,
-          650,
+          walk ? 581 : 650,
           77,
           shortcut ? 'A   /   Enter cockpit   ›' : 'Enter cockpit   ›',
           api.drive,
@@ -707,7 +709,7 @@ export function walkHint(camera) {
     ctx.fillText('Left stick to walk    ·    Right stick to turn', w / 2, 48, 990)
     ctx.font = 'bold 32px Barlow,sans-serif'
     ctx.fillStyle = '#ff9966'
-    ctx.fillText('Back to seat    /    Press B or hold both pinches', w / 2, 93, 990)
+    ctx.fillText('Back to menu    /    Press B or hold both pinches', w / 2, 93, 990)
   })
   const hint = plane(
     camera,

@@ -110,3 +110,69 @@ test('walk follows all six rendered circuits including ramp heights and bypasses
     }
   }
 })
+
+test('garage walk uses the current showroom pose without a race or a cockpit', () => {
+  const stage = new Group()
+  const seat = new Group()
+  stage.add(seat)
+  seat.position.y = -0.04
+  const pose = { position: new Vector3(0.1, 0.3, -0.13), quaternion: new Quaternion() }
+  pose.quaternion.setFromAxisAngle(new Vector3(0, 1, 0), 0.2)
+  const walk = new CircuitWalk()
+  for (const id of courses.keys()) {
+    const track = new Track(id)
+    const p = track.at(34, -1.47)
+    const parked = new Vector3(p.x, p.y, p.z)
+    stage.position.set(p.x - 4.1, p.y + 1.17, p.z + 3.45)
+    stage.rotation.y = -p.h + 0.03
+    const eye = stage.localToWorld(pose.position.clone())
+    walk.beginGarage(track, seat, pose, parked, 'button')
+    assert.ok(walk.position.distanceTo(eye) < 1e-6)
+    const sight = new Vector3(0, 0, -1).applyQuaternion(pose.quaternion).applyQuaternion(walk.root.quaternion)
+    const target = parked.clone().sub(eye).setY(0).normalize()
+    assert.ok(sight.distanceTo(target) < 1e-6)
+    walk.beginGarage(track, seat, pose, parked, 'stick')
+    assert.ok(walk.position.distanceTo(eye) < 1e-6)
+    assert.ok(Math.abs(walk.root.rotation.y - stage.rotation.y) < 1e-6)
+    assert.equal(walk.update(1 / 90, [], pose, seat.position.y, []), false)
+  }
+})
+
+test('garage walk ignores drift, requires releasing a held stick, and returns after a physical step', () => {
+  const walk = new CircuitWalk()
+  const axes = [0, 0, 0.12, -0.1]
+  const right = [0, 0]
+  const pads = [
+    { handedness: 'left', gamepad: { axes } },
+    { handedness: 'right', gamepad: { axes: right } },
+  ]
+  const stage = new Group()
+  const seat = new Group()
+  stage.add(seat)
+  stage.position.set(-5.1, 1.17, -31)
+  const pose = { position: new Vector3(), quaternion: new Quaternion() }
+  const intent = () => walk.garageIntent(pads, pose.position)
+  assert.equal(intent(), '')
+  axes[3] = -1
+  assert.equal(intent(), 'stick')
+  const track = new Track(0)
+  const car = new Vector3(-1, 0, -34)
+  walk.beginGarage(track, seat, pose, car, intent())
+  const start = walk.position.clone()
+  for (let i = 0; i < 90; i++) walk.update(1 / 90, pads, pose, 0, [])
+  assert.ok(walk.position.z < start.z - 2)
+  walk.active = false
+  assert.equal(intent(), '')
+  axes[2] = axes[3] = 0
+  assert.equal(intent(), '')
+  right[0] = 1
+  assert.equal(intent(), 'stick')
+  right[0] = 0
+  pose.position.x = 0.85
+  assert.equal(intent(), 'step')
+  walk.beginGarage(track, seat, pose, car, intent())
+  pose.position.x = 0.6
+  assert.equal(walk.update(1 / 90, pads, pose, 0, []), false)
+  pose.position.x = 0.2
+  assert.equal(walk.update(1 / 90, pads, pose, 0, []), true)
+})
