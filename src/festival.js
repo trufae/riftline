@@ -212,19 +212,96 @@ function holo() {
     { side: T.DoubleSide },
   )
 }
-function tower(g, rng, windows, ad, color) {
+// One sheet for the narrow projecting signs on the shopping streets.
+// Their different heights and setbacks give the neon depth at driving speed.
+function nightSigns() {
+  const signs = [
+    ['ARCADE', '#e63627'],
+    ['RAMEN', '#ff9123'],
+    ['METRO', '#0086cb'],
+    ['HOTEL', '#ee2167'],
+    ['MUSIC', '#6b35fa'],
+    ['CAFE', '#009e95'],
+    ['TURBO', '#f94220'],
+    ['ION', '#097bb9'],
+  ]
+  const map = texture(1024, 1024, (c) => {
+    signs.forEach(([word, color], i) => {
+      c.save()
+      c.translate(i * 128, 0)
+      c.fillStyle = '#090f26'
+      c.fillRect(0, 0, 128, 1024)
+      c.fillStyle = color
+      c.fillRect(4, 4, 120, 1016)
+      c.fillStyle = i % 3 === 1 ? '#35182a' : '#15162b'
+      c.fillRect(11, 126, 106, 768)
+      c.fillStyle = '#fff6db'
+      c.textAlign = 'center'
+      c.font = '900 58px sans-serif'
+      c.fillText(['8F', '24', 'M', '5F', 'FM', '7F', 'GT', '03'][i], 64, 87, 96)
+      c.font = '900 93px sans-serif'
+      for (let j = 0; j < word.length; j++) {
+        const y = 538 + (j - (word.length - 1) / 2) * 114
+        c.fillStyle = color
+        c.fillText(word[j], 65, y + 5)
+        c.fillStyle = i % 2 ? '#fff1be' : '#c9ffff'
+        c.fillText(word[j], 62, y)
+      }
+      for (let j = 0; j < 3; j++) c.fillRect(26, 923 + j * 24, 76, 11)
+      c.fillStyle = '#0a122734'
+      for (let j = 0; j < 1024; j += 5) c.fillRect(0, j, 128, 1)
+      c.restore()
+    })
+  })
+  return picture(map, { side: T.DoubleSide })
+}
+
+function marquee(g, sheet, index, x, y, z, h) {
+  const sign = group(g, x, y, z)
+  sign.rotation.y = Math.sign(x) * 0.79
+  box(sign, 0x14162d, 0, 0, 0, h * 0.184, h + 0.28, 0.42)
+  const face = plane(sign, sheet, 0, 0, 0.23, h * 0.17, h)
+  const uv = face.geometry.attributes.uv
+  for (let j = 0; j < uv.count; j++) uv.setX(j, (index + 0.012 + uv.getX(j) * 0.976) / 8)
+}
+
+function tower(g, rng, windows, ad, color, signs) {
   const h = 35 + rng() * 108,
     w = 12 + rng() * 12
+  const style = Math.floor(rng() * 4)
   const block = box(g, windows, 0, h / 2 - 9, 0, w, h + 18, w)
   block.geometry = block.geometry.clone()
   const uv = block.geometry.attributes.uv
-  for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * Math.ceil(h / 51))
+  const shift = Math.floor(rng() * 16)
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, (shift + uv.getX(i) * (style === 0 ? 9 : 16)) / 16, (uv.getY(i) * (h + 18)) / 93)
+  }
   for (const side of [-1, 1]) {
     box(g, 0x181329, w * 0.48 * side, h * 0.5, w * 0.51, w * 0.09, h, 1.3)
     box(g, glow(color), w * 0.48 * side, h * 0.5, w * 0.56, 0.29, h, 0.24)
   }
-  for (let i = 10; i < h; i += 24) box(g, glow(color), 0, i, 0, w + 1, 0.33, w + 1)
-  if (rng() < 0.37) plane(g, ad, 0, 19, w * 0.56, w * 0.77, w * 1.54)
+  if (style === 0 || style === 3) {
+    for (let i = 10; i < h; i += style === 0 ? 12 : 21) box(g, glow(color), 0, i, 0, w + 1, 0.23, w + 1)
+  } else {
+    box(g, 0x211c38, 0, h + 4, 0, w * 0.66, 9, w * 0.66)
+    for (const y of [h, h + 8.5]) box(g, glow(color), 0, y, 0, w * 0.72, 0.4, w * 0.72)
+    for (let i = -2; i < 3; i++) box(g, 0x383052, i * w * 0.17, h * 0.5, w * 0.51, 0.36, h, 0.58)
+  }
+  if (signs) {
+    const z = w * 0.56
+    const base = Math.floor(rng() * 8)
+    if (style === 3) plane(g, ad, 0, 20, z + 0.24, w * 0.72, w * 1.44)
+    for (const side of [-1, 1]) {
+      const height = 11 + rng() * 13
+      const x = side * w * 0.38
+      marquee(g, signs, side > 0 ? base : (base + 3) % 8, x, 6 + height / 2, z + 1.75, height)
+      for (const y of [7, 5 + height]) box(g, 0x211935, x, y, z + 0.6, 0.32, 0.32, 2.4)
+    }
+    const hue = [0xffab37, 0x39e6ed, 0xff467d, 0xffeff0][style]
+    box(g, 0x241332, 0, 5.26, z, w, 0.65, 2.9)
+    box(g, glow(hue), 0, 5.29, z + 1.5, w, 0.26, 0.15)
+    for (let j = 0; j < 6; j++) box(g, glow(hue), ((j - 2.5) * w) / 6, 3.64, z - 0.21, w * 0.125, 1.61, 0.17)
+  }
   cyl(g, glow(0xff248d), 0, h + 5, 0, 0.063, 0.17, 12, 6)
 }
 function peppermint() {
@@ -297,6 +374,7 @@ export function* festival(root, track, chunks, tree, halos, stone) {
     woods = track.id === 4
   const windows = cyber ? neonWindows(rng) : null,
     ad = cyber ? holo() : null,
+    signs = cyber ? nightSigns() : null,
     pepper = track.id === 5 ? peppermint() : null
   const arrows = ramps(root, track)
   yield
@@ -352,7 +430,7 @@ export function* festival(root, track, chunks, tree, halos, stone) {
         } else if (cyber && i % 3 === 0) {
           const g = anchor(s, sign * (dist + 15), -2)
           g.rotateY(-sign * 1.06)
-          tower(g, rng, windows, ad, color)
+          tower(g, rng, windows, ad, color, signs)
           const b = anchor(s + 11, sign * (dist + 53 + rng() * 28), -7)
           tower(b, rng, windows, ad, track.stunt.colors[1])
         } else if (track.id === 5 && i % 2 === 0) {
