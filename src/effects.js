@@ -93,7 +93,7 @@ export function effects(scene) {
   particles.renderOrder = 3
   particles.frustumCulled = false
   scene.add(particles)
-  let next = 0
+  let next = 0, alive = 0
   const hits = new Float32Array(6),
     cuts = new Float32Array(6),
     smoke = new Float32Array(12)
@@ -141,11 +141,13 @@ export function effects(scene) {
     if (type === 0) size[i] += 0.19
     spin[i] = rng() * 6.28
     kind[i] = type
+    if (life[i] <= 0) alive++
     life[i] = 1
   }
   return (dt, race, weather, show = true) => {
-    particles.visible = show
+    particles.visible = show && alive > 0
     if (!show) {
+      alive = 0
       life.fill(0)
       hits.fill(0)
       cuts.fill(0)
@@ -155,7 +157,7 @@ export function effects(scene) {
     const driver = race.player
     if (dt === 0) return
     const { wet, snow, night, ice = 0 } = weather
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; alive && i < count; i++) {
       if (life[i] <= 0) continue
       const k = i * 3,
         t = kind[i],
@@ -164,6 +166,10 @@ export function effects(scene) {
         0,
         life[i] - dt * (t === 0 ? 0.81 : t === 1 ? 2.31 : cloud ? 1.45 : t === 6 ? 8.7 : t === 7 ? 4.8 : 2.3),
       )
+      if (!life[i]) {
+        alive--
+        continue
+      }
       for (let j = k; j < k + 3; j++) position[j] += velocity[j] * dt
       if (cloud) {
         size[i] += dt * (t === 0 ? 1.1 + 2.4 * life[i] : 1.28)
@@ -218,6 +224,8 @@ export function effects(scene) {
       if (edge || c.landing > 0)
         burst((c.landing * 156 + (edge ? speed * 57 : 0)) * dt, ice || snow > 0.28 ? 3 : wet > 0.5 ? 1 : 2)
     }
+    particles.visible = alive > 0
+    if (!alive) return
     for (const a of Object.values(geometry.attributes)) a.needsUpdate = true
   }
 }
@@ -314,14 +322,16 @@ export function illuminate(road, track) {
           diffuseColor.rgb=mix(diffuseColor.rgb,terra,earthMask);
           packedTread=mix(packedTread,tread,earthMask);
         }
-        vec3 snowy=mix(texture2D(salt,vMapUv*1.5).rgb,texture2D(powder,vMapUv).rgb,clamp(.24+shoulder-packedTread*.53,0.,1.));
-        diffuseColor.rgb=mix(diffuseColor.rgb,snowy,frost*(1.-packedTread*.56));
-        if(ice>0.){
-          float glaze=texture2D(salt,vMapUv*vec2(1.7,.45)).r;
-          vec3 frozen=vec3(.44,.67,.91)*(.28+.55*glaze);
-          diffuseColor.rgb=mix(diffuseColor.rgb,frozen,ice*(.52-.26*packedTread));
-          diffuseColor.rgb=mix(diffuseColor.rgb,snowy,ice*shoulder*.74);
-          relief*=.22;
+        if(frost>0.||ice>0.){
+          vec3 snowy=mix(texture2D(salt,vMapUv*1.5).rgb,texture2D(powder,vMapUv).rgb,clamp(.24+shoulder-packedTread*.53,0.,1.));
+          diffuseColor.rgb=mix(diffuseColor.rgb,snowy,frost*(1.-packedTread*.56));
+          if(ice>0.){
+            float glaze=texture2D(salt,vMapUv*vec2(1.7,.45)).r;
+            vec3 frozen=vec3(.44,.67,.91)*(.28+.55*glaze);
+            diffuseColor.rgb=mix(diffuseColor.rgb,frozen,ice*(.52-.26*packedTread));
+            diffuseColor.rgb=mix(diffuseColor.rgb,snowy,ice*shoulder*.74);
+            relief*=.22;
+          }
         }
       `,
         )
@@ -351,14 +361,15 @@ export function illuminate(road, track) {
         .replace(
           '#include <opaque_fragment>',
           `
-        vec2 d=surface.xz-driver.xy;
-        float z=along-driver.z;
-        float x=abs(vMapUv.x*5.5-driver.w);
-        float beam=(1.-smoothstep(.25,1.0,abs(x-.76)/max(.2,1.1+z*.178)))*smoothstep(1.7,5.,z)*(1.-smoothstep(9.,42.,z));
-        float lamp=abs(mod(along+14.,28.)-14.);
-        float scatter=.27+.75*texture2D(roughnessMap,vRoughnessMapUv).g;
-        float streak=pow(1.-smoothstep(0.,2.6,abs(abs(vMapUv.x*5.5)-5.)),2.)*(1.-smoothstep(0.,12.,lamp));
-        outgoingLight+=vec3(.39,.424,.45)*beam*power*scatter+vec3(.28,.29,.26)*streak*wetness*scatter;
+        if(power>0.||wetness>0.){
+          float z=along-driver.z;
+          float x=abs(vMapUv.x*5.5-driver.w);
+          float beam=(1.-smoothstep(.25,1.0,abs(x-.76)/max(.2,1.1+z*.178)))*smoothstep(1.7,5.,z)*(1.-smoothstep(9.,42.,z));
+          float lamp=abs(mod(along+14.,28.)-14.);
+          float scatter=.27+.75*texelRoughness.g;
+          float streak=pow(1.-smoothstep(0.,2.6,abs(abs(vMapUv.x*5.5)-5.)),2.)*(1.-smoothstep(0.,12.,lamp));
+          outgoingLight+=vec3(.39,.424,.45)*beam*power*scatter+vec3(.28,.29,.26)*streak*wetness*scatter;
+        }
         #include <opaque_fragment>`,
         )
   }

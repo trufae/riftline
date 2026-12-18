@@ -69,3 +69,28 @@ test('trees switch detail individually and retain transforms and tints across re
   assert.deepEqual(read(), initial)
   forest.dispose()
 })
+
+test('smoke and debris skip draws and buffer uploads while the pool is empty', async (t) => {
+  const { effects } = await import('../src/effects.js')
+  const { Race } = await import('../src/race.js')
+  const { Track } = await import('../src/track.js')
+  const ctx = { createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) }
+  t.after(() => delete globalThis.document)
+  const scene = new Group(),
+    race = new Race(new Track(0)),
+    tick = effects(scene)
+  const [particles] = scene.children
+  const attr = particles.geometry.attributes.position
+  const dry = { wet: 0, snow: 0, ice: 0, night: false }
+  tick(0.016, race, dry)
+  assert.equal(particles.visible, false)
+  assert.equal(attr.version, 0)
+  race.player.hit = 0.7
+  tick(0.016, race, dry)
+  assert.equal(particles.visible, true)
+  assert.equal(attr.version, 1)
+  tick(1.5, race, dry)
+  assert.equal(particles.visible, false)
+  assert.equal(attr.version, 1)
+})

@@ -559,6 +559,8 @@ export function* buildWorld(scene, track) {
   yield
   const glowLights = halos.finish()
   let winter = false, shadowsDirty = false
+  let viewS = 0, roadRadius = 0
+  const distant = []
   return {
     root,
     track,
@@ -574,7 +576,13 @@ export function* buildWorld(scene, track) {
       return refresh
     },
     objects: roadsideProps.objects,
-    capture: tree.capture,
+    capture(active) {
+      // The cubemap is only 128 pixels across. Keep the sky and terrain
+      // silhouette, but skip distant streets and rails in small reflections.
+      tree.capture(active)
+      for (const part of distant) part.visible = !active
+      drawRoad(viewS, active ? Math.min(roadRadius, 275) : roadRadius)
+    },
     update(s, center, time, weather, race, settings) {
       const { wet, rain, snow, night, ice } = weather
       const c = race?.player
@@ -595,12 +603,16 @@ export function* buildWorld(scene, track) {
       road.metalness = ice ? 0.24 : mix(0.04, 0.27, wet)
       road.color.setScalar(track.id === 5 ? 3.5 : 1.04 - 0.36 * wet)
       const limit = settings.distance ? (track.id === 0 ? 398 : 328) : 197
-      drawRoad(s, limit + 180)
+      viewS = s
+      roadRadius = limit + 180
+      drawRoad(s, roadRadius)
+      distant.length = 0
       for (const { part, s: mid } of chunks) {
         const d = Math.abs(mid - s)
-        part.visible =
-          Math.min(d, track.length - d) < limit ||
-          (track.loop && s < track.loop.end + 100 && mid < track.loop.end + 121)
+        const distance = Math.min(d, track.length - d)
+        const loop = track.loop && s < track.loop.end + 100 && mid < track.loop.end + 121
+        part.visible = distance < limit || !!loop
+        if (part.visible && distance > 184 && !loop) distant.push(part)
       }
       tree.update(center, snow)
     },
