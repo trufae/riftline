@@ -513,7 +513,6 @@ function action(key) {
   }
   if (key === 'lights') race.lights = race.lights === 1 ? 0 : 1
   if (key === 'cycleLights') race.lights = (race.lights + 1) % 3
-  if (key === 'raise' || key === 'lower') tracking.setHeight(tracking.height + (key === 'raise' ? 2 : -2))
   if (key === 'downshift' || key === 'upshift') queuedShift = key === 'upshift' ? 1 : -1
   if (key === 'high') race.lights = race.lights === 2 ? 0 : 2
   if (key === 'gearMode') {

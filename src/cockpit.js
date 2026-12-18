@@ -371,14 +371,21 @@ function createWheel(parent, leather, carbon) {
     box(b, leather, side * 0.164, 0.016, 0.001, 0.04, 0.119, 0.041, 0.018).rotation.z = side * 0.12
     box(b, trim, side * 0.11, 0, 0, 0.119, 0.053, 0.024, 0.009)
     box(b, black, side * 0.112, 0.003, 0.014, 0.073, 0.043, 0.01, 0.004)
-    for (let i = -1; i <= 1; i++) {
-      const local = V(side * 0.112 + i * 0.02, 0.004, 0.029).applyQuaternion(b.quaternion)
-      const action = (side < 0 ? ['lower', 'menu', 'raise'] : ['downshift', 'lights', 'upshift'])[i + 1]
-      keys.push({ local, action })
-      const button = cyl(b, i ? trim : orange, side * 0.112 + i * 0.02, 0.004, 0.023, 0.007, 0.007, 0.01, 12)
-      button.rotation.x = Math.PI / 2
-      box(b, white, side * 0.112 + i * 0.02, 0.004, 0.029, 0.006, 0.001, 0.001)
-      if (i === 1) box(b, white, side * 0.112 + i * 0.02, 0.004, 0.029, 0.001, 0.006, 0.001)
+    if (side < 0) {
+      const local = V(-0.112, 0.004, 0.029).applyQuaternion(b.quaternion)
+      keys.push({ local, action: 'menu', radius: 0.016 })
+      cyl(b, orange, -0.112, 0.004, 0.023, 0.014, 0.014, 0.01, 20).rotation.x = Math.PI / 2
+      for (const y of [-0.001, 0.004, 0.009]) box(b, white, -0.112, y, 0.029, 0.014, 0.0016, 0.001)
+    } else {
+      for (let i = -1; i <= 1; i++) {
+        const local = V(0.112 + i * 0.02, 0.004, 0.029).applyQuaternion(b.quaternion)
+        const action = ['downshift', 'lights', 'upshift'][i + 1]
+        keys.push({ local, action, radius: 0.0095 })
+        const button = cyl(b, i ? trim : orange, 0.112 + i * 0.02, 0.004, 0.023, 0.007, 0.007, 0.01, 12)
+        button.rotation.x = Math.PI / 2
+        box(b, white, 0.112 + i * 0.02, 0.004, 0.029, 0.006, 0.001, 0.001)
+        if (i === 1) box(b, white, 0.112 + i * 0.02, 0.004, 0.029, 0.001, 0.006, 0.001)
+      }
     }
     box(wheel, silver, side * 0.134, 0.031, -0.032, 0.029, 0.111, 0.008, 0.004)
   }
@@ -394,7 +401,7 @@ function createWheel(parent, leather, carbon) {
     matrix.copy(wheel.matrixWorld).invert().multiply(parent.matrixWorld)
     matrix.elements[14] -= 0.029
     const { press } = pad.sample(g.hands, matrix, (x, y) =>
-      keys.find((k) => Math.hypot(x - k.local.x, y - k.local.y) < 0.0095),
+      keys.find((k) => Math.hypot(x - k.local.x, y - k.local.y) < k.radius),
     )
     if (press) {
       action(press.hit.action)

@@ -69,7 +69,8 @@ Both controllers must be connected to drive this way. Supported controllers vibr
 | Reverse | Stop, then keep the wheel or silver stick pulled toward you for 0.4 seconds. Pull to back up when the dash shows **R**. In manual, a downshift from first at rest also selects R. Push forward to brake and hold the wheel forward to leave reverse. The trigger and calibrated brake pedal always brake. |
 | Handbrake | Keep your left hand on the wheel and lift your free right hand about 20 cm above the hub, or grab the short lever and lift it. Lower to release. |
 | Buttons | Touch through the face of a button and withdraw before tapping again. You can also point and pinch or press a trigger on the floating menus. LOW and HI control headlights. A/M changes transmission. MENU opens the pit menu. |
-| Wheel buttons | Use a free fingertip. Left −/+ adjust seat height, right −/+ shift. The orange buttons open the pit menu on the left and switch headlights on the right. |
+| Seat handle | Grab the orange bar beside your left hip, move your hand up or down and release to set the seat height. |
+| Wheel buttons | Use a free fingertip. The large left button opens the pit menu. On the right, −/+ shift gears and the orange button switches headlights. |
 | Recovery | Hold both open hands above eye level for just over a second or press Y. |
 | Recenter | Face forward and hold both pinches above eye level for just over a second or press X. |
 | Finish | Let go and grip both sides again to restart. Tap Garage or press B for the garage. |
