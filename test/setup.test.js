@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { Car, Race, idle, STEP, cornerAdvice } from '../src/race.js'
 import { fleet } from '../src/fleet.js'
 import { Track } from '../src/track.js'
-import { tires, tireGrip, suspensions } from '../src/setup.js'
+import { tires, tireGrip, suspensions, suggestedTires } from '../src/setup.js'
+import { carSetup } from '../src/tuning.js'
 import { climate } from '../src/weather.js'
 
 const track = new Track(1)
@@ -28,6 +29,7 @@ test('the right tire shortens the stop on each surface for every car', () => {
       ['Ice', 'Studded'],
     ]) {
       const { wet, snow, ice } = climate(mode, 0)
+      assert.equal(suggestedTires({ wet, snow, ice }).name, winner)
       const stops = tires.map((tire) => {
         const c = straight(model, tire, 100 / 3.6)
         for (let i = 0; i < 1800 && !c.stopped; i++) c.drive(STEP, brake, wet, true, snow, ice)
@@ -124,4 +126,53 @@ test('wheels extend in flight, compress once on landing and settle after recover
   for (const key of ['extension', 'compression', 'rebound', 'grip']) {
     assert.ok(landings[0][key] > landings[1][key] && landings[1][key] > landings[2][key], key)
   }
+})
+
+test('garage and pit choices persist per car and a corrupt setup falls back to stock', (t) => {
+  const elements = new Map(),
+    storage = new Map()
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const element = () => ({
+    children: [],
+    append(child) {
+      this.children.push(child)
+    },
+    setAttribute(k, v) {
+      this[k] = v
+    },
+  })
+  globalThis.document = {
+    createElement: element,
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, element())
+      return elements.get(id)
+    },
+  }
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key) => storage.get(key),
+      setItem: (key, value) => storage.set(key, value),
+    },
+  })
+  t.after(() => {
+    delete globalThis.document
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  })
+  const race = new Race(track)
+  const setup = carSetup((selected) => Object.assign(race.player, selected))
+  setup.load(fleet[0])
+  elements.get('tires').children[2].onclick()
+  setup.choose('suspension', suspensions[0])
+  assert.equal(race.player.tires, tires[2])
+  assert.equal(race.player.suspension, suspensions[0])
+  assert.equal(race.cars[1].tires, tires[0])
+  setup.load(fleet[1])
+  assert.deepEqual(setup.selected, { tires: tires[0], suspension: suspensions[1] })
+  setup.load(fleet[0])
+  assert.deepEqual(setup.selected, { tires: tires[2], suspension: suspensions[0] })
+  storage.set([...storage.keys()][0], '{')
+  setup.load(fleet[0])
+  assert.deepEqual(setup.selected, { tires: tires[0], suspension: suspensions[1] })
 })
