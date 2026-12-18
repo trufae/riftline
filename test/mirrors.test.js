@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Object3D, PerspectiveCamera, Quaternion, Vector2, Vector3 } from 'three'
+import { Object3D, PerspectiveCamera, Quaternion, Texture, Vector2, Vector3 } from 'three'
 import { aimMirror, mirrors } from '../src/mirrors.js'
 import { Tracking } from '../src/controls.js'
 import { torso } from '../src/driver.js'
@@ -26,7 +26,8 @@ test('mirror reflects a moving eye across tilted glass and clips at its surface'
 
 test('all mirrors see the moving head and neck while both driving eyes stay clear', () => {
   const suit = new Object3D(), pose = new Object3D()
-  const move = torso(suit)
+  const face = new Texture()
+  const move = torso(suit, face)
   const views = mirrors(new Object3D())
   const eye = new PerspectiveCamera()
   eye.layers.enable(1)
@@ -41,7 +42,9 @@ test('all mirrors see the moving head and neck while both driving eyes stay clea
         if (part.isMesh && camera.layers.test(part.layers) && !eye.layers.test(part.layers))
           reflected.push(part)
       })
-      assert.equal(reflected.length, 2)
+      assert.equal(reflected.length, 4)
+      assert.ok(reflected.some((part) => part.material.map === face))
+      assert.ok(reflected.some((part) => part.material.transparent))
       const helmet = reflected.find((part) => part.parent !== suit).parent
       assert.ok(helmet.position.equals(pose.position))
       assert.ok(helmet.quaternion.equals(pose.quaternion))
@@ -215,4 +218,27 @@ test('trigger drags each mirror from the lap and cannot press a pedal or steal a
     orientation.identity()
     views.reset()
   }
+})
+
+test('helmet follows a tracked turn, recoils into the harness and settles without moving the eye pose', () => {
+  const suit = new Object3D(), pose = new Object3D()
+  const move = torso(suit)
+  const car = { ax: 0, ay: 0, impactX: 0.9, impactZ: -2, hit: 1, landing: 0 }
+  const update = () => move(null, pose, car, 0, -0.4, 0, 1 / 72)
+  pose.position.set(0.06, -0.04, 0)
+  pose.rotation.y = 0.38
+  const head = suit.children.find((part) => part.isGroup && part.layers.isEnabled(3))
+  const original = pose.clone()
+  for (let i = 0; i < 6; i++) update()
+  assert.ok(head.position.x > pose.position.x && head.position.z < -0.02)
+  assert.ok(head.quaternion.angleTo(pose.quaternion) > 0.05)
+  assert.ok(pose.position.equals(original.position) && pose.quaternion.equals(original.quaternion))
+  car.hit = 0
+  pose.rotation.y = -0.73
+  for (let i = 0; i < 100; i++) update()
+  assert.ok(head.position.distanceTo(pose.position) < 0.001)
+  assert.ok(head.quaternion.angleTo(pose.quaternion) < 0.001)
+  car.landing = 1
+  update()
+  assert.ok(head.position.y < pose.position.y)
 })

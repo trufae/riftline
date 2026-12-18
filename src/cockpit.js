@@ -664,7 +664,7 @@ export function cockpit(rig) {
   const views = mirrors(eye, [seats, decks])
   const suit = group(eye)
   const legs = driver(suit)
-  const upper = torso(suit)
+  const upper = torso(suit, photo('balaclava'))
   const room = passthrough(eye)
   const dampers = suspension(views.mirror)
   const hud = panel(eye, 0, 0.018, -1.26, 0.74, 0.212, 1024)
@@ -748,7 +748,7 @@ export function cockpit(rig) {
       const real = settings.room && settings.roomBody
       suit.visible = !real
       hands(tracked, real && phase === 'race')
-      if (!real) upper(tracked, pose, c, wheel.rotation.z, mount.position.z, simTime)
+      if (!real) upper(tracked, pose, c, wheel.rotation.z, mount.position.z, simTime, dt, settings.motion)
       const preview = phase === 'ready' || race.time < 0
       const trigger = (i) => g?.hands[i].raw?.mirrorTrigger ? 0 : g?.hands[i].raw?.buttons?.[0]?.value || 0
       const brakeFoot = preview ? Math.max(input.pull || 0, trigger(0), input.pedalBrake || 0) : c.brake
