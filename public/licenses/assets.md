@@ -1,6 +1,6 @@
 # Riftline asset credits
 
-The panoramic photography and texture maps are [CC0 assets from Poly Haven](https://polyhaven.com/license). The game uses 4K versions of the tone-mapped panoramas and 1K material maps.
+The panoramas and material maps listed in the next two tables are [CC0 assets from Poly Haven](https://polyhaven.com/license). The game uses 4K versions of the tone-mapped panoramas and 1K material maps.
 
 | Source | Artist |
 | --- | --- |
@@ -26,6 +26,10 @@ The game uses [Three.js](three.txt) and the [Barlow](barlow.txt) and [Barlow Con
 | [Snow 02](https://polyhaven.com/a/snow_02), [Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate) | Rob Tuytel |
 | [Forest Ground 04](https://polyhaven.com/a/forest_ground_04) | Rob Tuytel and Rico Cilliers |
 | [Qwantani Night Pure Sky](https://polyhaven.com/a/qwantani_night_puresky), [Kloofendal 48d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | Greg Zaal and Jarod Guest |
+
+## Generated textures
+
+The built-in image generator produced the masked driver's face (`balaclava.jpg`), waterfront office windows (`harbor_offices.jpg`) and shuttered apartments (`ligurian_shutters.jpg`). The generation prompts are in `docs/driver-texture.md` and `docs/architecture-textures.md` in the source repository.
 
 ## Engine recordings
 

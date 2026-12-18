@@ -119,7 +119,9 @@ The Bison GT is selected by default. Each car has its own set of [recorded engin
 | Porto Sole | 2.42 km | Balconies, festival flags and lanterns over narrow streets | Bell towers and cicadas |
 | Ion District | 4.17 km | Neon chevrons, rail arches and a high-rise skyline | Electrical hum and passing traffic |
 | Frostwood Run | 3.82 km | Snowy pines, lit cabins and timber gates | Birdsong and rustling branches |
-| Sugar Rush | 4.49 km | Rainbow arches, gumdrops and giant doughnuts | Glass chimes and bubbles |
+| Sugar Rush | 4.49 km | Rainbow arches, gingerbread houses and giant doughnuts | Glass chimes and bubbles |
+
+See [all six circuits before and after the scenery update](docs/circuits.md) for matching views from the road and the real-world photo references.
 
 Select a circuit to preview it. You can change your selection while scenery loads, or press Start to join the grid as soon as the selected circuit is ready. In the browser, click or tap the garage to enable sound. The ambience crossfades when you change circuits, softens at speed and fades out on pause. Snow brings stronger gusts to any circuit.
 
