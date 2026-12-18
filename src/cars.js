@@ -563,6 +563,17 @@ export function vehicle(scene, id, hero = false) {
     chassis,
     color: paint.color,
     exterior: () => (exterior ??= decks(body, chassis)),
+    park() {
+      // The full-size car can come from a paused skid or jump. Let the
+      // suspension settle in the garage without repairing its bodywork.
+      shade.visible = true
+      body.rotation.set(0, 0, 0)
+      body.position.y = 0
+      for (const w of wheels) {
+        w.position.y = chassis.radius
+        w.rotation.y = 0
+      }
+    },
     update(c, dt, weather, track) {
       track.pose(c, root)
       shade.visible = !c.airborne

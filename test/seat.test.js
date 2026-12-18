@@ -219,3 +219,21 @@ test('seat panel sits 1.18 m away with laser drags and a reachable fingertip pla
   poke(275, 0.15)
   assert.equal(tracking.height, -1)
 })
+
+test('recentring on return from a walk does not turn a held B press into a second menu command', () => {
+  const tracking = new Tracking({})
+  const buttons = Array.from({ length: 6 }, () => ({ pressed: false }))
+  const held = [null, { p: new Vector3(0.3, -0.5, 0), buttons }]
+  const read = () => {
+    tracking.gestures.update(1 / 90, held)
+    return tracking.gestures.action
+  }
+  buttons[5].pressed = true
+  assert.equal(read(), 'menu')
+  tracking.center()
+  assert.equal(read(), '')
+  buttons[5].pressed = false
+  read()
+  buttons[5].pressed = true
+  assert.equal(read(), 'menu')
+})

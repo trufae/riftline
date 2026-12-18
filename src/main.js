@@ -428,6 +428,7 @@ function prepareCircuit() {
 }
 function park() {
   // Park beyond the line, with the panoramic view open above the bonnet.
+  showroom.park()
   showroom.root.scale.setScalar(1)
   const p = track.at(34, -1.47)
   showroom.root.position.set(p.x, p.y + p.bank * -1.47 + 0.019, p.z)
@@ -813,7 +814,7 @@ function rivals(center, dt, weather) {
   })
 }
 function walkView(frame, dt, g) {
-  walk.pinch = g.hands.every(h => h.raw?.pinched) ? walk.pinch + dt : 0
+  walk.pinch = g.hands.every((h) => h.raw?.pinched) ? walk.pinch + dt : 0
   if (walk.pinch > 0.8 || g.action === 'menu' || g.action === 'center')
     return endWalk(g.action === 'center' || outsideSeat(walk.head))
   if (walk.update(dt, frame.session.inputSources, tracking.pose, tracking.seat.position.y, [showroom, ...cars]))

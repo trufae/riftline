@@ -269,7 +269,11 @@ export class Tracking {
     this.turn = turn
     this.base = null
     this.body.reset()
+    // Keep the button edge across a change of origin. Holding B to return
+    // from a walk must not immediately dismiss Seat Fit as well.
+    const held = this.gestures.prevButtons
     this.gestures = new Gestures(this.height)
+    this.gestures.prevButtons = held
   }
   setHeight(cm) {
     const height = clamp(Math.round(cm), SEAT_MIN, SEAT_MAX)
