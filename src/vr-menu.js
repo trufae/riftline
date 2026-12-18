@@ -79,9 +79,11 @@ export function vrMenu(api) {
       p.dot.visible = false
     }
     const garage = mode === 'garage'
-    width = garage ? 0.588 : 0.306
+    // Keep the seat panel at the same angle and apparent size, 20 cm
+    // farther from the eyes. Hit testing uses this same transform.
+    width = garage ? 0.588 : 0.418
     panel.scale.setScalar(width)
-    panel.position.set(...(garage ? [-0.064, -0.119, -0.426] : [0.349, -0.044, -0.409]))
+    panel.position.set(...(garage ? [-0.064, -0.119, -0.426] : [0.478, -0.06, -0.561]))
     panel.rotation.set(garage ? -0.17 : -0.075, garage ? 0.14 : -0.67, 0, 'YXZ')
     panel.updateMatrix()
     inverse.copy(panel.matrix).invert()
