@@ -17,6 +17,7 @@ import {
   disposeScenery,
 } from './mesh.js'
 import { clayTiles, frontage, skyline, village } from './architecture.js'
+import { harborGlass } from './harbor-windows.js'
 import { conifers } from './conifers.js'
 import { details, harbor, meadow } from './scenery.js'
 import { daylight, snowfall } from './light.js'
@@ -282,7 +283,6 @@ function facade(city, rng) {
           c.fillStyle = g
           c.fillRect(x + 4, y + 2, sx - 6, sy - 15)
           c.fillStyle = '#0c152588'
-          c.fillRect(x + sx * 0.48, y + 4, 3, sy - 17)
           if (rng() < 0.62) c.fillRect(x + 4, y + 2, sx - 6, rng() * 21)
           c.fillRect(x + 6, y + sy * 0.58, sx * 0.33, 17)
           c.fillStyle = '#b9defa55'
@@ -353,7 +353,8 @@ function facade(city, rng) {
       }
   })
   img.wrapS = img.wrapT = T.RepeatWrapping
-  const material = windows(img, city ? 'city' : 'town')
+  if (city) return harborGlass(img, true)
+  const material = windows(img, 'town')
   material.vertexColors = true
   return material
 }
@@ -379,7 +380,7 @@ function* scenery(scene, track, halos, rock) {
   const plaster = photo('white_plaster_02_diff')
   const tiles = track.id === 2 ? photo('clay_roof_tiles_diff') : null
   const materials = {
-    windows: city || town ? frontage(city) : null,
+    windows: track.id === 1 ? harborGlass(photo('harbor_offices')) : city || town ? frontage(city) : null,
     alternate: !track.stunt && (city || town) ? facade(city, rng) : null,
     wall: new T.MeshLambertMaterial({ map: plaster, bumpMap: plaster, bumpScale: 0.61 }),
     roof: track.id === 0

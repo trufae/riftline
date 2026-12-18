@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, NoColorSpace, SRGBColorSpace, Texture, TextureLoader } from 'three'
-import { chaletRoof, clayTiles } from '../src/architecture.js'
+import { chaletRoof, clayTiles, facadeBlock } from '../src/architecture.js'
 import { bake } from '../src/mesh.js'
+import { harborGlass } from '../src/harbor-windows.js'
 
 test('both chalet slopes share one tile batch with the height map running uphill', (t) => {
   t.mock.method(TextureLoader.prototype, 'load', (url) => {
@@ -32,4 +33,26 @@ test('both chalet slopes share one tile batch with the height map running uphill
     }
   }
   assert.equal(eaves.size, 2)
+})
+
+test('Harbor windows keep whole bays and room dimensions on all four walls after batching', () => {
+  for (const paired of [false, true]) {
+    const root = new Group()
+    const glass = harborGlass(new Texture(), paired)
+    const [columns, rows] = paired ? [8, 16] : [16, 12]
+    const height = facadeBlock(root, glass, true, () => 0.4, 17.8, 33, 11.6, 0)
+    assert.equal(height, 3.3)
+    facadeBlock(root, glass, true, () => 0.65, 15, 23, 8, 0)
+    bake(root)
+    assert.equal(root.children.length, 1)
+    const { baySize, uv } = root.children[0].geometry.attributes
+    assert.equal(baySize.count, 48)
+    for (const j of [0, 4, 16, 20]) {
+      const across = Math.abs(uv.getX(j) - uv.getX(j + 1)) * columns
+      const up = Math.abs(uv.getY(j) - uv.getY(j + 2)) * rows
+      assert.ok(Math.abs(across - Math.round(across)) < 1e-5)
+      assert.ok(Math.abs(across * baySize.getX(j) - (j < 8 ? 11.6 : 17.8)) < 1e-5)
+      assert.ok(Math.abs(up * baySize.getY(j) - 33) < 1e-5)
+    }
+  }
 })

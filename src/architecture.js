@@ -60,18 +60,26 @@ export function facadeBlock(parent, material, city, rng, width, height, depth, b
   const colors = new Float32Array(uv.count * 3)
   const palette = city ? glass : plaster
   const tint = new T.Color(palette[Math.floor(rng() * palette.length)])
-  const bays = city ? 16 : 4,
-    floors = city ? 12 : 4
+  const grid = material.userData.grid
+  const [bays, floors] = grid ?? (city ? [16, 12] : [4, 4])
+  const sizes = grid && new Float32Array(uv.count * 2)
   const u = Math.floor(rng() * bays),
     v = Math.floor(rng() * floors)
-  const bay = city ? 1.25 + rng() * 0.55 : 2.45 + rng() * 0.59
+  const bay = city ? (1.25 + rng() * 0.55) * (16 / bays) : 2.45 + rng() * 0.59
   const rows = Math.max(1, Math.round(height / (city ? 3.42 : 3.13)))
   for (let j = 0; j < uv.count; j++) {
-    const cols = Math.round((j < 8 ? depth : width) / bay)
+    const span = j < 8 ? depth : width
+    const cols = Math.max(1, Math.round(span / bay))
+    if (sizes) {
+      sizes[2 * j] = span / cols
+      sizes[2 * j + 1] = height / rows
+    }
     uv.setXY(j, (u + uv.getX(j) * cols) / bays, (v + uv.getY(j) * rows) / floors)
     tint.toArray(colors, j * 3)
   }
   block.geometry.setAttribute('color', new T.BufferAttribute(colors, 3))
+  if (sizes) block.geometry.setAttribute('baySize', new T.BufferAttribute(sizes, 2))
+  return height / rows
 }
 
 // Glazed arches wrap the ground floor onto side streets. Reuse the same
@@ -98,7 +106,7 @@ export function skyline(parent, materials, rng) {
   const h = style === 2 ? 15 + rng() * 13 : 28 + rng() * 72
   const stone = style === 2 ? 0xb39973 : 0x273344
   const surface = style === 1 ? materials.alternate : materials.windows
-  facadeBlock(parent, surface, true, rng, w, h, d, 0)
+  const floor = facadeBlock(parent, surface, true, rng, w, h, d, 0)
   box(parent, stone, 0, -0.75, -d / 2, w + 0.6, 2.3, d + 0.6)
   box(parent, stone, 0, h, -d / 2, w + 0.6, 0.84, d + 0.6)
   box(parent, light, 0, h - 0.57, -d / 2, w + 0.3, 0.16, d + 0.3)
@@ -111,7 +119,7 @@ export function skyline(parent, materials, rng) {
   }
   box(parent, stone, 0, 4.63, 0.72, w + 0.8, 0.32, 2.46)
   if (style === 0 || style === 2) {
-    for (let y = 5; y < h; y += style === 2 ? 3.6 : 13.8) {
+    for (let y = floor * 2; y < h - 0.5; y += floor * (style === 2 ? 1 : 4)) {
       box(parent, stone, 0, y, -d / 2, w + 0.5, 0.41, d + 0.5)
       if (style === 2) box(parent, light, 0, y - 0.24, -d / 2, w + 0.31, 0.095, d + 0.31)
     }

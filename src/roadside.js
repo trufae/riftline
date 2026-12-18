@@ -7,7 +7,7 @@ function storefront(g, type, windows, material, signs, rng) {
   const color = type === 3 ? 0x1afaff : type === 2 ? 0xffba70 : 0x9adeff
   const h = type === 2 ? 3.14 * (2 + Math.floor(rng() * 4)) : 15 + rng() * 18
   // Keep the structural columns and upper storeys standing after a strike.
-  facadeBlock(g, windows, type !== 2, rng, 10.8, h, 6.5, 3.4)
+  const floor = facadeBlock(g, windows, type !== 2, rng, 10.8, h, 6.5, 3.4)
   box(g, type === 2 ? 0xbb694a : 0x354151, 0, h + 3.45, -3.25, 11.25, 0.4, 6.88)
   if (type === 2) {
     for (const side of [-1, 1]) {
@@ -22,7 +22,7 @@ function storefront(g, type, windows, material, signs, rng) {
         box(g, 0x192f44, side * 5.44, 1.66, -0.65 - j * 1.29, 0.08, 3.03, 1.16)
         box(g, light, side * 5.48, 3.03, -0.65 - j * 1.29, 0.06, 0.085, 1.16)
       }
-    for (let i = 8; i < h + 3.4; i += 8.6)
+    for (let i = type === 1 ? 3.4 + floor : 8; i < h + 3.3; i += type === 1 ? 3 * floor : 8.6)
       box(g, light, 0, i, -3.25, 10.93, 0.14, 6.67)
   }
   for (const x of [-5.1, 5.1]) box(g, material, x, 1.56, -3.28, 0.6, 3.98, 6.6)
