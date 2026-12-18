@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Group, Mesh, Vector3 } from 'three'
+import { Float32BufferAttribute, Group, Mesh, Vector3 } from 'three'
 import { roadRange } from '../src/road-range.js'
 import { conifers } from '../src/conifers.js'
 
@@ -97,4 +97,30 @@ test('smoke and debris skip draws and buffer uploads while the pool is empty', a
   tick(1.5, race, dry)
   assert.equal(particles.visible, false)
   assert.equal(attr.version, 1)
+})
+
+test('batch left and right rails without closing openings or mixing shadow settings', () => {
+  const group = new Group()
+  const left = new Mesh(),
+    right = new Mesh(),
+    wall = new Mesh()
+  group.add(left, right, wall)
+  for (const mesh of [left, right, wall]) {
+    mesh.material = left.material
+    mesh.geometry.setAttribute('position', new Float32BufferAttribute(new Float32Array(12), 3))
+    const offset = [0],
+      idx = []
+    for (let i = 0; i < 4; i++) {
+      if ((mesh === right ? 0 : 3) !== i) idx.push(i, i, i)
+      offset.push(idx.length)
+    }
+    mesh.geometry.setIndex(idx)
+    mesh.geometry.userData.offsets = offset
+  }
+  wall.castShadow = true
+  const draw = roadRange(group, { step: 100, count: 4 })
+  draw(0, 100)
+  assert.deepEqual(group.children, [left, wall])
+  const { start, count } = left.geometry.drawRange
+  assert.deepEqual(Array.from(left.geometry.index.array.slice(start, start + count)), [7, 7, 7, 0, 0, 0])
 })
