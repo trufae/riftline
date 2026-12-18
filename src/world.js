@@ -549,10 +549,10 @@ export function* buildWorld(scene, track) {
     },
     objects: roadsideProps.objects,
     update(s, center, time, weather, race, settings) {
-      const { wet, rain, snow, night } = weather
+      const { wet, rain, snow, night, ice } = weather
       const c = race?.player
       light.update(center, time, weather, settings)
-      lights(c || track.at(s, -1.47), rain, wet, race?.lights ?? (night ? 1 : 0), night, snow)
+      lights(c || track.at(s, -1.47), rain, wet, race?.lights ?? (night ? 1 : 0), night, snow, ice)
       flakes(center, time, snow, settings.particles)
       glowLights(settings.halos, weather)
       animate?.(time)
@@ -565,8 +565,8 @@ export function* buildWorld(scene, track) {
         if (groundMap) soil.bumpMap = soil.map = winter ? photo('snow_02_diff') : groundMap
       }
       tree.update(center, snow)
-      road.roughness = mix(0.96, 0.35, wet)
-      road.metalness = mix(0.04, 0.27, wet)
+      road.roughness = ice ? 0.19 : mix(0.96, 0.35, wet)
+      road.metalness = ice ? 0.24 : mix(0.04, 0.27, wet)
       road.color.setScalar(track.id === 5 ? 3.5 : 1.04 - 0.36 * wet)
       const limit = settings.distance ? (track.id === 0 ? 398 : 328) : 197
       for (const { part, s: mid } of chunks) {

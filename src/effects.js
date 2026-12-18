@@ -154,7 +154,7 @@ export function effects(scene) {
     }
     const driver = race.player
     if (dt === 0) return
-    const { wet, snow, night } = weather
+    const { wet, snow, night, ice = 0 } = weather
     for (let i = 0; i < count; i++) {
       if (life[i] <= 0) continue
       const k = i * 3,
@@ -189,8 +189,8 @@ export function effects(scene) {
       const edge = Math.abs(c.road.offset) > race.track.width - 1.42
       const slip = c.skid
       const spray = wet * speed * (1 - snow)
-      const loose = c.dirt * (1 - snow)
-      const dry = (1 - wet) * (1 - snow) * (1 - c.dirt)
+      const loose = c.dirt * (1 - snow) * (1 - ice)
+      const dry = (1 - wet) * (1 - snow) * (1 - c.dirt) * (1 - ice)
       for (let axle = 0; axle < 2; axle++) {
         const index = c.id * 2 + axle
         const scrub = axle ? c.rearSlip : c.frontSlip
@@ -213,10 +213,10 @@ export function effects(scene) {
       }
       burst(spray * 60 * dt, 1)
       burst(spray * 73 * dt, 5)
-      burst(snow * speed * 114 * dt, 3)
-      if (edge && snow < 0.25) burst(speed * dt * 51, 8)
+      burst((snow * 114 + ice * slip * 26) * speed * dt, 3)
+      if (edge && !ice && snow < 0.25) burst(speed * dt * 51, 8)
       if (edge || c.landing > 0)
-        burst((c.landing * 156 + (edge ? speed * 57 : 0)) * dt, snow > 0.28 ? 3 : wet > 0.5 ? 1 : 2)
+        burst((c.landing * 156 + (edge ? speed * 57 : 0)) * dt, ice || snow > 0.28 ? 3 : wet > 0.5 ? 1 : 2)
     }
     for (const a of Object.values(geometry.attributes)) a.needsUpdate = true
   }
@@ -256,6 +256,7 @@ export function illuminate(road, track) {
     power = { value: 0 },
     wetness = { value: 0 },
     frost = { value: 0 },
+    ice = { value: 0 },
     aggregate = { value: photo('asphalt_02_nor_gl', false) },
     grooves = { value: (rutMap ??= ruts()) },
     gravel = { value: photo('gravelly_sand_diff') },
@@ -264,7 +265,7 @@ export function illuminate(road, track) {
     powder = { value: photo('snow_02_diff') }
   road.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
-      driver: car, power, wetness, frost, salt, powder, gravel, stones, grooves, aggregate,
+      driver: car, power, wetness, frost, ice, salt, powder, gravel, stones, grooves, aggregate,
     })
     shader.vertexShader =
       'attribute float earth; varying vec3 surface; varying float along,soil;\n' +
@@ -276,7 +277,7 @@ export function illuminate(road, track) {
       `varying vec3 surface;
        varying float along,soil;
        uniform vec4 driver;
-       uniform float power,wetness,frost;
+       uniform float power,wetness,frost,ice;
        uniform sampler2D salt,powder,gravel,stones,grooves,aggregate;
       ` +
       shader.fragmentShader
@@ -323,6 +324,13 @@ export function illuminate(road, track) {
         }
         vec3 snowy=mix(texture2D(salt,vMapUv*1.5).rgb,texture2D(powder,vMapUv).rgb,clamp(.24+shoulder-packedTread*.53,0.,1.));
         diffuseColor.rgb=mix(diffuseColor.rgb,snowy,frost*(1.-packedTread*.56));
+        if(ice>0.){
+          float glaze=texture2D(salt,vMapUv*vec2(1.7,.45)).r;
+          vec3 frozen=vec3(.44,.67,.91)*(.28+.55*glaze);
+          diffuseColor.rgb=mix(diffuseColor.rgb,frozen,ice*(.52-.26*packedTread));
+          diffuseColor.rgb=mix(diffuseColor.rgb,snowy,ice*shoulder*.74);
+          relief*=.22;
+        }
       `,
         )
         .replace(
@@ -336,7 +344,7 @@ export function illuminate(road, track) {
           `
           #include <normal_fragment_maps>
           vec2 chipNormal=texture2D(aggregate,chipUV).xy*2.-1.;
-          normal=normalize(normal+tbn*vec3(chipNormal*detail*(1.-.92*frost)*1.12,0.));
+          normal=normalize(normal+tbn*vec3(chipNormal*detail*(1.-.92*frost)*(1.-.83*ice)*1.12,0.));
           if(earthMask>0.){
             vec3 grit=texture2D(stones,gravelUV).xyz*2.-1.;
             grit.xy*=mix(.91,.42,packedTread);
@@ -362,11 +370,12 @@ export function illuminate(road, track) {
         #include <opaque_fragment>`,
         )
   }
-  return (c, rain, wet, level, night, snow) => {
+  return (c, rain, wet, level, night, snow, frozen = 0) => {
     car.value.set(c.x, c.z, mod(c.s ?? 34, track.length), c.road?.offset ?? -1.47)
     frost.value = snow
+    ice.value = frozen
     power.value = level * (night ? 0.37 : 0.16) * (1 + rain * 0.34)
-    wetness.value = wet * (night ? 1 : 0.32)
+    wetness.value = (wet + frozen) * (night ? 1 : 0.32)
   }
 }
 

@@ -7,6 +7,7 @@ import { clamp, random } from './track.js'
 export function climate(mode, time, trackId = 0, period = 'Day') {
   const cycle = time * 0.048
   const night = period === 'Night'
+  const ice = Number(mode === 'Ice')
   const winter = mode === 'Dynamic' && (trackId === 0 || trackId === 4)
   const snow =
     mode === 'Snow'
@@ -32,13 +33,14 @@ export function climate(mode, time, trackId = 0, period = 'Day') {
   const mist =
     mode === 'Fog' ? 0.89 : mode === 'Dynamic' ? clamp(0.09 + 0.62 * Math.sin(cycle - 0.36), 0, 1) : 0
   return {
+    ice,
     wet,
     rain,
     mist,
     snow,
     period,
     night,
-    label: snow > 0.12 ? 'Snow' : rain > 0.26 ? 'Rain' : mist > 0.37 ? 'Fog' : wet > 0.33 ? 'Wet' : 'Dry',
+    label: ice ? 'Ice' : snow > 0.12 ? 'Snow' : rain > 0.26 ? 'Rain' : mist > 0.37 ? 'Fog' : wet > 0.33 ? 'Wet' : 'Dry',
   }
 }
 

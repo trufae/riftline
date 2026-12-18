@@ -1,4 +1,5 @@
 import { fleet } from './fleet.js'
+import { tires, tireGrip, treadLoss } from './setup.js'
 import { TimeTrial } from './time-trial.js'
 import { resetStunts, stuntStep } from './stunts.js'
 import { clamp, damp, mod, wrap, strike, shoulder, dirtAt } from './track.js'
@@ -20,6 +21,7 @@ const cross = (x, z, a, b) => x * b - z * a
 export class Car {
   constructor(track, id, model) {
     this.model = model
+    this.tires = tires[0]
     const { chassis, dynamics } = model
     this.wheelbase = chassis.axles[1] - chassis.axles[0]
     this.rear = this.wheelbase * dynamics.frontWeight
@@ -114,7 +116,7 @@ export class Car {
     this.autoDelay = 2
     return true
   }
-  drive(dt, c, wet, automatic, snow = 0) {
+  drive(dt, c, wet, automatic, snow = 0, ice = 0) {
     const sin = Math.sin(this.h),
       cos = Math.cos(this.h)
     let u = this.vx * sin - this.vz * cos,
@@ -165,8 +167,8 @@ export class Car {
     const rain = Math.max(0, wet - 0.6 * snow)
     const mu =
       this.model.grip *
-      (1.56 - 0.4 * rain - 0.86 * snow) *
-      (1 - 0.18 * this.dirt * (1 - snow)) *
+      tireGrip(this.tires, wet, snow, ice) *
+      (1 - 0.18 * this.dirt * (1 - snow) * (1 - ice)) *
       (Math.abs(this.road.offset) > this.trackWidth - 0.5 ? 0.72 : 1)
     // At speed, winding on more lock can just scrub the fronts. Keep small
     // corrections direct, then roll off the rack near the usable slip angle.
@@ -222,7 +224,8 @@ export class Car {
       (1 - 0.12 * this.drift * gas)
     const sideF = fyF * Math.cos(delta) + fxF * Math.sin(delta)
     const aero = drag * u * Math.abs(u) * (1 - 0.38 * this.draft)
-    const resistance = sign * (mass * G * (0.013 + this.dirt * 0.019) + (1 - gas) * this.rpm * 0.065)
+    const rollingLoss = 0.013 + this.dirt * 0.019 + treadLoss(this.tires, speed, wet, snow, ice)
+    const resistance = sign * (mass * G * rollingLoss + (1 - gas) * this.rpm * 0.065)
     // Turbo jets and the magnetic loop rails work independently of tire traction.
     // Taper the jet over the last 16 m/s so it settles smoothly at peak speed.
     const jet =
@@ -449,11 +452,10 @@ export function slipstream(c, field) {
 
 // Sample fixed points on the road so the suggested entry speed doesn't
 // fluctuate as the car moves. Allow room to react before the braking zone.
-export function cornerAdvice(c, track, wet, snow) {
+export function cornerAdvice(c, track, wet, snow = 0, ice = 0) {
   if (c.speed < 12 || c.airborne || c.loopPitch || Math.cos(c.h - c.road.h) < 0.6) return null
-  const rain = Math.max(0, wet - 0.6 * snow)
-  const grip = c.model.grip * (1 - 0.25 * rain - 0.55 * snow)
-  const decel = 9.5 * grip * (1 - 0.18 * c.dirt)
+  const grip = c.model.grip * tireGrip(c.tires, wet, snow, ice) / tires[0].dry
+  const decel = 9.5 * grip * (1 - 0.18 * c.dirt * (1 - snow) * (1 - ice))
   const horizon = clamp(c.speed * 1.7 + c.speed ** 2 / (2 * decel), 60, 350)
   let urgent = Infinity,
     entry,
@@ -463,7 +465,7 @@ export function cornerAdvice(c, track, wet, snow) {
     const { curve } = track.nodes[mod(i, track.count)]
     if (Math.abs(curve) < 0.003) continue
     const distance = i * track.step - c.s
-    const surface = 1 - 0.18 * dirtAt(track, i * track.step) * (1 - snow)
+    const surface = 1 - 0.18 * dirtAt(track, i * track.step) * (1 - snow) * (1 - ice)
     const target = (10.4 * grip * surface) / Math.abs(curve)
     if (target >= (c.speed - 1) ** 2) continue
     const margin = distance - (c.speed ** 2 - target) / (2 * decel)
@@ -477,10 +479,11 @@ export function cornerAdvice(c, track, wet, snow) {
   return { direction, speed: Math.round((entry * 3.6) / 5) * 5, brake: urgent < c.speed * 0.58 }
 }
 
-function cornerSpeed(c, track, wet, snow, pace, driver) {
-  const grip = c.model.grip * (1 - 0.19 * wet - 0.48 * snow)
+function cornerSpeed(c, track, wet, snow, ice, pace, driver) {
+  const traction = tireGrip(c.tires, wet, snow, ice) / tires[0].dry
+  const grip = c.model.grip * traction
   const lateral = (driver?.lateral ?? 9.6) * pace ** 2 * grip
-  const decel = (driver?.decel ?? 9.2) * (1 - 0.31 * wet - 0.38 * snow)
+  const decel = (driver?.decel ?? 9.2) * traction
   // Give the player time to turn in after braking, even on a fast approach.
   const margin = driver?.margin ?? clamp(c.speed * 0.55, 13, 30)
   let target = Infinity
@@ -490,7 +493,7 @@ function cornerSpeed(c, track, wet, snow, pace, driver) {
   for (let i = start; i * track.step < c.s + 265; i += 3) {
     const bend = Math.abs(track.nodes[mod(i, track.count)].curve)
     if (bend < 0.001) continue
-    const surface = 1 - 0.14 * dirtAt(track, i * track.step) * (1 - snow)
+    const surface = 1 - 0.14 * dirtAt(track, i * track.step) * (1 - snow) * (1 - ice)
     const distance = Math.max(0, i * track.step - c.s - margin)
     target = Math.min(target, (lateral * surface) / bend + 2 * decel * distance)
   }
@@ -504,13 +507,13 @@ function tightTurn(c, input) {
   return lock ** 3 * Math.min(1, c.turnDemand - 1, (c.speed - 10) / 6)
 }
 
-function pilot(c, field, track, wet, dt, snow, pace) {
+function pilot(c, field, track, wet, dt, snow, ice, pace) {
   const driver = drivers[c.id - 1]
   const v = Math.max(0, c.speed),
     lead = 9 + v * 0.47
   const apex = clamp(track.at(c.s + lead).curve * 58, -1.6, 1.6)
   let lane = Math.sign(c.lane) * 1.8 + apex
-  let target = Math.min(driver.speed * pace, cornerSpeed(c, track, wet, snow, pace, driver))
+  let target = Math.min(driver.speed * pace, cornerSpeed(c, track, wet, snow, ice, pace, driver))
   for (const other of field) {
     if (other === c) continue
     const ahead = mod(other.s - c.s + track.length * 0.5, track.length) - track.length * 0.5
@@ -588,21 +591,21 @@ export class Race {
     car.place(this.track, s, 0)
     this.advice = null
   }
-  tick(dt, input, wet, snow = 0) {
+  tick(dt, input, wet, snow = 0, ice = 0) {
     if (this.player.finished) return
     this.time += dt
     if (this.time < 0) return
     const len = this.track.length
     if (this.time >= this.nextAdvice) {
-      this.advice = cornerAdvice(this.player, this.track, wet, snow)
+      this.advice = cornerAdvice(this.player, this.track, wet, snow, ice)
       this.nextAdvice = this.time + 0.1
     }
     for (const c of this.cars) c.draft = slipstream(c, this.cars)
     for (const c of this.cars) {
       const ai = c !== this.player
-      let cmd = ai ? pilot(c, this.cars, this.track, wet, dt, snow, this.level.pace) : input
+      let cmd = ai ? pilot(c, this.cars, this.track, wet, dt, snow, ice, this.level.pace) : input
       if (!ai && this.level.assist && c.speed > 10 && !c.loopPitch && !c.driftSide && !input.hand) {
-        const excess = c.speed - cornerSpeed(c, this.track, wet, snow, this.level.assist)
+        const excess = c.speed - cornerSpeed(c, this.track, wet, snow, ice, this.level.assist)
         const tight = tightTurn(c, input)
         if (excess > -1 || tight > 0) {
           const brake = clamp(Math.max(excess * 0.27, (tight - 0.5) * 0.2), 0, 0.94)
@@ -611,7 +614,7 @@ export class Race {
         }
       }
       c.dirt = dirtAt(this.track, c.s)
-      c.drive(dt, cmd, wet, ai || this.auto, snow)
+      c.drive(dt, cmd, wet, ai || this.auto, snow, ice)
     }
     for (let i = 0; i < this.cars.length; i++) {
       const c = this.cars[i]

@@ -786,7 +786,7 @@ function gameplay(frame, dt) {
     while (acc >= STEP) {
       input.shift = queuedShift
       queuedShift = 0
-      race.tick(STEP, input, weather.wet, weather.snow)
+      race.tick(STEP, input, weather.wet, weather.snow, weather.ice)
       acc -= STEP
     }
     if (race.trial && previousTrace !== race.trial.trace) {
