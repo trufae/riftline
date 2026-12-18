@@ -42,6 +42,8 @@ export function roadRange(group, track) {
   const count = track.count
   batchStrips(group, count)
   const max = Math.min(Math.ceil(1170 / track.step), count)
+  const entry = track.loop && Math.floor(track.loop.start / track.step)
+  const exit = track.loop && Math.ceil(track.loop.end / track.step)
   const strips = group.children.map(({ geometry }) => {
     const source = geometry.index.array
     // A shoulder, gravel marking or stunt loop can skip a different
@@ -50,9 +52,10 @@ export function roadRange(group, track) {
     const length = source.length
     const stride = length / count
     const at = offsets ? (n) => offsets[n] : (n) => n * stride
-    const index = new source.constructor(source.length + at(max))
+    const prefix = at(Math.max(max, exit ?? 0))
+    const index = new source.constructor(length + prefix)
     index.set(source)
-    index.set(source.subarray(0, at(max)), source.length)
+    index.set(source.subarray(0, prefix), length)
     geometry.setIndex(new BufferAttribute(index, 1))
     return (start, end) => {
       const first = at(start)
@@ -64,10 +67,19 @@ export function roadRange(group, track) {
     span = -1
   return (s, distance) => {
     const radius = Math.min(Math.floor(max / 2), Math.ceil(distance / track.step))
-    const start = mod(Math.floor(s / track.step) - radius, count)
+    let start = mod(Math.floor(s / track.step) - radius, count)
     if (start === previous && span === radius) return
     previous = start
     span = radius
-    for (const draw of strips) draw(start, start + radius * 2)
+    let end = start + radius * 2
+    // The top of a loop can be just overhead while its exit is hundreds
+    // of metres ahead along the centreline. Don't cut either end of the
+    // visible strip inside an inversion, even at reduced draw distance.
+    if (track.loop) {
+      if (start > entry && start < exit) start = entry
+      const last = end % count
+      if (last > entry && last < exit) end += exit - last
+    }
+    for (const draw of strips) draw(start, end)
   }
 }

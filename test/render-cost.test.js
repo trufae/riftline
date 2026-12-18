@@ -124,3 +124,17 @@ test('batch left and right rails without closing openings or mixing shadow setti
   const { start, count } = left.geometry.drawRange
   assert.deepEqual(Array.from(left.geometry.index.array.slice(start, start + count)), [7, 7, 7, 0, 0, 0])
 })
+
+test('short views and mirror captures include both halves of a visible loop across the grid seam', () => {
+  const group = new Group()
+  const road = new Mesh()
+  group.add(road)
+  road.geometry.setIndex(Array.from({ length: 200 }, (_, i) => [i, i, i]).flat())
+  const draw = roadRange(group, { step: 10, count: 200, loop: { start: 250, end: 485 } })
+  for (const s of [0, 1980, 620, 740]) {
+    draw(s, 275)
+    const { start, count } = road.geometry.drawRange
+    const visible = new Set(road.geometry.index.array.slice(start, start + count))
+    for (let i = 25; i <= 48; i++) assert.ok(visible.has(i), 'sample ' + i + ' at ' + s)
+  }
+})
