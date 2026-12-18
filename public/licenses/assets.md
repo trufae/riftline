@@ -13,7 +13,7 @@ The panoramas and material maps listed in the next two tables are [CC0 assets fr
 | [Grass Ground](https://polyhaven.com/a/grass_ground) | Charlotte Baglioni |
 | [Rock Face](https://polyhaven.com/a/rock_face) | Greg Zaal and Dario Barresi |
 | [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004) | Dario Barresi and Charlotte Baglioni |
-| [Clay Roof Tiles](https://polyhaven.com/a/clay_roof_tiles) | Amal Kumar |
+| [Clay Roof Tiles](https://polyhaven.com/a/clay_roof_tiles) (color and displacement) | Amal Kumar |
 
 The game uses [Three.js](three.txt) and the [Barlow](barlow.txt) and [Barlow Condensed](barlow-condensed.txt) fonts. Their licenses accompany this file.
 

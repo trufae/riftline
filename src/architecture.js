@@ -1,6 +1,42 @@
 import * as T from 'three'
 import { box, cyl, glow, group, mesh, photo, plane } from './mesh.js'
 
+export function clayTiles() {
+  return new T.MeshStandardMaterial({
+    map: photo('clay_roof_tiles_diff'),
+    bumpMap: photo('clay_roof_tiles_disp', false),
+    bumpScale: 0.105,
+    roughness: 0.79,
+    color: new T.Color().setRGB(1.42, 1.14, 1.03),
+  })
+}
+
+export function chaletRoof(parent, tiles, eave, trim) {
+  const pitch = 0.55
+  for (const side of [-1, 1]) {
+    const wing = group(parent, side * 2.24, eave + 1.08, 0)
+    wing.rotation.z = -side * pitch
+    // Keep the wood underneath separate from the weathered tile surface.
+    box(wing, trim, 0, -0.06, 0, 5.46, 0.21, 7.26)
+    const face = plane(wing, tiles, 0, 0.17, 0, 7.34, 5.48)
+    // U follows the ridge, V points uphill on both sides. Set the repeats
+    // on the mesh so the shared colour and height textures stay in register.
+    face.rotation.set(-Math.PI / 2, 0, side * Math.PI / 2)
+    const uv = face.geometry.attributes.uv
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.6, uv.getY(i) * 1.2)
+    for (const end of [-1, 1])
+      box(wing, trim, 0, -0.016, end * 3.6, 5.48, 0.34, 0.13)
+    box(wing, 0x883f27, side * 2.697, 0.1, 0, 0.085, 0.13, 7.32)
+    // Exposed rafter tails and a metal gutter break up the eave from below.
+    for (let i = -4; i <= 4; i++)
+      box(wing, 0x553321, side * 2.21, -0.257, i * 0.8, 0.94, 0.2, 0.13)
+    cyl(wing, 0x514b45, side * 2.79, 0.016, 0, 0.092, 0.092, 7.46, 8).rotation.x = Math.PI / 2
+  }
+  const ridge = eave + 1.08 + 2.24 * Math.tan(pitch) + 0.17 / Math.cos(pitch)
+  for (let i = -7; i <= 7; i++)
+    cyl(parent, i % 3 ? 0x9b492b : 0x894026, 0, ridge, i * 0.49, 0.147, 0.108, 0.53, 8).rotation.x = Math.PI / 2
+}
+
 // All buildings in a street share the same two maps. Vary paint, number
 // of bays and starting floor in the geometry so the blocks can still batch.
 export function frontage(city) {

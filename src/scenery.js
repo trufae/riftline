@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { box, cyl, geometry, glow, group, mesh, plane, rod, V } from './mesh.js'
 import { random, shoulder } from './track.js'
+import { chaletRoof } from './architecture.js'
 
 // A tile of random slopes. Filtering the tile also smooths distant wavelets
 // in the mirrors, where subpixel highlights would otherwise shimmer.
@@ -98,10 +99,17 @@ function festa(g, width) {
   }
 }
 
-function chalet(g, winter, tall) {
+function chalet(g, winter, tall, tiles) {
   const timber = winter ? 0x9d3326 : 0x68412a
   const trim = winter ? 0xfff6df : 0x442f29
   const eave = tall ? 5.95 : 3.65
+  function windowAt(wall, x, y) {
+    box(wall, trim, x, y, 0.08, 1.84, 1.68, 0.16)
+    box(wall, glow(winter ? 0xffcf78 : 0x664a32), x, y, 0.17, 1.53, 1.4, 0.08)
+    box(wall, trim, x, y, 0.23, 1.58, 0.085, 0.09)
+    box(wall, trim, x, y, 0.23, 0.085, 1.4, 0.09)
+    box(wall, trim, x, y - 0.8, 0.24, 2, 0.16, 0.37)
+  }
   box(g, timber, 0, eave / 2 - 0.4, 0, 7.8, eave + 0.8, 5.6)
   // Siding, stone base and recessed loft under the overhanging pitched roof.
   box(g, winter ? 0xb7af9c : 0xede2bc, 0, 0.47, 0, 7.92, 1.8, 5.73)
@@ -109,23 +117,29 @@ function chalet(g, winter, tall) {
     if (winter) box(g, 0x72241a, i * 0.37, eave / 2, 0, 0.043, eave, 5.69)
     else box(g, 0x492c1b, 0, 1.42 + (i + 10) * (eave - 1.42) / 20, 0, 7.87, 0.026, 5.67)
   }
+  if (!winter) chaletRoof(g, tiles, eave, trim)
+  const front = group(g, 0, 0, 2.8)
   for (const s of [-1, 1]) {
     const end = group(g, 0, eave, s * 2.8)
     end.rotation.y = s === 1 ? 0 : Math.PI
     mesh(end, geometry([-3.9,0,0, 3.9,0,0, 0,2.4,0], [0,0,1,0,0.5,1], [0,1,2]), timber)
     box(end, trim, 0, 0.69, 0.04, 1.22, 1.1, 0.12)
     box(end, 0x343338, 0, 0.69, 0.115, 0.98, 0.87, 0.04)
-    const roof = box(g, winter ? 0xe9f3ff : 0x8e4632, s * 2.24, eave + 1.08, 0, 5.48, 0.34, 7.3)
-    roof.rotation.z = -s * 0.55
-    box(g, trim, s * 2.24, eave + 1.02, 3.65, 5.48, 0.24, 0.21).rotation.z = roof.rotation.z
+    const side = group(g, s * 3.9, 0, 0)
+    side.rotation.y = s * Math.PI / 2
+    if (winter) {
+      const roof = box(g, 0xe9f3ff, s * 2.24, eave + 1.08, 0, 5.48, 0.34, 7.3)
+      roof.rotation.z = -s * 0.55
+      box(g, trim, s * 2.24, eave + 1.02, 3.65, 5.48, 0.24, 0.21).rotation.z = roof.rotation.z
+    } else {
+      const joint = V(2.44, eave - 0.87, 0.17)
+      rod(side, 0x514b45, V(2.44, eave - 0.37, 0.73), joint, 0.069, 7)
+      rod(side, 0x514b45, joint, V(2.44, 0.12, 0.17), 0.069, 7)
+    }
     box(g, trim, s * 3.82, eave / 2, 0, 0.25, eave + 0.22, 5.89)
     for (const y of tall ? [1.84, 4.52] : [1.84]) {
-      const x = s * 2.22
-      box(g, trim, x, y, 2.88, 1.84, 1.68, 0.16)
-      box(g, glow(winter ? 0xffcf78 : 0x664a32), x, y, 2.97, 1.53, 1.4, 0.08)
-      box(g, trim, x, y, 3.03, 1.58, 0.085, 0.09)
-      box(g, trim, x, y, 3.03, 0.085, 1.4, 0.09)
-      box(g, trim, x, y - 0.8, 3.04, 2, 0.16, 0.37)
+      windowAt(front, s * 2.22, y)
+      if (!winter) for (const x of [-1.18, 1.18]) windowAt(side, x, y)
     }
   }
   if (tall) {
@@ -275,7 +289,7 @@ export function meadow() {
   }
 }
 
-export function details(track, start, end, side, anchor, stone) {
+export function details(track, start, end, side, anchor, stone, tiles) {
   const w = track.width
   const rng = random(track.seed * 471 + start + side)
   const near = (s) => !shoulder(track, s, side) && track.at(s).curve * side < 0.027
@@ -324,7 +338,7 @@ export function details(track, start, end, side, anchor, stone) {
     if (s < end && (start % 224 === 0 || winter && side < 0) && near(s)) {
       const g = anchor(s, w + 8.2, -0.23)
       g.rotateY(-side * 1.08)
-      chalet(g, winter, (start % 448 === 0) === (side > 0))
+      chalet(g, winter, (start % 448 === 0) === (side > 0), tiles)
     }
   } else if (track.id === 1 && side === 1 && start % 560 === 0 && end - start > 70) {
     crane(anchor(start + 24, w + 26))

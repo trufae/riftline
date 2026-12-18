@@ -16,7 +16,7 @@ import {
   bake,
   disposeScenery,
 } from './mesh.js'
-import { frontage, skyline, village } from './architecture.js'
+import { clayTiles, frontage, skyline, village } from './architecture.js'
 import { conifers } from './conifers.js'
 import { details, harbor, meadow } from './scenery.js'
 import { daylight, snowfall } from './light.js'
@@ -376,12 +376,15 @@ function* scenery(scene, track, halos, rock) {
   const tree = conifers()
   const grass = track.id === 0 || track.id === 4 ? meadow() : null
   const signals = [-1, 1].map((s) => banner(s > 0 ? '❯' : '❮', '#ffb816', '#101116', 128))
-  const plaster = photo('white_plaster_02_diff'), tiles = photo('clay_roof_tiles_diff')
+  const plaster = photo('white_plaster_02_diff')
+  const tiles = track.id === 2 ? photo('clay_roof_tiles_diff') : null
   const materials = {
     windows: city || town ? frontage(city) : null,
     alternate: !track.stunt && (city || town) ? facade(city, rng) : null,
     wall: new T.MeshLambertMaterial({ map: plaster, bumpMap: plaster, bumpScale: 0.61 }),
-    roof: new T.MeshLambertMaterial({ map: tiles, bumpMap: tiles, bumpScale: 1.24 }),
+    roof: track.id === 0
+      ? clayTiles()
+      : tiles && new T.MeshLambertMaterial({ map: tiles, bumpMap: tiles, bumpScale: 1.24 }),
     signs: (city
       ? ['N O V A', 'R I F T L I N E', 'H A R B O R', 'E L E K T R A']
       : ['CAFFÈ', 'AL SOLE', 'PANETTERIA', 'VINI']
@@ -424,7 +427,7 @@ function* scenery(scene, track, halos, rock) {
           box(post, glow(city ? 0xbfe9ff : 0xffe6b1), -side * 2.35, H + 0.219, 0, 0.84, 0.05, 0.39)
         }
       }
-      details(track, start, end, side, anchor, rock)
+      details(track, start, end, side, anchor, rock, materials.roof)
       if (track.stunt) continue
       if (city || town) {
         for (let s = start + (city ? 14 : 7); s < end; s += city ? 28 : 14) {
