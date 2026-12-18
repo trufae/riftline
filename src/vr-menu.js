@@ -64,7 +64,8 @@ export function vrMenu(api) {
     return { dot, down: true }
   })
   const matrix = new T.Matrix4(),
-    inverse = new T.Matrix4(),
+    laser = new T.Matrix4(),
+    shift = new T.Matrix4(),
     ray = new T.Ray(),
     point = V()
   function show(next, parent) {
@@ -86,21 +87,26 @@ export function vrMenu(api) {
     const garage = mode === 'garage'
     // At this distance the console and hanging charm cross the panel.
     panel.material.depthTest = garage
-    // At 74 cm a slight downward tilt keeps the top of the panel clear of
-    // the rear-view mirror even at the highest seat position.
     width = garage ? 0.588 : 0.418
-    panel.scale.setScalar(width)
-    panel.position.set(...(garage ? [-0.064, -0.119, -0.426] : [0.457, -0.22, -0.538]))
     panel.rotation.set(garage ? -0.17 : -0.30, garage ? 0.14 : -0.70, 0, 'YXZ')
     positionPanel()
   }
   // The seat carries both the viewer and the panel. Keep its hit plane
   // aligned with the controller and fingertip as the cabin moves below it.
   function positionPanel() {
-    panel.position.y = (mode === 'garage' ? -0.119 : -0.22) + api.tracking.height / 100
+    // Scale around the seated eye to preserve the angle and text size at
+    // 1.18 m. A fingertip crosses a smaller copy of the panel at 59 cm.
+    const garage = mode === 'garage'
+    const distance = garage ? 1 : 1.6
+    const lift = api.tracking.height / 100
+    if (garage) panel.position.set(-0.064, -0.119, -0.426)
+    else panel.position.set(0.457, -0.22, -0.538).multiplyScalar(distance)
+    panel.position.y += lift
+    panel.scale.setScalar(width * distance)
     panel.updateMatrix()
-    inverse.copy(panel.matrix).invert()
-    matrix.copy(inverse).premultiply(new T.Matrix4().makeScale(width, width, width))
+    laser.makeScale(width, width, width).multiply(matrix.copy(panel.matrix).invert())
+    matrix.copy(laser)
+    if (!garage) matrix.multiply(shift.makeScale(2, 2, 2).setPosition(0, -lift, 0))
   }
   function rect(x, y, w, h, fill, border, r = 15) {
     ctx.beginPath()
@@ -491,8 +497,8 @@ export function vrMenu(api) {
   }
   function project(s) {
     if (!s.ray) return
-    ray.origin.copy(s.ray.position).applyMatrix4(matrix)
-    ray.direction.set(0, 0, -1).applyQuaternion(s.ray.orientation).transformDirection(matrix)
+    ray.origin.copy(s.ray.position).applyMatrix4(laser)
+    ray.direction.set(0, 0, -1).applyQuaternion(s.ray.orientation).transformDirection(laser)
     if (ray.origin.z < 0 || ray.direction.z > -0.06) return
     ray.at(-ray.origin.z / ray.direction.z, point)
     return true

@@ -4,7 +4,7 @@
 
 Sit back and choose **Recenter seat**. On the right, point at the orange slider under **Seat height**, hold the trigger and drag vertically. With tracked hands, pinch and drag, touch the slider or reach down to the grooved orange handle beside your left hip. Grab it with your left hand and lift or lower it. Your view rises as you drag up and falls as you drag down.
 
-The cockpit panel sits about 74 cm from the calibrated eye position. Both controls change and save the height immediately in 1 cm steps. The panel moves with the seat so you can keep pointing at the slider.
+The cockpit panel sits about 1.18 m from the calibrated eye position. Aim a controller at the visible panel, or reach about 59 cm toward a button and watch the white fingertip cursor. Both seat controls change and save the height immediately in 1 cm steps. The panel moves with the seat so you can keep pointing at the slider.
 
 | Seat fit | Left seat handle |
 | --- | --- |

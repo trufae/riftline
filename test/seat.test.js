@@ -142,7 +142,7 @@ test('left handle raises the driver live without feeding lift back into the next
   assert.equal(tracking.gestures.height, 2)
 })
 
-test('seat panel is 74 cm away and accepts trigger, pinch and fingertip drags beyond the rail', (t) => {
+test('seat panel sits 1.18 m away with laser drags and a reachable fingertip plane', (t) => {
   const ctx = new Proxy({}, { get: (o, k) => o[k] ?? (() => {}) })
   globalThis.document = {
     createElement: () => ({ getContext: () => ctx }),
@@ -170,25 +170,27 @@ test('seat panel is 74 cm away and accepts trigger, pinch and fingertip drags be
   const camera = new Object3D()
   tracking.mount(eye, camera)
   const eyeHeight = () => camera.getWorldPosition(new Vector3()).y
-  assert.ok(Math.abs(screen.position.distanceTo(tracking.seat.position) - 0.74) < 0.005)
+  assert.ok(Math.abs(screen.position.distanceTo(tracking.seat.position) - 1.18) < 0.005)
   const pos = (y, z = 0) => new Vector3((319 - 600) / 1200, (432 - y) / 1200, z).applyMatrix4(screen.matrix)
   const read = (sample) => {
     g.hands[1].raw = sample
     panel.update(g, 0.32)
   }
-  const aim = (y, down, pinch = false) =>
+  const aim = (y, down, pinch = false) => {
+    const position = tracking.seat.position.clone().add(new Vector3(0.24, -0.31, -0.14))
     read({
-      p: tracking.seat.position.clone(),
+      p: position,
       pinched: down && pinch,
       buttons: [{ pressed: down && !pinch }],
       ray: {
-        position: tracking.seat.position.clone(),
+        position,
         orientation: new Quaternion().setFromUnitVectors(
           new Vector3(0, 0, -1),
-          pos(y).sub(tracking.seat.position).normalize(),
+          pos(y).sub(position).normalize(),
         ),
       },
     })
+  }
   aim(250, false)
   const start = eyeHeight()
   aim(250, true)
@@ -205,7 +207,11 @@ test('seat panel is 74 cm away and accepts trigger, pinch and fingertip drags be
   assert.equal(eyeHeight(), -0.16)
   aim(404, false, true)
   assert.equal(tracking.height, -16)
-  const poke = (y, z) => read({ p: pos(y, z), tips: [pos(y, z)] })
+  const poke = (y, z) => {
+    const p = pos(y, z).lerp(tracking.seat.position, 0.5)
+    assert.ok(p.distanceTo(tracking.seat.position) < 0.65)
+    read({ p, tips: [p] })
+  }
   poke(302, 0.15)
   poke(302, -0.02)
   poke(275, 0)
