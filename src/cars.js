@@ -195,7 +195,7 @@ function tire(parent, x, z, hero, chassis) {
   const race = chassis.race
   const lip = style === 'classic' ? 0.212 : style === 'rally' ? 0.231 : 0.256
   const width = 0.136,
-    ring = hero ? 52 : 24
+    ring = hero ? 52 : 20
   const rubberMap = hero ? tireFinish('Road').tread : mat(rubber)
   // Rounded shoulders and a recessed barrel give the rim actual depth.
   const contour = [
@@ -211,8 +211,9 @@ function tire(parent, x, z, hero, chassis) {
     [lip, -0.133],
     [lip, 0.127],
   ]
+  const profile = hero ? contour : [contour[0], contour[2], contour[5], contour[6], contour[9], contour[10]]
   const rubberSkin = new T.LatheGeometry(
-    contour.reverse().map(([x, y]) => new T.Vector2(x, y)),
+    profile.reverse().map(([x, y]) => new T.Vector2(x, y)),
     ring,
   )
   // Map the tread across the contact width, independently of how many
@@ -239,7 +240,7 @@ function tire(parent, x, z, hero, chassis) {
   const spokesMat = hero
     ? new T.MeshStandardMaterial({ color: metal, metalness: 0.67, roughness: 0.288 })
     : mat(metal)
-  const rim = torus(hub, spokesMat, 0, width, 0, lip, 0.011, ring)
+  const rim = mesh(hub, new T.TorusGeometry(lip, 0.011, hero ? 10 : 5, ring), spokesMat, 0, width, 0)
   rim.rotation.x = Math.PI / 2
   if (hero) torus(hub, alloys, 0, width + 0.009, 0, lip + 0.004, 0.0028, ring).rotation.x = Math.PI / 2
   for (let i = 0; i < spokes; i++) {
@@ -284,8 +285,9 @@ function tire(parent, x, z, hero, chassis) {
         style === 'race' ? 0.011 : 0.015,
       )
   }
-  cyl(hub, dark, 0, 0.138, 0, 0.061, 0.071, 0.037, 32)
-  cyl(hub, race ? 0xd89843 : alloys, 0, 0.163, 0, 0.027, 0.027, 0.019, race ? 6 : 20)
+  // Rival wheels use one vertex-colour batch for all rotating parts.
+  cyl(hub, hero ? dark : 0x202129, 0, 0.138, 0, 0.061, 0.071, 0.037, hero ? 32 : 12)
+  cyl(hub, race ? 0xd89843 : hero ? alloys : 0xb5b7bd, 0, 0.163, 0, 0.027, 0.027, 0.019, race ? 6 : hero ? 20 : 10)
   if (hero && !race)
     for (let i = 0; i < 5; i++) {
       const t = i * Math.PI * 0.4
@@ -544,9 +546,10 @@ export function vehicle(scene, id, hero = false) {
   shade.rotation.x = -Math.PI / 2
   const flare = picture(aura, { depthWrite: false, transparent: true, blending: T.AdditiveBlending })
   const glowRoad = flare.clone()
+  const lights = group(root)
   for (const s of [-1, 1]) {
-    plane(root, flare, s * chassis.tail[0], chassis.tail[1], chassis.tail[2], 0.84, 0.32)
-    plane(root, glowRoad, s * 0.644, 0.032, 2.9, 0.7, 3.4).rotation.x = -Math.PI / 2
+    plane(lights, flare, s * chassis.tail[0], chassis.tail[1], chassis.tail[2], 0.84, 0.32)
+    plane(lights, glowRoad, s * 0.644, 0.032, 2.9, 0.7, 3.4).rotation.x = -Math.PI / 2
   }
   const beamMap = texture(128, 256, (c, w, h) => {
     const g = c.createRadialGradient(w / 2, h * 0.67, 0, w / 2, h * 0.67, 67)
@@ -562,16 +565,19 @@ export function vehicle(scene, id, hero = false) {
     blending: T.AdditiveBlending,
   })
   for (const s of [-1, 1]) {
-    plane(root, beam, s * 0.82, 0.046, -6.9, 4.23, 13.3).rotation.x = -Math.PI * 0.5
+    plane(lights, beam, s * 0.82, 0.046, -6.9, 4.23, 13.3).rotation.x = -Math.PI * 0.5
     const [x, y, z] = chassis.lamps
-    plane(root, beam, s * x, y, z, 0.726, 0.417).rotation.y = Math.PI
+    plane(lights, beam, s * x, y, z, 0.726, 0.417).rotation.y = Math.PI
   }
+  bake(lights)
   const paintLights = (braking, wet, night = false) => {
     head.color.setHex(night ? 0xe5faff : 0xbfcbd9)
     beam.opacity = night ? 0.8 : wet * 0.14
     tail.color.setHex(braking ? 0xff7350 : 0xff3220)
     flare.opacity = braking ? 0.86 : 0.33
     glowRoad.opacity = wet * (braking ? 0.85 : 0.43)
+    beam.visible = beam.opacity > 0.001
+    glowRoad.visible = glowRoad.opacity > 0.001
   }
   paintLights(false, 0)
   let fitted = hero && tireFinish('Road')

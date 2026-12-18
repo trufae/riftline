@@ -269,6 +269,7 @@ export function reflections() {
           face = 0
           write = 1 - write
         }
+        return true
       } finally {
         renderer.setRenderTarget(prev)
         world.capture(false)

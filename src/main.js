@@ -959,15 +959,18 @@ function gameplay(frame, dt) {
   audio.v8 = settings.v8
   audio.ambience?.(track.id, weather, c.speed, audio.enabled && (phase === 'race' || phase === 'ready'))
   audio.update(race, weather, phase === 'race')
-  reflected.update(renderer, scene, rig, world, cars, race, settings, weather.wet, frameCount)
-  world.capture(true)
+  const captured = reflected.update(renderer, scene, rig, world, cars, race, settings, weather.wet, frameCount)
+  // Spread the two offscreen views over separate frames. The mirror
+  // controller still refreshes immediately during a drag or seat change.
+  const refresh = !captured && (!settings.reduceCaptures || frameCount % 2 === 1)
+  if (settings.mirrors) world.capture(true)
   try {
     cabin.reflect(
       renderer, scene, world.sky, settings.mirrors, vr ? tracking.pose : camera, vr ? tracking.height / 100 : 0,
-      !settings.reduceCaptures || frameCount % 2 === 1,
+      refresh,
     )
   } finally {
-    world.capture(false)
+    if (settings.mirrors) world.capture(false)
   }
   if (vr) {
     cabin.room(settings.room, settings.roomBody)
