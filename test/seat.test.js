@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Matrix4, Vector3, Quaternion, Object3D } from 'three'
+import { Matrix4, Vector3, Quaternion, Object3D, Raycaster } from 'three'
 import { vrMenu } from '../src/vr-menu.js'
-import { Tracking, seatHandle } from '../src/controls.js'
+import { Tracking, seatHandle, SEAT_MIN, SEAT_MAX, WHEEL, STICK, LEVER } from '../src/controls.js'
+import { mirrors } from '../src/mirrors.js'
 import { TouchPlane } from '../src/touch.js'
 import { calibrateFeet } from '../src/foot-camera.js'
 import { LowerBody } from '../src/body.js'
@@ -142,16 +143,8 @@ test('left handle raises the driver live without feeding lift back into the next
   assert.equal(tracking.gestures.height, 2)
 })
 
-test('laser moves the dash with the pointer while touch and pinch raise the seat', (t) => {
-  let knob
-  const ctx = new Proxy(
-    {
-      roundRect(x, y, w, h) {
-        if (x === 266 && w === 106) knob = y + h / 2
-      },
-    },
-    { get: (o, k) => o[k] ?? (() => {}) },
-  )
+function menuScene(t, mode, canvas = {}) {
+  const ctx = new Proxy(canvas, { get: (o, k) => o[k] ?? (() => {}) })
   globalThis.document = {
     createElement: () => ({ getContext: () => ctx }),
     getElementById: () => ({ textContent: '' }),
@@ -166,6 +159,8 @@ test('laser moves the dash with the pointer while touch and pinch raise the seat
   const g = tracking.gestures
   const panel = vrMenu({
     tracking,
+    tracks: [],
+    selection: () => 0,
     paintColors: [],
     bodyStatus: () => '',
     mode: () => 'VR',
@@ -174,14 +169,16 @@ test('laser moves the dash with the pointer while touch and pinch raise the seat
     real: () => false,
   })
   const eye = new Object3D()
-  panel.show('ready', eye)
+  panel.show(mode, eye)
   const screen = eye.children[0]
   const camera = new Object3D()
   tracking.mount(eye, camera)
-  const eyeHeight = () => camera.getWorldPosition(new Vector3()).y
-  assert.ok(Math.abs(screen.position.distanceTo(tracking.seat.position) - 1.18) < 0.005)
   const pos = (y, z = 0, x = 319) =>
     new Vector3((x - 600) / 1200, (432 - y) / 1200, z).applyMatrix4(screen.matrix)
+  const fingertip = (y, z, x) => {
+    const origin = tracking.seat.position
+    return origin.clone().lerp(pos(y, z, x), 0.57 / screen.position.distanceTo(origin))
+  }
   const read = (sample) => {
     g.hands[1].raw = sample
     panel.update(g, 0.32)
@@ -201,6 +198,68 @@ test('laser moves the dash with the pointer while touch and pinch raise the seat
       },
     })
   }
+  return { tracking, panel, screen, camera, fingertip, read, aim }
+}
+
+test('garage menu sits farther out but still accepts a tap and a controller ray', (t) => {
+  const { tracking, panel, screen, fingertip, read, aim } = menuScene(t, 'garage')
+  tracking.setHeight(SEAT_MAX)
+  read(null)
+  assert.ok(screen.position.z < -0.75)
+  assert.ok(screen.position.distanceTo(tracking.seat.position) < 1)
+  for (const z of [0.09, -0.02]) {
+    const p = fingertip(166, z, 600) // Driver tab
+    assert.ok(p.distanceTo(tracking.seat.position) < 0.65)
+    read({ p, tips: [p] })
+  }
+  assert.ok(panel.calibrating)
+  aim(166, false, false, null, 148) // Race tab
+  aim(166, true, false, null, 148)
+  assert.ok(!panel.inSettings)
+})
+
+test('cockpit menus sit over the right seat and clear the controls and mirror glass', (t) => {
+  const { tracking, panel, screen, read } = menuScene(t, 'ready')
+  const cabin = screen.parent
+  mirrors(cabin)
+  const targets = [WHEEL, STICK, LEVER, new Vector3(0.418, -0.247, -0.542)]
+  cabin.traverse((part) => {
+    if (!part.material?.uniforms?.highlight) return
+    const vertices = part.geometry.attributes.position
+    for (let i = 0; i < vertices.count; i++)
+      targets.push(part.localToWorld(new Vector3().fromBufferAttribute(vertices, i)))
+  })
+  for (const mode of ['ready', 'pause', 'finish']) {
+    panel.show(mode, cabin)
+    for (const height of [SEAT_MIN, -4, SEAT_MAX]) {
+      tracking.setHeight(height)
+      read(null)
+      screen.updateMatrixWorld()
+      const offset = screen.position.clone().sub(tracking.seat.position)
+      assert.ok(Math.abs(offset.x - 0.709) < 0.06 && Math.abs(offset.z) < 0.12)
+      assert.ok(offset.length() < 0.8 && offset.y < 0)
+      assert.ok(screen.getWorldDirection(new Vector3()).dot(offset.normalize()) < -0.99)
+      // Include a head turn toward the passenger mirror.
+      for (const origin of [new Vector3(), new Vector3(0.1, 0, 0.11)]) {
+        origin.add(tracking.seat.position)
+        for (const target of targets) {
+          const direction = target.clone().sub(origin).normalize()
+          const ray = new Raycaster(origin, direction, 0, origin.distanceTo(target))
+          assert.equal(ray.intersectObject(screen, false).length, 0)
+        }
+      }
+    }
+  }
+})
+
+test('laser moves the dash with the pointer while touch and pinch raise the seat', (t) => {
+  let knob
+  const { tracking, panel, camera, fingertip, read, aim } = menuScene(t, 'ready', {
+    roundRect(x, y, w, h) {
+      if (x === 266 && w === 106) knob = y + h / 2
+    },
+  })
+  const eyeHeight = () => camera.getWorldPosition(new Vector3()).y
   // The tracking origin stays still, so the apparent elevation of the
   // dashboard increases when the camera drops relative to the car.
   const dashAngle = () => Math.atan2(-0.3 - eyeHeight(), 0.6)
@@ -223,8 +282,8 @@ test('laser moves the dash with the pointer while touch and pinch raise the seat
   aim(404, false)
   assert.equal(tracking.height, 14)
   // A controller near the projected touch plane must still aim with its ray.
-  aim(210, false, false, pos(340, 0.12).lerp(tracking.seat.position, 0.5))
-  aim(210, true, false, pos(340, -0.02).lerp(tracking.seat.position, 0.5))
+  aim(210, false, false, fingertip(340, 0.12))
+  aim(210, true, false, fingertip(340, -0.02))
   assert.equal(tracking.height, -11)
   aim(210, false)
   aim(248, true, true)
@@ -235,7 +294,7 @@ test('laser moves the dash with the pointer while touch and pinch raise the seat
   aim(404, false, true)
   assert.equal(tracking.height, -16)
   const poke = (y, z) => {
-    const p = pos(y, z).lerp(tracking.seat.position, 0.5)
+    const p = fingertip(y, z)
     assert.ok(p.distanceTo(tracking.seat.position) < 0.65)
     read({ p, tips: [p] })
   }

@@ -93,28 +93,27 @@ export function vrMenu(api) {
       p.dot.visible = false
     }
     const garage = mode === 'garage'
-    // At this distance the console and hanging charm cross the panel.
+    // At low seat heights the driver's shoulder can hide the buttons.
     panel.material.depthTest = garage
-    width = garage ? 0.588 : 0.418
-    panel.rotation.set(garage ? -0.17 : -0.3, garage ? 0.14 : -0.7, 0, 'YXZ')
+    width = garage ? 0.84 : 0.4
+    panel.scale.setScalar(width)
     positionPanel()
   }
-  // The seat carries both the viewer and the panel. Keep its hit plane
-  // aligned with the controller and fingertip as the cabin moves below it.
   function positionPanel() {
-    // Scale around the seated eye to preserve the angle and text size at
-    // 1.18 m. A fingertip crosses a smaller copy of the panel at 59 cm.
-    const garage = mode === 'garage'
-    const distance = garage ? 1 : 1.6
+    // Face the seated eye. Keep the cockpit panel over the passenger
+    // cushion, behind the sightline to the right mirror during a head turn.
+    const p = panel.position
+    if (mode === 'garage') p.set(-0.13, -0.16, -0.84)
+    else p.set(0.69, -0.28, 0.05)
+    panel.rotation.set(Math.atan2(p.y, Math.hypot(p.x, p.z)), Math.atan2(-p.x, -p.z), 0, 'YXZ')
+    const scale = p.length() / 0.57
     const lift = api.tracking.height / 100
-    if (garage) panel.position.set(-0.064, -0.119, -0.426)
-    else panel.position.set(0.457, -0.22, -0.538).multiplyScalar(distance)
-    panel.position.y += lift
-    panel.scale.setScalar(width * distance)
+    p.y += lift
     panel.updateMatrix()
-    laser.makeScale(width, width, width).multiply(matrix.copy(panel.matrix).invert())
-    matrix.copy(laser)
-    if (!garage) matrix.multiply(shift.makeScale(2, 2, 2).setPosition(0, -lift, 0))
+    // Rays hit the visible surface. Project fingertips outward from the
+    // seated eye so both menus can be touched at a reach of 57 cm.
+    laser.makeRotationFromQuaternion(panel.quaternion).setPosition(p).invert()
+    matrix.copy(laser).multiply(shift.makeScale(scale, scale, scale).setPosition(0, lift * (1 - scale), 0))
   }
   function rect(x, y, w, h, fill, border, r = 15) {
     ctx.beginPath()
