@@ -116,6 +116,12 @@ const periods = {
     tint: [0.26, 0.39, 0.8],
   },
 }
+// The brightest part of the pure-sky photographs is around 60% of the
+// panorama width. Rotate it to the same bearing as the disk and shadows.
+export function skyTurn(direction) {
+  return 0.6 - (Math.atan2(direction.z, direction.x) / (Math.PI * 2) + 0.5)
+}
+
 // Keep the shadow camera fixed between captures. Snapping its centre in
 // light space stops the edge of a shadow crawling as the driver moves.
 export function shadowCache(sun) {
@@ -166,6 +172,7 @@ export function daylight(root, track, scene) {
     skyReady: { value: 0 },
     cloudReady: { value: 0 },
     day: { value: 0 },
+    skyTurn: { value: 0 },
     tint: { value: V(1, 1, 1) },
     balance: { value: V(1, 1, 1) },
     sunlight: { value: 1 },
@@ -179,7 +186,7 @@ export function daylight(root, track, scene) {
     vertexShader: `varying vec3 d;
     void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `uniform sampler2D sky,storm,cumulus;
-    uniform float cover,wind,night,frost,candy,sunlight,skyReady,cloudReady,day,clouds;
+    uniform float cover,wind,night,frost,candy,sunlight,skyReady,cloudReady,day,clouds,skyTurn;
     uniform vec3 tint,sunDir,balance;
     varying vec3 d;
     // Key out the blue sky between banks of cumulus. Use the photograph's
@@ -195,8 +202,9 @@ export function daylight(root, track, scene) {
       vec3 v=normalize(d);
       vec2 uv=vec2(atan(v.z,v.x)/6.2831853+.5,asin(v.y)/3.14159265+.5);
       vec3 horizon=mix(vec3(.61,.76,.95),vec3(.053,.21,.53),smoothstep(-.08,.88,v.y));
-      vec3 base=mix(horizon*(1.-.94*night),texture2D(sky,uv).rgb,skyReady*(1.-day))*tint;
-      vec3 cloud=texture2D(storm,vec2(uv.x+wind,max(.502,uv.y))).rgb;
+      vec2 skyUv=vec2(uv.x+skyTurn,uv.y);
+      vec3 base=mix(horizon*(1.-.94*night),texture2D(sky,skyUv).rgb,skyReady*(1.-day))*tint;
+      vec3 cloud=min(texture2D(storm,vec2(skyUv.x+wind,max(.502,uv.y))).rgb,vec3(.73));
       float sun=max(0.,dot(v,sunDir));
       vec3 disk=vec3(1.,.79,.52)*(pow(sun,60.)*.58+pow(sun,550.)*.64+smoothstep(.99972,.99987,sun)*2.5);
       base+=disk*(1.-night)*sunlight;
@@ -240,6 +248,7 @@ export function daylight(root, track, scene) {
         const forest = track.id === 0 || track.id === 4
         const dir = forest && period === 'Day' ? [78, 35, 29] : light.dir
         uniforms.sunDir.value.set(...dir).normalize()
+        uniforms.skyTurn.value = night ? 0 : skyTurn(uniforms.sunDir.value)
         ambient.groundColor.setHex(night ? 0x464466 : 0x9e8776)
         uniforms.tint.value.set(...light.tint)
         dryFog.setHex(light.fog)
@@ -248,6 +257,7 @@ export function daylight(root, track, scene) {
       uniforms.skyReady.value = Number(!!uniforms.sky.value.image)
       uniforms.cloudReady.value = Number(!!uniforms.storm.value.image)
       skyLighting(scene, uniforms.sky.value)
+      scene.environmentRotation.y = uniforms.skyTurn.value * Math.PI * 2
       balance.setRGB(1 + warmth * 0.39, 1 + warmth * 0.075, 1 - warmth * 0.44)
       uniforms.balance.value.set(balance.r, balance.g, balance.b)
       uniforms.sunlight.value = sunlight

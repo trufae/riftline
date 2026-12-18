@@ -2,7 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DirectionalLight, MeshStandardMaterial, ShaderLib, Vector3 } from 'three'
 import { bodyPaint, reflective } from '../src/reflection.js'
-import { shadowCache } from '../src/light.js'
+import { shadowCache, skyTurn } from '../src/light.js'
+
+test('the sunrise and sunset glow rotate onto the solar bearing on both sides of the seam', () => {
+  for (const [x, z] of [[81, -53], [-81, -62], [-43, 18], [78, 29], [-1, 0]]) {
+    const direction = new Vector3(x, 35, z).normalize()
+    const rotation = skyTurn(direction) * 2 * Math.PI
+    const bearing = 0.1 * 2 * Math.PI - rotation
+    const sky = new Vector3(Math.cos(bearing), 0, Math.sin(bearing))
+    assert.ok(sky.distanceTo(direction.setY(0).normalize()) < 1e-6)
+  }
+})
 
 test('scenery shadows follow the driver in stable steps and refresh on scene changes', () => {
   const sun = new DirectionalLight()

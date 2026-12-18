@@ -23,15 +23,15 @@ function ripples() {
 export function harbor(root, sky) {
   const clock = { value: 0 }
   const slopes = ripples()
-  const { sky: panorama, tint, night, cover, sunDir, sunlight } = sky.material.uniforms
+  const { sky: panorama, tint, night, cover, sunDir, sunlight, skyTurn } = sky.material.uniforms
   const water = new T.ShaderMaterial({
-    uniforms: { tide: clock, slopes: { value: slopes }, panorama, tint, night, cover, sunDir, sunlight },
+    uniforms: { tide: clock, slopes: { value: slopes }, panorama, tint, night, cover, sunDir, sunlight, skyTurn },
     vertexShader: `varying vec3 wp;
       void main(){
         wp=(modelMatrix*vec4(position,1.)).xyz;
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,
-    fragmentShader: `uniform float tide,night,cover,sunlight;
+    fragmentShader: `uniform float tide,night,cover,sunlight,skyTurn;
       uniform vec3 tint,sunDir;
       uniform sampler2D panorama,slopes;
       varying vec3 wp;
@@ -48,7 +48,8 @@ export function harbor(root, sky) {
         vec2 wave=.15*swell.xy+(.21+.11*swell.z+.09*cover)*(chop+.57*ripple);
         vec3 ref=reflect(normalize(eye),normalize(vec3(wave.x,1.,wave.y)));
         vec2 uv=vec2(atan(ref.z,ref.x)/6.2831853+.5,asin(abs(ref.y))/3.14159265+.5);
-        vec3 water=texture2D(panorama,uv).rgb*tint*vec3(.24,.43,.58);
+        uv.x+=skyTurn;
+        vec3 water=min(texture2D(panorama,uv).rgb,vec3(.76))*tint*vec3(.24,.43,.58);
         float glint=pow(max(0.,dot(ref,sunDir)),140.);
         water+=vec3(1.,.8,.56)*glint*sunlight*(1.-cover)*(1.-.88*night);
         vec2 quay=texture2D(slopes,wp.xz*vec2(.0006,.0027)+wave*.037).zw;
