@@ -37,7 +37,7 @@ const entry = new CockpitFade(scene)
 const rig = group(scene),
   cabin = cockpit(rig),
   rain = windshield(cabin.eye)
-const fx = effects(scene, cabin.eye)
+const fx = effects(scene)
 const lamps = headlamps(rig),
   reflected = reflections(),
   pedals = new Pedals(),
@@ -93,6 +93,7 @@ el('factory').onclick = () => applyPaint(null)
 el('paint').oninput = el('pitPaint').oninput = (e) => applyPaint(e.target.value)
 function chooseCar(index) {
   showroom.root.visible = false
+  showroom.damage.update([])
   const old = showroom
   selection = mod(index, fleet.length)
   showroom = garageCars[selection] ??= vehicle(scene, selection, true)
@@ -469,7 +470,8 @@ function enterCockpit(inVR) {
   keyboard.shift = keyboard.turn = 0
   rig.visible = true
   showroom.root.visible = false
-  cabin.setCar(showroom.exterior())
+  showroom.damage.update(race.player.dents)
+  cabin.setCar(showroom.exterior(), showroom.damage.cracks)
   cars.forEach((v) => (v.root.visible = false))
   cars = race.cars.slice(1).map(({ model }) => {
     if (!opponents.has(model)) opponents.set(model, vehicle(scene, fleet.indexOf(model)))
@@ -806,9 +808,10 @@ function gameplay(frame, dt) {
     }
   }
   const c = race.player
+  showroom.damage.update(c.dents)
   if (race.trial) {
     race.ghost = c.lap && !c.finished ? race.trial.ghostAt(race.time - c.split) : null
-    ghost.update(showroom.root, track, race.ghost, c)
+    ghost.update(showroom, track, race.ghost, c)
   }
   if (g && phase === 'race') tracking.touch.feedback(g, c, dt, c.hit > impact + 0.066 ? c.hit : 0)
   impact = c.hit

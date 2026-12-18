@@ -17,6 +17,7 @@ import {
 } from './mesh.js'
 import { suspension, switches } from './interior.js'
 import { mirrors } from './mirrors.js'
+import { windowUV } from './damage.js'
 import { driver, torso } from './driver.js'
 import { passthrough } from './passthrough.js'
 import { reflective, bodyPaint } from './reflection.js'
@@ -542,8 +543,18 @@ export function cockpit(rig) {
     }),
     0.83,
   )
-  plane(eye, glazing, 0.346, 0.044, -0.765, 1.744, 0.652).rotation.x = 0.67
-  plane(eye, glazing, 0.346, 0.044, 1.031, 1.65, 0.571)
+  const panes = []
+  function windowPane(panel, x, y, z, w, h, rx = 0, ry = 0) {
+    const pane = plane(eye, glazing, x, y, z, w, h)
+    pane.rotation.set(rx, ry, 0)
+    windowUV(pane, panel, (u, v) => [ry > 0 ? 1 - u : u, v])
+    const marks = pane.clone()
+    marks.renderOrder = 2
+    eye.add(marks)
+    panes.push(marks)
+  }
+  windowPane('front', 0.346, 0.044, -0.765, 1.744, 0.652, 0.67)
+  windowPane('rear', 0.346, 0.044, 1.031, 1.65, 0.571)
   for (const s of [-1, 1]) {
     const x = 0.346 + s * 0.842
     pipe(
@@ -575,7 +586,7 @@ export function cockpit(rig) {
     box(shell, silver, x - s * 0.074, -0.298, -0.018, 0.026, 0.026, 0.833, 0.009)
     box(shell, charcoal, x - s * 0.095, -0.421, 0.164, 0.066, 0.094, 0.592, 0.027)
     box(shell, black, x, 0.045, 0.506, 0.126, 0.653, 0.128, 0.045)
-    plane(eye, glazing, x, 0.044, -0.153, 1.43, 0.471).rotation.y = (s * Math.PI) / 2
+    windowPane(s < 0 ? 'left' : 'right', x, 0.044, -0.153, 1.43, 0.471, 0, (s * Math.PI) / 2)
   }
   box(shell, leather, 0.352, 0.368, 0.288, 1.583, 0.111, 1.497, 0.051)
   box(shell, black, 0.335, -1.03, 0.134, 1.83, 0.21, 2.7)
@@ -678,9 +689,10 @@ export function cockpit(rig) {
   let interval = 0
   return {
     eye,
-    setCar(next) {
+    setCar(next, cracks) {
       interval = 0
       decks.clear().add(next)
+      for (const pane of panes) pane.material = cracks
     },
     nearControls: controls.near,
     grabMirrors: views.grab,

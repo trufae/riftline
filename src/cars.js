@@ -4,6 +4,7 @@ import { vector, bison, vela, neunelf, mustangGT, maranello } from './models.js'
 import { clamp, mix } from './track.js'
 import { fastback } from './mustang.js'
 import { fleet } from './fleet.js'
+import { bodyDamage } from './damage.js'
 import { reflective, bodyPaint } from './reflection.js'
 import {
   mat,
@@ -327,13 +328,14 @@ function interior(body, model, hero) {
 function decks(body, chassis) {
   const decks = group()
   for (const { geometry, material } of body.children) {
-    if (material === glass) continue
+    if (material.transparent) continue
     const p = geometry.attributes.position
     const indices = geometry.index.array,
       kept = []
     const visible = (i) => {
       const z = p.getZ(i),
         y = p.getY(i)
+      if (Math.abs(p.getX(i)) > 0.82 && y > 0.25 && y < 0.91) return true
       if (y < 0.475) return false
       if (z > 1.315) return true
       return z < -0.834 && y < (chassis.body === 'fastback' ? 1.065 : 0.95)
@@ -369,11 +371,12 @@ export function ghostCar(scene) {
     hide() {
       root.visible = false
     },
-    update(car, track, ghost, player) {
+    update(vehicle, track, ghost, player) {
       root.visible = false
       if (!ghost) return
       const gap = Math.abs(ghost.s - (player.s - (player.lap - 1) * track.length))
       if (gap < 3 || gap > 180) return
+      const car = vehicle.root
       if (source !== car) {
         root.clear()
         source = car
@@ -381,7 +384,16 @@ export function ghostCar(scene) {
         const inverse = car.matrixWorld.clone().invert()
         car.traverse((part) => {
           if (!part.isMesh || part.material.transparent) return
-          const copy = mesh(root, part.geometry, tint)
+          // A time-trial ghost keeps its original silhouette after a crash.
+          let geometry = part.geometry
+          if (part.parent === vehicle.body) {
+            const rest = part.userData.rest ??= geometry.attributes.position.clone()
+            geometry = new T.BufferGeometry()
+              .setAttribute('position', rest)
+              .setAttribute('normal', geometry.attributes.normal)
+              .setIndex(geometry.index)
+          }
+          const copy = mesh(root, geometry, tint)
           copy.matrixAutoUpdate = false
           copy.matrix.multiplyMatrices(inverse, part.matrixWorld)
         })
@@ -453,6 +465,7 @@ export function vehicle(scene, id, hero = false) {
   }
   interior(body, model, hero)
   bake(body)
+  const damage = bodyDamage(body, chassis, paint, glass, hero)
   const wheels = []
   for (const s of [-1, 1])
     for (const [i, z] of chassis.axles.entries()) {
@@ -503,6 +516,7 @@ export function vehicle(scene, id, hero = false) {
   return {
     root,
     body,
+    damage,
     paintLights,
     chassis,
     color: paint.color,
@@ -512,7 +526,7 @@ export function vehicle(scene, id, hero = false) {
       shade.visible = !c.airborne
       body.rotation.x = c.ax * 0.003
       body.rotation.z = c.ay * 0.004
-      body.scale.z = 1 - 0.075 * c.damage
+      damage.update(c.dents)
       for (const w of wheels) {
         w.rotation.order = 'YXZ'
         const front = w.position.z < 0

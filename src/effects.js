@@ -1,10 +1,10 @@
 import * as T from 'three'
 import { clamp, random, mod } from './track.js'
-import { texture, picture, plane, photo } from './mesh.js'
+import { texture, photo } from './mesh.js'
 
 // One pool shared by the grid. Expand a turbulent puff for smoke and mist,
 // use small ballistic particles for gravel, sparks and water droplets.
-export function effects(scene, eye) {
+export function effects(scene) {
   const count = 1400,
     rng = random(115)
   const position = new Float32Array(count * 3),
@@ -111,8 +111,8 @@ export function effects(scene, eye) {
       jet = type === 6 || type === 7,
       powder = type < 4
     const { hubs, axles } = car.model.chassis
-    const sx = side * (impact ? 0.96 : jet ? 0.7 : hubs[axle])
-    const back = impact ? -1.42 : jet ? 2.36 : axles[axle]
+    const sx = impact ? car.impactX : side * (jet ? 0.7 : hubs[axle])
+    const back = impact ? car.impactZ : jet ? 2.36 : axles[axle]
     // Trace the wheel back through the last frame, including rotation in a slide.
     const across = lateral - car.yaw * back
     point
@@ -143,40 +143,6 @@ export function effects(scene, eye) {
     kind[i] = type
     life[i] = 1
   }
-  const lines = texture(1024, 512, (c, w, h) => {
-    for (let i = 0; i < 19; i++) {
-      let x = 881,
-        y = 280
-      const dir = (i * 6.28) / 19
-      for (let j = 0; j < 21; j++) {
-        c.beginPath()
-        c.moveTo(x, y)
-        const a = dir + rng() * 0.68 - 0.34,
-          len = 3 + rng() * 12
-        x += Math.cos(a) * len
-        y += Math.sin(a) * len
-        c.lineTo(x, y)
-        c.lineWidth = 1.3 - j * 0.04
-        c.strokeStyle = '#e3f3ffb2'
-        c.stroke()
-        if (rng() < 0.24) {
-          c.lineTo(x + Math.sin(a) * 21, y - Math.cos(a) * 21)
-          c.stroke()
-        }
-      }
-    }
-  })
-  const cracks = plane(
-    eye,
-    picture(lines, { transparent: true, depthWrite: false }),
-    0.35,
-    0.052,
-    -0.759,
-    1.8,
-    0.622,
-  )
-  cracks.rotation.x = 0.68
-  cracks.visible = false
   return (dt, race, weather, show = true) => {
     particles.visible = show
     if (!show) {
@@ -184,12 +150,9 @@ export function effects(scene, eye) {
       hits.fill(0)
       cuts.fill(0)
       smoke.fill(0)
-      cracks.visible = false
       return
     }
     const driver = race.player
-    cracks.visible = driver.damage > 0.16
-    cracks.material.opacity = clamp((driver.damage - 0.16) * 1.62, 0, 0.96)
     if (dt === 0) return
     const { wet, snow, night } = weather
     for (let i = 0; i < count; i++) {

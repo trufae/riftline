@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { box, cyl, torus, pipe, group, plane, texture, mesh } from './mesh.js'
+import { windowUV } from './damage.js'
 
 // Long bonnet, narrow waist and an uninterrupted rear slope. Coordinates
 // run from the leading edge of the hood to the tail in wheel space.
@@ -172,11 +173,11 @@ export function fastback(body, skin, { paint, glass, grille, alloys, head, tail 
     y + 0.035 * (1 - (x / w) ** 2),
     z + Math.sign(z) * 0.047 * (1 - (x / w) ** 2),
   ]
-  skin(
-    body,
-    glass,
-    cabin.map(([z, w, y]) => [-1, -0.76, -0.48, 0, 0.48, 0.76, 1].map((f) => curve(z, w, y, w * f))),
+  const panes = cabin.map(([z, w, y]) =>
+    [-1, -0.76, -0.48, 0, 0.48, 0.76, 1].map((f) => curve(z, w, y, w * f)),
   )
+  windowUV(skin(body, glass, panes.slice(0, 3)), 'front', (u, v) => [u, v])
+  windowUV(skin(body, glass, panes.slice(6)), 'rear', (u, v) => [u, 1 - v])
   const roof = cabin.slice(2, 7)
   const roofAt = ([z, w, y], f) => {
     const p = curve(z, w, y, w * f)
@@ -218,7 +219,7 @@ export function fastback(body, skin, { paint, glass, grille, alloys, head, tail 
     const ledge = belt.map(([z, w, y]) => [s * w, y, z])
     const pillar = cabin.map(([z, w, y]) => [s * w, y, z])
     const sides = pillar.map((p, i) => [p, ledge[i]])
-    skin(body, glass, sides.slice(0, 7))
+    windowUV(skin(body, glass, sides.slice(0, 7)), s < 0 ? 'left' : 'right', (u, v) => [v, 1 - u])
     skin(body, paint, sides.slice(6))
     // Broad sail panel tapering down to the quarter panel.
     skin(

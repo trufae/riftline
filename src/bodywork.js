@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { box, cyl, geometry, group, mesh, pipe, texture, torus } from './mesh.js'
 import { clamp, mix } from './track.js'
+import { windowUV } from './damage.js'
 
 export function skin(parent, material, rows) {
   const pos = [],
@@ -317,9 +318,9 @@ export function coachwork(body, model, m, hero) {
         return samples(12, (u) => top(z, (2 * u - 1) * section(z)[1] * 0.792, 0.01))
       }),
     )
-    wrap(a, start, glass)
+    windowUV(wrap(a, start, glass), 'front', (u, v) => [u, v])
     wrap(start, stop, roof)
-    wrap(stop, b, glass)
+    windowUV(wrap(stop, b, glass), 'rear', (u, v) => [u, 1 - v])
     if (model.bands)
       both((s) =>
         skin(
@@ -361,11 +362,12 @@ export function coachwork(body, model, m, hero) {
         [a, sail, glass],
         [sail, b, paint],
       ]) {
-        skin(
+        const part = skin(
           body,
           mat,
           samples(hero ? 32 : 17, (t) => samples(5, (u) => web(mix(z0, z1, t), s, u))),
         )
+        if (mat === glass) windowUV(part, s < 0 ? 'left' : 'right', (u, v) => [v, u])
       }
       line(
         gasket,

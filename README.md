@@ -128,6 +128,8 @@ Tan sections of the map mark dirt on Alpine Crest and Frostwood Run. Loose grave
 
 The Vector and Vela drive all four wheels. The other cars drive the rear wheels. Each uses its own weight distribution, center of gravity, tire radius, wheelbase, aerodynamic drag and downforce. The brakes shift effort toward the loaded axle. Acceleration and braking share grip with steering, so easing off the pedals can help you turn. Mass and yaw inertia also affect how far a hit pushes or spins the car. These settings are tuned for gameplay.
 
+**Crash damage.** Impacts dent the metal and scrape the paint where you hit. A hard blow can crack the windshield, rear glass or either side window in several places. Check the car in the garage after a race. Recovery keeps the damage. Changing cars or starting a new race repairs it.
+
 **Drifting.** Turn into a bend and tap the handbrake (**A** on Touch or **Space** on desktop). Release it, keep some throttle on and steer gently against the slide. More throttle holds a wider angle. Lift and unwind the steering to regain grip. On dry asphalt, smoke trails the slipping wheels. Check the mirrors to see it from the cockpit.
 
 Dynamic weather brings snow to Alpine Crest and Frostwood Run, with rain and fog on the other routes. Fixed Snow works on every circuit. Snow lowers both braking and cornering grip. The four time settings change sky, sun direction, fog and light color. Choose a time, then open **Settings** to tune sunlight intensity and the blue-to-yellow balance. Each time of day remembers its own adjustments. The defaults are 100% sunlight and 0% color shift.

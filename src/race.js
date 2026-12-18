@@ -37,8 +37,9 @@ export class Car {
     this.finished = 0
     this.damage = 0
     this.damageRate = 1
+    this.dents = []
     this.hit = 0
-    this.impactSide = 0
+    this.impactSide = this.impactX = this.impactZ = 0
     this.autoDelay = 0
   }
   place(track, s, offset) {
@@ -286,11 +287,28 @@ export class Car {
     this.x += this.vx * dt
     this.z += this.vz * dt
   }
-  impact(dv, side) {
+  // Contact in body metres, +X right and -Z forward. Keep a few persistent
+  // sites per panel. Another blow to the same spot deepens the existing dent.
+  impact(dv, x, z = 0) {
     if (dv < 1) return
+    const { halfWidth, halfLength } = this.model.chassis
+    this.impactX = clamp(x, -halfWidth, halfWidth)
+    this.impactZ = clamp(z, -halfLength, halfLength)
+    this.impactSide = Math.sign(x)
     this.damage = clamp(this.damage + Math.max(0, dv - 3) * 0.008 * this.damageRate, 0, 1)
     this.hit = Math.max(this.hit, Math.min(1, dv * 0.075))
-    this.impactSide = side
+    if (dv <= 2) return
+    const across = this.impactX / halfWidth, along = this.impactZ / halfLength
+    const mark = (panel, at) => {
+      const prev = this.dents.find((d) => d.panel === panel && Math.abs(d.at - at) < 0.42)
+      if (prev?.depth === 1) return
+      const depth = Math.min(1, (prev?.depth ?? 0) + (dv - 2) * 0.026 * this.damageRate)
+      const dent = { panel, at: prev?.at ?? at, depth }
+      this.dents = prev ? this.dents.map((d) => d === prev ? dent : d) : [...this.dents, dent]
+    }
+    // A clipped corner folds the end of the car and scrapes its flank.
+    if (Math.abs(along) >= Math.abs(across) * 0.78) mark(z > 0 ? 'rear' : 'front', across)
+    if (Math.abs(across) >= Math.abs(along) * 0.78) mark(x > 0 ? 'right' : 'left', along)
   }
 }
 
@@ -343,12 +361,16 @@ function resolve(a, b, nx, nz, px, pz, depth) {
   a.vx += ix / a.mass
   a.vz += iz / a.mass
   a.yaw += cross(ax, az, ix, iz) / a.inertia
-  a.impact(j / a.mass, Math.sign(ax * Math.cos(a.h) + az * Math.sin(a.h)))
+  const hit = (car, x, z) => {
+    const cos = Math.cos(car.h), sin = Math.sin(car.h)
+    car.impact(j / car.mass, x * cos + z * sin, z * cos - x * sin)
+  }
+  hit(a, ax, az)
   if (b) {
     b.vx -= ix / b.mass
     b.vz -= iz / b.mass
     b.yaw -= cross(bx, bz, ix, iz) / b.inertia
-    b.impact(j / b.mass, Math.sign(bx * Math.cos(b.h) + bz * Math.sin(b.h)))
+    hit(b, bx, bz)
   }
 }
 function collide(a, b) {

@@ -444,7 +444,12 @@ export function strike(c, track, hits) {
     c.vx *= 1 - loss
     c.vz *= 1 - loss
     c.yaw -= b.side * clamp(speed * 0.021, 0, 0.8)
-    c.impact(speed * loss, b.side)
+    // Nearest point of the roadside object, rotated from road to car axes.
+    const lateral = b.offset - c.road.offset, forward = b.s - s
+    const x = lateral - clamp(lateral, -b.half, b.half)
+    const z = clamp(forward, -b.length, b.length) - forward
+    const turn = c.h - c.road.h
+    c.impact(speed * loss, x * Math.cos(turn) - z * Math.sin(turn), z * Math.cos(turn) + x * Math.sin(turn))
     hits.push({ b, speed, car: c.id })
   }
 }
