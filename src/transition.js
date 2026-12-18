@@ -5,9 +5,42 @@ import * as T from 'three'
 export class CockpitFade {
   constructor(scene) {
     const material = new T.ShaderMaterial({
-      uniforms: { amount: { value: 0 } },
-      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
-      fragmentShader: 'uniform float amount; void main() { gl_FragColor = vec4(0., 0., 0., amount); }',
+      uniforms: { amount: { value: 0 }, flag: { value: false }, reveal: { value: false } },
+      vertexShader: `
+        varying vec2 point;
+        varying float aspect;
+        void main() {
+          point = uv;
+          aspect = projectionMatrix[1][1] / projectionMatrix[0][0];
+          gl_Position = vec4(position.xy, 0., 1.);
+        }`,
+      fragmentShader: `
+        uniform float amount;
+        uniform bool flag, reveal;
+        varying vec2 point;
+        varying float aspect;
+        void main() {
+          if (!flag) {
+            gl_FragColor = vec4(0., 0., 0., amount);
+            return;
+          }
+          // A diagonal wave of squares closes and opens in the same direction.
+          vec2 grid = vec2(aspect, 1.) * 10.;
+          float fold = point.x * 11. + point.y * 3. - (reveal ? 2. - amount : amount) * 3.;
+          vec2 p = point * grid + vec2(0., .32 * sin(fold));
+          vec2 cell = floor(p);
+          vec2 center = clamp((cell + .5) / grid, 0., 1.);
+          float delay = .76 * center.x + .24 * (1. - center.y);
+          float size = smoothstep(0., .38, amount * 1.38 - (reveal ? 1. - delay : delay));
+          vec2 d = abs(fract(p) - .5);
+          float edge = max(d.x, d.y);
+          float aa = max(fwidth(edge), .001);
+          float alpha = smoothstep(edge, edge + aa, size * (.5 + aa));
+          float shade = .86 + .1 * cos(fold) + .04 * sin(fold * 2.);
+          vec3 cloth = mix(vec3(.045,.054,.074), vec3(1.,.98,.93), mod(cell.x + cell.y, 2.));
+          gl_FragColor = vec4(cloth * shade, alpha);
+          #include <colorspace_fragment>
+        }`,
       transparent: true,
       depthTest: false,
       depthWrite: false,
@@ -21,37 +54,45 @@ export class CockpitFade {
   }
   reset() {
     this.state = ''
+    this.flag = false
     this.time = this.opacity = 0
     this.cover.visible = false
   }
   get active() {
     return !!this.state
   }
-  start() {
-    if (!this.active) this.state = 'out'
+  start(kind = 'seat') {
+    if (this.active) return
+    this.flag = kind === 'finish'
+    this.state = 'out'
   }
-  // Return true exactly once, on the frame AFTER submitting full black.
+  // Return true exactly once, on the frame AFTER submitting full coverage.
   step(dt, seated) {
     if (!this.active) return false
     // A long frame building the grid must never skip the fade back in.
     this.time += Math.min(dt, 1 / 30)
     if (this.state === 'out') {
-      this.opacity = T.MathUtils.smoothstep(this.time, 0, 0.26)
+      this.opacity = this.flag ? Math.min(1, this.time / 0.46) : T.MathUtils.smoothstep(this.time, 0, 0.26)
       if (this.opacity === 1) this.state = 'swap'
     } else if (this.state === 'swap') {
       this.state = 'in'
       this.time = 0
       return true
     } else {
-      if (!seated) this.time = 0
-      this.opacity = 1 - T.MathUtils.smoothstep(this.time, 0.12, 0.56)
+      if (!seated && !this.flag) this.time = 0
+      this.opacity = this.flag
+        ? 1 - T.MathUtils.clamp((this.time - 0.1) / 0.54, 0, 1)
+        : 1 - T.MathUtils.smoothstep(this.time, 0.12, 0.56)
       if (!this.opacity) this.reset()
     }
     return false
   }
   render(renderer, scene, camera) {
     // Only the primary pass gets the fade. Mirrors and cube maps stay clean.
-    this.cover.material.uniforms.amount.value = this.opacity
+    const uniforms = this.cover.material.uniforms
+    uniforms.amount.value = this.opacity
+    uniforms.flag.value = this.flag
+    uniforms.reveal.value = this.state === 'in'
     this.cover.visible = this.opacity > 0
     try {
       renderer.render(scene, camera)

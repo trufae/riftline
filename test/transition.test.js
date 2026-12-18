@@ -3,6 +3,33 @@ import assert from 'node:assert/strict'
 import { Scene } from 'three'
 import { CockpitFade, seatViewsReady } from '../src/transition.js'
 
+test('the flag covers the camera cut once, reveals without recentering and clears before retry', () => {
+  const fade = new CockpitFade(new Scene())
+  const { flag, reveal } = fade.cover.material.uniforms
+  const renderer = { render() {} }
+  fade.start('finish')
+  let cuts = 0, covered = false
+  for (let i = 0; i < 80; i++) {
+    if (fade.step(1 / 60, false)) {
+      assert.ok(covered && fade.flag)
+      assert.equal(fade.opacity, 1)
+      cuts++
+    }
+    fade.render(renderer)
+    if (fade.active) {
+      assert.ok(flag.value)
+      assert.equal(reveal.value, cuts === 1)
+    }
+    covered = fade.opacity === 1
+  }
+  assert.equal(cuts, 1)
+  assert.ok(!fade.active)
+  fade.start()
+  fade.step(0.03, true)
+  fade.render(renderer)
+  assert.ok(!flag.value && !reveal.value)
+})
+
 test('cockpit entry submits black before moving the camera and waits for stable seat views', () => {
   const fade = new CockpitFade(new Scene())
   fade.start()

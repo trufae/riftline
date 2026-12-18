@@ -725,7 +725,7 @@ renderer.xr.addEventListener('sessionend', () => {
   tracking.center()
   if (phase === 'garage') garage()
   else {
-    if (phase !== 'finish') phase = 'pause'
+    phase = race.player.finished ? 'finish' : 'pause'
     yaw = pitch = 0
     cabin.eye.add(camera)
     camera.position.set(0, 0, 0)
@@ -965,8 +965,8 @@ function gameplay(frame, dt) {
       } catch {}
     }
     if (race.player.finished) {
-      phase = 'finish'
-      updatePanel()
+      entry.start('finish')
+      drag = null
       if (!race.trial) {
         try {
           const previous = Number(localStorage.getItem(race.recordKey)) || Infinity
@@ -1053,7 +1053,12 @@ renderer.setAnimationLoop((now, frame) => {
   if (pending) prepareCircuit()
   if (entry.active) {
     const seated = !xr() || seatViewsReady(frame, renderer.xr, tracking.base)
-    if (entry.step(dt, seated)) enterCockpit(xr())
+    if (entry.step(dt, seated)) {
+      if (entry.flag) {
+        phase = 'finish'
+        updatePanel()
+      } else enterCockpit(xr())
+    }
     if (!xr()) {
       for (const id of ['garage', 'playModes']) {
         el(id).style.opacity = entry.active ? String(1 - entry.opacity) : ''
