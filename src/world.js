@@ -537,6 +537,7 @@ export function* buildWorld(scene, track) {
     color: track.id === 3 ? 0x0b0625 : track.id === 5 ? 0xff94be : 0x344c47,
   })
   const floor = plane(root, ground, 150, -11, 0, 2400, 2400)
+  floor.renderOrder = 90
   floor.rotation.x = -Math.PI * 0.5
   floor.receiveShadow = true
   const tide = track.id === 1 || track.id === 2 ? harbor(root, light.sky) : null

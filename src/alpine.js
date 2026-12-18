@@ -41,7 +41,7 @@ export function mountains(sky, panorama) {
       varying vec2 valley;
       void main() {
         valley = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+        gl_Position = (projectionMatrix * modelViewMatrix * vec4(position,1.)).xyww;
       }`,
     fragmentShader: `
       uniform sampler2D terrain;
@@ -62,7 +62,7 @@ export function mountains(sky, panorama) {
   // Both mirror and paint captures shrink the sky. Draw the range with
   // it, over the sun and clouds but behind the actual road and trees.
   const range = mesh(sky, alpineRange(), material)
-  range.renderOrder = -1
+  range.renderOrder = sky.renderOrder + 1
   range.frustumCulled = false
   return (center, fog) => {
     range.visible = !!panorama.image

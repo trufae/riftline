@@ -184,7 +184,7 @@ export function daylight(root, track, scene) {
     side: T.BackSide,
     depthWrite: false,
     vertexShader: `varying vec3 d;
-    void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    void main(){d=position;gl_Position=(projectionMatrix*modelViewMatrix*vec4(position,1.)).xyww;}`,
     fragmentShader: `uniform sampler2D sky,storm,cumulus;
     uniform float cover,wind,night,frost,candy,sunlight,skyReady,cloudReady,day,clouds,skyTurn;
     uniform vec3 tint,sunDir,balance;
@@ -203,8 +203,9 @@ export function daylight(root, track, scene) {
       vec2 uv=vec2(atan(v.z,v.x)/6.2831853+.5,asin(v.y)/3.14159265+.5);
       vec3 horizon=mix(vec3(.61,.76,.95),vec3(.053,.21,.53),smoothstep(-.08,.88,v.y));
       vec2 skyUv=vec2(uv.x+skyTurn,uv.y);
-      vec3 base=mix(horizon*(1.-.94*night),texture2D(sky,skyUv).rgb,skyReady*(1.-day))*tint;
-      vec3 cloud=min(texture2D(storm,vec2(skyUv.x+wind,max(.502,uv.y))).rgb,vec3(.73));
+      vec3 base=horizon*(1.-.94*night);
+      if(skyReady*(1.-day)>0.) base=mix(base,texture2D(sky,skyUv).rgb,skyReady*(1.-day));
+      base*=tint;
       float sun=max(0.,dot(v,sunDir));
       vec3 disk=vec3(1.,.79,.52)*(pow(sun,60.)*.58+pow(sun,550.)*.64+smoothstep(.99972,.99987,sun)*2.5);
       base+=disk*(1.-night)*sunlight;
@@ -217,13 +218,19 @@ export function daylight(root, track, scene) {
       vec3 shade=mix(vec3(1.),vec3(.21,.21,.23),night)*(1.-.25*cover);
       base=mix(base,high.rgb*shade,high.a*amount);
       base=mix(base,low.rgb*shade,low.a*amount*clouds);
-      vec3 gray=cloud*mix(vec3(.51,.58,.67),vec3(.89,.94,1.),frost)*(1.-night*.94);
-      gl_FragColor=vec4(mix(base,gray,cover*cloudReady)*balance,1.);
+      if(cover*cloudReady>0.){
+        vec3 cloud=min(texture2D(storm,vec2(skyUv.x+wind,max(.502,uv.y))).rgb,vec3(.73));
+        vec3 gray=cloud*mix(vec3(.51,.58,.67),vec3(.89,.94,1.),frost)*(1.-night*.94);
+        base=mix(base,gray,cover*cloudReady);
+      }
+      gl_FragColor=vec4(base*balance,1.);
       #include <colorspace_fragment>
     }`,
   })
   const sky = mesh(root, new T.SphereGeometry(805, 56, 36), skyMat)
-  sky.renderOrder = -2
+  // Draw at far depth after opaque geometry. Early depth rejection keeps
+  // the sky and cloud shaders off pixels covered by the car or the world.
+  sky.renderOrder = 100
   sky.frustumCulled = false
   const range = track.sky === 'alps_field' ? mountains(sky, panorama(track.sky)) : null
   const wetFog = new T.Color(),
@@ -302,6 +309,7 @@ export function headlamps(rig) {
     reverse.position.z = chassis.tail[2]
     reverse.intensity = backing ? 17 : 0
     for (const light of beams) {
+      light.visible = level > 0
       light.position.set(Math.sign(light.position.x) * x, y, z)
       light.intensity = level === 0 ? 0 : level === 1 ? 116 : 245
       light.angle = level === 2 ? 0.224 : 0.32
@@ -309,7 +317,8 @@ export function headlamps(rig) {
       light.target.position.y = level === 2 ? 0.62 : -0.86
       light.color.setHex(level === 2 ? 0xd4eaff : 0xffefd7)
     }
-    cabin.intensity = night ? 0.057 : 0
+    cabin.visible = night
+    cabin.intensity = 0.057
   }
 }
 

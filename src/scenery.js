@@ -62,7 +62,9 @@ export function harbor(root, sky) {
       }`,
   })
   water.addEventListener('dispose', () => slopes.dispose())
-  plane(root, water, 150, -0.61, 0, 1640, 1640).rotation.x = -Math.PI / 2
+  const sea = plane(root, water, 150, -0.61, 0, 1640, 1640)
+  sea.rotation.x = -Math.PI / 2
+  sea.renderOrder = 80
   return (time) => (clock.value = time * 0.82)
 }
 
