@@ -56,6 +56,7 @@ The [illustrated cockpit guide](docs/cockpit.md) shows the seat handle, mirror c
 | A | Enter the cockpit, resume or retry. During a race hold for the handbrake. |
 | B | Leave a walk, open the pit menu or resume. Return to the garage from Seat Fit or Finish. |
 | X / Y | Recenter / recover. |
+| Left thumbstick click | Switch between the cockpit and a third-person chase view while driving. The pit menu opens in the cockpit. Resume to return to your chosen view. |
 | Right thumbstick click | Cycle low beams, high beams and off. |
 
 Both controllers must be connected to drive this way. Supported controllers vibrate during slides, impacts and landings. Turn off **Touch controller driving** in Settings for one-handed grabs and push/pull throttle with controllers. Bare hands always use the virtual wheel.
@@ -90,7 +91,7 @@ Both controllers must be connected to drive this way. Supported controllers vibr
 
 The driver has a torso, harness and articulated arms, knees and ankles. In the mirrors, a full-face helmet follows your head and reacts to braking, turns, landings and collisions. The balaclava uses a generated texture. It never samples your camera. In Seat Fit, try each trigger to preview the left brake foot and right accelerator foot. During a race, the driver braces in corners and the boots flex separately from the knees. When enabled in Settings, VR and XR request the optional [WebXR body-tracking feature](https://immersive-web.github.io/body-tracking/). If the browser supplies lower-body poses, joint movement relative to the seated calibration also influences the virtual knees, ankles and toes. **Driver** shows availability. Estimated poses never command the car. When unavailable, pedal and steering inputs continue to animate the driver. If you enable body poses during a session, reenter the session to request the feature.
 
-**Desktop.** WASD or arrows drive. Hold S or Down through a stop to reverse, then W or Up to brake and drive forward. Q/E shift, Space pulls the handbrake, L/K switch low and high beams, T changes transmission, R recovers, P or Escape pauses and resumes, and M toggles sound. Choose Garage to leave the race. Click console switches or drag to look. Enter retries a finished race.
+**Desktop.** WASD or arrows drive. Hold S or Down through a stop to reverse, then W or Up to brake and drive forward. Press **V** or click **Chase** or **Cockpit** to switch views. Q/E shift, Space pulls the handbrake, L/K switch low and high beams, T changes transmission, R recovers, P or Escape pauses and resumes, and M toggles sound. Choose Garage to leave the race. Click console switches or drag to look. Enter retries a finished race.
 
 ## Cars and races
 

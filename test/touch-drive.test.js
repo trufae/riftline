@@ -215,6 +215,7 @@ test('Touch menu presses do not leak into gas, handbrake, shifts or repeated act
     [left, 4, 'center'],
     [left, 5, 'reset'],
     [right, 5, 'menu'],
+    [left, 3, 'view'],
     [right, 3, 'cycleLights'],
   ]) {
     pad.buttons[i].pressed = true
@@ -223,6 +224,27 @@ test('Touch menu presses do not leak into gas, handbrake, shifts or repeated act
     read()
     assert.equal(action(), '')
   }
+})
+
+test('a left stick click changes view once while steering and never carries over from the pit', () => {
+  const { read, left, right, tracking } = setup()
+  left.axes[2] = 0.7
+  right.buttons[0].value = 1
+  left.buttons[3].pressed = true
+  read('pause')
+  assert.equal(tracking.gestures.action, '')
+  read('race')
+  assert.equal(tracking.gestures.action, '')
+  left.buttons[3].pressed = false
+  right.buttons[0].value = 0
+  read('race')
+  right.buttons[0].value = 1
+  left.buttons[3].pressed = true
+  const cmd = read('race')
+  assert.equal(tracking.gestures.action, 'view')
+  assert.ok(cmd.steer > 0 && cmd.gas === 1 && !cmd.hand && !cmd.shift)
+  read('race')
+  assert.equal(tracking.gestures.action, '')
 })
 
 function rim(side, angle) {

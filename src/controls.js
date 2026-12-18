@@ -209,8 +209,9 @@ export class Gestures {
       this.menuHold = -10
     }
     const buttons = samples.flatMap((s) => [s?.buttons?.[4]?.pressed, s?.buttons?.[5]?.pressed])
-    for (let i = 0; i < 4; i++)
-      if (buttons[i] && !this.prevButtons[i]) this.action = ['center', 'reset', 'resume', 'menu'][i]
+    buttons.push(samples[0]?.buttons?.[3]?.pressed)
+    for (let i = 0; i < buttons.length; i++)
+      if (buttons[i] && !this.prevButtons[i]) this.action = ['center', 'reset', 'resume', 'menu', 'view'][i]
     this.prevButtons = buttons
     this.command = cmd
     return cmd
@@ -436,6 +437,7 @@ export class Keyboard {
         Enter: 'resume',
         KeyM: 'audio',
         KeyC: 'center',
+        KeyV: 'view',
         KeyL: 'lights',
         KeyK: 'high',
         KeyT: 'gearMode',

@@ -85,6 +85,23 @@ function drivingCue({ c, map, screen }, message, ink, turn) {
   c.fillText(message, turn ? 299 : 256, 69, turn ? 380 : 470)
   map.needsUpdate = true
 }
+function chaseInstruments({ c, map }, race) {
+  const car = race.player
+  c.clearRect(0, 0, 896, 120)
+  c.fillStyle = '#09111ee6'
+  c.beginPath()
+  c.roundRect(0, 0, 896, 120, 22)
+  c.fill()
+  c.fillStyle = car.rpm > 6750 ? '#ff5037' : '#ff792f'
+  c.fillRect(22, 8, 852 * Math.min(1, car.rpm / 8000), 6)
+  text(c, 137, 92, Math.round(Math.abs(car.speed) * 3.6), 82, '#fff', 'right')
+  text(c, 149, 91, 'KM/H', 34, '#bbc9d8', 'left')
+  text(c, 281, 92, car.reverse ? 'R' : car.gear, 77, '#ff864f')
+  text(c, 407, 82, race.trial ? 'TRIAL' : 'P' + race.rank + ' / ' + race.cars.length, 45)
+  text(c, 554, 82, 'L' + Math.max(1, car.lap) + ' / ' + LAPS, 45)
+  text(c, 865, 82, clock(car.lap ? race.time - car.split : 0), 50, '#a7ecd9', 'right')
+  map.needsUpdate = true
+}
 function instruments(panel, race, weather, fps) {
   const { c, map } = panel,
     car = race.player
@@ -680,12 +697,22 @@ export function cockpit(rig) {
   const upper = torso(suit, photo('balaclava'))
   const room = passthrough(eye)
   const dampers = suspension(views.mirror)
-  const hud = panel(eye, 0, 0.018, -1.26, 0.74, 0.212, 1024)
+  const chase = group(rig)
+  chase.visible = false
+  const readouts = group(chase)
+  const strip = panel(readouts, 0, 0.7, -2.35, 1.792, 0.24, 896)
+  strip.screen.material.transparent = true
+  strip.screen.material.depthWrite = false
+  // Carry rain streaks and speed lines with the viewer. The wet glass
+  // and wipers stay in the cockpit.
+  const air = group(eye)
+  const cues = group(eye)
+  const hud = panel(cues, 0, 0.018, -1.26, 0.74, 0.212, 1024)
   hud.screen.material.transparent = true
   hud.screen.material.depthWrite = false
   hud.screen.renderOrder = 5
   // Keep the road ahead clear even when the time trial delta is always visible.
-  const badge = panel(eye, 0.254, -0.036, -0.931, 0.296, 0.061, 512)
+  const badge = panel(cues, 0.254, -0.036, -0.931, 0.296, 0.061, 512)
   badge.screen.rotation.y = -0.26
   badge.screen.material.transparent = true
   badge.screen.material.depthWrite = false
@@ -712,6 +739,21 @@ export function cockpit(rig) {
   let interval = 0
   return {
     eye,
+    air,
+    chase,
+    setChase(active, chassis) {
+      chase.visible = active
+      eye.visible = decks.visible = !active
+      chase.position.set(0, 2.7, chassis.halfLength + 3.55)
+      const viewer = active ? chase : eye
+      viewer.add(air)
+      const overlay = active ? readouts : eye
+      overlay.add(cues)
+      cues.scale.setScalar(active ? 2 : 1)
+      cues.position.y = active ? 0.22 : 0
+      interval = 0
+      return viewer
+    },
     setCar(next, cracks) {
       interval = 0
       decks.clear().add(next)
@@ -725,7 +767,16 @@ export function cockpit(rig) {
     update(dt, race, weather, input, g, phase, simTime, settings, action, body, pose) {
       const c = race.player
       race.track.pose(c, rig)
-      const diff = c.h - c.road.h
+      this.updateCues(race, weather, input, g, phase, settings)
+      interval -= dt
+      const refresh = interval <= 0
+      if (refresh) interval = 1 / 25
+      if (chase.visible) {
+        // Fit the timing strip and driving cues inside a narrow Web viewport.
+        readouts.position.z = Math.min(0, 2 - 1.21 / (pose.aspect ?? 1))
+        if (refresh) chaseInstruments(strip, race)
+        return
+      }
       dampers(rig, c, dt, settings)
       sill.color.setHex(settings.carColor ?? c.model.color)
       piping.color.set(c.model.accent)
@@ -769,13 +820,16 @@ export function cockpit(rig) {
       const brakeFoot = preview ? Math.max(input.pull || 0, trigger(0), input.pedalBrake || 0) : c.brake
       const gasFoot = preview ? Math.max(input.gas, trigger(1)) : c.gas
       legs(c, dt, simTime, settings.bodyPose ? body : null, brakeFoot, gasFoot)
-      interval -= dt
-      if (interval <= 0) {
-        interval = 1 / 25
+      if (refresh) {
         updateWheel(c)
         instruments(speedo, race, weather, settings.showFPS && settings.fps)
         navigation(nav, race)
       }
+    },
+    updateCues(race, weather, input, g, phase, settings) {
+      const c = race.player
+      const diff = c.h - c.road.h
+      const pad = g?.controller
       const grip = pad || g?.hands.some((h) => h.target === 'wheel')
       const hover = g?.hands[1]?.target
       let msg = c.reverse

@@ -876,7 +876,8 @@ footer label {
     width: auto;
   }
   #playModes button {
-    padding: 7px 10px;
+    padding: 7px 1.65vw;
+    font-size: min(15px, 3.65vw);
   }
 }
 

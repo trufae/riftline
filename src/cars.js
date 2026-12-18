@@ -536,8 +536,10 @@ export function vehicle(scene, id, hero = false) {
       wheels.push(tire(root, x, z, hero, chassis))
       if (hero) plane(root, contact, x, 0.02, z, 0.853, 1.251).rotation.x = -Math.PI / 2
     }
+  const casters = []
   root.traverse((o) => {
     if (!o.isMesh || o.material.transparent) return
+    if (hero) casters.push(o)
     o.castShadow = hero
     o.receiveShadow = true
   })
@@ -586,6 +588,11 @@ export function vehicle(scene, id, hero = false) {
     body,
     damage,
     paintLights,
+    setMoving(active) {
+      // The sun map is cached for several metres. Only parked cars can
+      // cast into it without leaving a shadow behind on the road.
+      for (const part of casters) part.castShadow = !active
+    },
     fitTires({ name }) {
       if (!hero) return
       const next = tireFinish(name)

@@ -30,6 +30,7 @@ export class TouchDrive {
       b: pressed(right, 5),
       down: pressed(left, 1),
       up: pressed(right, 1),
+      view: pressed(left, 3),
       lights: pressed(right, 3),
     }
     // The gamepad objects are live. Store the bits, never the objects.
@@ -39,6 +40,7 @@ export class TouchDrive {
     else if (edge('x')) this.action = 'center'
     else if (edge('y')) this.action = 'reset'
     else if (edge('a') && !driving) this.action = 'resume'
+    else if (edge('view') && driving) this.action = 'view'
     else if (edge('lights') && driving) this.action = 'cycleLights'
 
     const cmd = idle()

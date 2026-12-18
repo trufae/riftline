@@ -563,7 +563,7 @@ export function vrMenu(api) {
           40,
           720,
           el('touchDrive').checked && api.tracking.gestures.controller
-            ? 'One stick 180° · Both together 360°   /   L brake   /   R gas'
+            ? 'One stick 180° · Both 360°   /   L brake · R gas   /   Click left stick to switch views'
             : el('stickThrottle').checked
               ? 'Stick forward · Gas      Back · Brake or reverse      Wheel − / + · Shift'
               : 'Touch a button or aim and pinch   /   XR shows your room',

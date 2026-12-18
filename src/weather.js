@@ -49,7 +49,7 @@ export function climate(mode, time, trackId = 0, period = 'Day') {
   }
 }
 
-export function windshield(eye) {
+export function windshield(eye, air = eye) {
   const rng = random(247)
   const pivots = []
   for (const x of [-0.35, 0.394]) {
@@ -100,7 +100,7 @@ export function windshield(eye) {
     new T.LineBasicMaterial({ color: 0xcad8ed, transparent: true, opacity: 0.29, depthWrite: false }),
   )
   streaks.frustumCulled = false
-  eye.add(streaks)
+  air.add(streaks)
   const particles = Array.from({ length: n }, () => [rng() * 22 - 11, rng() * 8, rng() * 19 + 1.6])
   let phase = 0
   return (dt, time, rain, speed, particlesEnabled) => {
