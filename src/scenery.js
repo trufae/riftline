@@ -2,6 +2,7 @@ import * as T from 'three'
 import { box, cyl, geometry, glow, group, mesh, plane, rod, V } from './mesh.js'
 import { random, shoulder } from './track.js'
 import { chaletRoof } from './architecture.js'
+import { casement } from './chalet.js'
 
 // A tile of random slopes. Filtering the tile also smooths distant wavelets
 // in the mirrors, where subpixel highlights would otherwise shimmer.
@@ -100,13 +101,21 @@ function festa(g, width) {
   }
 }
 
-function chalet(g, winter, tall, tiles) {
+function chalet(g, winter, tall, { roof, rooms }, seed) {
   const timber = winter ? 0x9d3326 : 0x68412a
   const trim = winter ? 0xfff6df : 0x442f29
   const eave = tall ? 5.95 : 3.65
-  function windowAt(wall, x, y) {
+  const pick = random(seed)
+  const lastRoom = new Map()
+  function windowAt(wall, x, y, shutter = 0) {
+    if (rooms) {
+      let room = Math.floor(pick() * 4)
+      if (lastRoom.get(wall) === room) room = (room + 1 + Math.floor(pick() * 3)) % 4
+      lastRoom.set(wall, room)
+      return casement(wall, rooms, x, y, room, shutter)
+    }
     box(wall, trim, x, y, 0.08, 1.84, 1.68, 0.16)
-    box(wall, glow(winter ? 0xffcf78 : 0x664a32), x, y, 0.17, 1.53, 1.4, 0.08)
+    box(wall, glow(0xffcf78), x, y, 0.17, 1.53, 1.4, 0.08)
     box(wall, trim, x, y, 0.23, 1.58, 0.085, 0.09)
     box(wall, trim, x, y, 0.23, 0.085, 1.4, 0.09)
     box(wall, trim, x, y - 0.8, 0.24, 2, 0.16, 0.37)
@@ -118,14 +127,19 @@ function chalet(g, winter, tall, tiles) {
     if (winter) box(g, 0x72241a, i * 0.37, eave / 2, 0, 0.043, eave, 5.69)
     else box(g, 0x492c1b, 0, 1.42 + (i + 10) * (eave - 1.42) / 20, 0, 7.87, 0.026, 5.67)
   }
-  if (!winter) chaletRoof(g, tiles, eave, trim)
+  if (!winter) chaletRoof(g, roof, eave, trim)
   const front = group(g, 0, 0, 2.8)
+  const rear = group(g, 0, 0, -2.8)
+  rear.rotation.y = Math.PI
   for (const s of [-1, 1]) {
     const end = group(g, 0, eave, s * 2.8)
     end.rotation.y = s === 1 ? 0 : Math.PI
     mesh(end, geometry([-3.9,0,0, 3.9,0,0, 0,2.4,0], [0,0,1,0,0.5,1], [0,1,2]), timber)
-    box(end, trim, 0, 0.69, 0.04, 1.22, 1.1, 0.12)
-    box(end, 0x343338, 0, 0.69, 0.115, 0.98, 0.87, 0.04)
+    if (rooms) casement(end, rooms, 0, 0.69, Math.floor(pick() * 4), 0, true)
+    else {
+      box(end, trim, 0, 0.69, 0.04, 1.22, 1.1, 0.12)
+      box(end, 0x343338, 0, 0.69, 0.115, 0.98, 0.87, 0.04)
+    }
     const side = group(g, s * 3.9, 0, 0)
     side.rotation.y = s * Math.PI / 2
     if (winter) {
@@ -139,8 +153,11 @@ function chalet(g, winter, tall, tiles) {
     }
     box(g, trim, s * 3.82, eave / 2, 0, 0.25, eave + 0.22, 5.89)
     for (const y of tall ? [1.84, 4.52] : [1.84]) {
-      windowAt(front, s * 2.22, y)
-      if (!winter) for (const x of [-1.18, 1.18]) windowAt(side, x, y)
+      windowAt(front, s * 2.22, y, s)
+      if (!winter) {
+        windowAt(rear, s * 2.22, y, s)
+        for (const x of [-1.18, 1.18]) windowAt(side, x, y)
+      }
     }
   }
   if (tall) {
@@ -150,6 +167,12 @@ function chalet(g, winter, tall, tiles) {
   }
   box(g, trim, 0, 1.2, 2.95, 1.63, 2.75, 0.18)
   box(g, 0x392c28, 0, 1.2, 3.06, 1.35, 2.5, 0.12)
+  if (rooms) {
+    for (let j = -3; j <= 3; j++)
+      box(g, j % 2 ? 0x885230 : 0x794729, j * 0.183, 1.21, 3.129, 0.175, 2.31, 0.045)
+    box(g, 0xc49953, 0.48, 1.24, 3.195, 0.18, 0.049, 0.065)
+    box(g, 0x726557, 0, 0.08, 3.37, 1.86, 0.28, 0.7)
+  }
   box(g, 0x635754, -2.4, eave + 1.18, -0.9, 0.73, 2.95, 0.71)
   box(g, 0x363539, -2.4, eave + 2.69, -0.9, 0.92, 0.26, 0.9)
 }
@@ -290,7 +313,7 @@ export function meadow() {
   }
 }
 
-export function details(track, start, end, side, anchor, stone, tiles) {
+export function details(track, start, end, side, anchor, stone, materials) {
   const w = track.width
   const rng = random(track.seed * 471 + start + side)
   const near = (s) => !shoulder(track, s, side) && track.at(s).curve * side < 0.027
@@ -312,8 +335,11 @@ export function details(track, start, end, side, anchor, stone, tiles) {
     }
   }
   if (track.id === 0 || track.id === 4) {
+    const house = start + (side > 0 ? 93 : 18)
+    const winter = track.id === 4
+    const hasHouse = house < end && (start % 224 === 0 || winter && side < 0) && near(house)
     for (let s = start + 2; s < end; s += 4 + rng() * 5) {
-      if (!near(s)) continue
+      if (!near(s) || (hasHouse && Math.abs(s - house) < 6)) continue
       const g = anchor(s, w + 1.7 + rng() * 2.9, -0.25)
       const count = 1 + Math.floor(rng() * 4)
       for (let j = 0; j < count; j++) {
@@ -324,7 +350,6 @@ export function details(track, start, end, side, anchor, stone, tiles) {
         rock.rotation.y = rng() * Math.PI * 2
       }
     }
-    const winter = track.id === 4
     if (!winter && (start % 336 === 0 || track.gravel.some(([a,b]) => a < end && b > start)))
       fence(track, start, end, side, anchor)
     if (winter) {
@@ -335,11 +360,10 @@ export function details(track, start, end, side, anchor, stone, tiles) {
         cyl(pole, 0xfffce5, 0, 1.94, 0, 0.046, 0.05, 0.24, 6)
       }
     }
-    const s = start + (side > 0 ? 93 : 18)
-    if (s < end && (start % 224 === 0 || winter && side < 0) && near(s)) {
-      const g = anchor(s, w + 8.2, -0.23)
+    if (hasHouse) {
+      const g = anchor(house, w + 8.2, -0.23)
       g.rotateY(-side * 1.08)
-      chalet(g, winter, (start % 448 === 0) === (side > 0), tiles)
+      chalet(g, winter, (start % 448 === 0) === (side > 0), materials, track.seed + side * house)
     }
   } else if (track.id === 1 && side === 1 && start % 560 === 0 && end - start > 70) {
     crane(anchor(start + 24, w + 26))

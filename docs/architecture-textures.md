@@ -26,3 +26,15 @@ A seamless tileable architectural albedo texture for a 3D racing game. Straight-
 ### [Harbor offices](../public/assets/harbor_offices.jpg)
 
 A seamless tileable architectural texture for a 3D racing game, square. Flat orthographic front elevation crop of a beautiful modern Singapore waterfront skyscraper glass curtain wall at night, midnight navy smoked glass and thin dark metal mullions, soft broken reflections of the skyline. Twelve stories, sixteen bays across, regular grid of windows. About one third of offices lit in groups of two or three, precise visible miniature interior light fixtures, white and warm gold office ceilings, furniture silhouettes, a few lowered blinds, dark mechanical ventilation louvers in places. Crisp, realistic high contrast professional architectural photography. Edge to edge all glass facade. No roof or edge, no text, no signage, no water, no sky, no people, no strong perspective, no lens flare, no border.
+
+### [Alpine chalet rooms](../public/assets/chalet_rooms.jpg)
+
+The built-in image generator made a four-room atlas for Alpine Crest. Each chalet uses a seeded choice of rooms. Daylight brings out reflections in the glass. At night, warm interior lights show through the curtains.
+
+| Day | Night |
+| --- | --- |
+| ![Reflective panes and curtains on the side of a chalet](circuits/chalet-glass.jpg) | ![Lit chalet rooms and painted timber shutters](circuits/chalet-night.jpg) |
+
+The generation prompt was
+
+> Game asset, a single square 2 by 2 texture atlas of the INSIDE of different alpine Swiss homes visible through open curtains. The game adds the exterior, window frames, mullions and glass in 3D later. Generate only the warm photorealistic interiors directly behind those frames. Perfect 2x2 grid of equal square photographic images edge to edge, precisely split at 50% x and y. Fill the canvas. No margins, no gutters, no borders, no text. Each square shows one realistic small room seen from just inside a window looking inward at eye level, a few metres of depth, straight-on perspective. Realistic softly folded ivory linen or traditional small red gingham curtains hang at left and right edges of each square, loosely gathered to the sides with soft light filtering through. Dark timber ceiling beams, warm household lights, crisp lived-in details, cozy subdued mountain home, varied warmth, lovely shadows. Top left living room with cream curtains, framed landscape print, glowing table lamp on right, chair, books. Top right cottage kitchen with red gingham curtains, stacked white cups and wood shelves, hanging copper pots. Bottom left a softly shadowed bedroom, almost closed white sheer curtains showing luminous folds, hanging ceiling light softly visible behind. Bottom right dining room, amber pendant light, pine wainscot, wooden dining chairs, plants, vase of wildflowers, ivory side drapes. Interiors should read well small behind glass. No people, no visible exterior, no window frames, NO bars or dividers across any room, no window panes covering the images, no visible outdoor light source, no logos or lettering.

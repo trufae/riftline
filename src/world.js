@@ -18,6 +18,7 @@ import {
 } from './mesh.js'
 import { clayTiles, frontage, skyline, village } from './architecture.js'
 import { harborGlass } from './harbor-windows.js'
+import { chaletGlass } from './chalet.js'
 import { conifers } from './conifers.js'
 import { details, harbor, meadow } from './scenery.js'
 import { daylight, snowfall } from './light.js'
@@ -369,7 +370,7 @@ function banner(text, bg, fg, wide = 1024) {
   })
   return picture(map, { side: T.DoubleSide })
 }
-function* scenery(scene, track, halos, rock) {
+function* scenery(scene, track, halos, rock, sky) {
   const rng = random(track.seed),
     w = track.width
   const city = track.id === 1 || track.id === 3,
@@ -380,6 +381,7 @@ function* scenery(scene, track, halos, rock) {
   const plaster = photo('white_plaster_02_diff')
   const tiles = track.id === 2 ? photo('clay_roof_tiles_diff') : null
   const materials = {
+    rooms: track.id === 0 ? chaletGlass(sky) : null,
     windows: track.id === 1 ? harborGlass(photo('harbor_offices')) : city || town ? frontage(city) : null,
     alternate: !track.stunt && (city || town) ? facade(city, rng) : null,
     wall: new T.MeshLambertMaterial({ map: plaster, bumpMap: plaster, bumpScale: 0.61 }),
@@ -428,7 +430,7 @@ function* scenery(scene, track, halos, rock) {
           box(post, glow(city ? 0xbfe9ff : 0xffe6b1), -side * 2.35, H + 0.219, 0, 0.84, 0.05, 0.39)
         }
       }
-      details(track, start, end, side, anchor, rock, materials.roof)
+      details(track, start, end, side, anchor, rock, materials)
       if (track.stunt) continue
       if (city || town) {
         for (let s = start + (city ? 14 : 7); s < end; s += city ? 28 : 14) {
@@ -533,7 +535,7 @@ export function* buildWorld(scene, track) {
   reflective(road, 0.62, 'road')
   const halos = neon(root, track)
   yield
-  const { chunks, animate, roadsideProps, tree, grass } = yield* scenery(root, track, halos, rock)
+  const { chunks, animate, roadsideProps, tree, grass } = yield* scenery(root, track, halos, rock, light.sky)
   yield
   const glowLights = halos.finish()
   let winter = false, shadowsDirty = false

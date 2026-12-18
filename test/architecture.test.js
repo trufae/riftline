@@ -4,6 +4,7 @@ import { Group, MeshLambertMaterial, NoColorSpace, SRGBColorSpace, Texture, Text
 import { chaletRoof, clayTiles, facadeBlock } from '../src/architecture.js'
 import { bake } from '../src/mesh.js'
 import { harborGlass } from '../src/harbor-windows.js'
+import { casement, chaletGlass } from '../src/chalet.js'
 import { roadside } from '../src/roadside.js'
 
 test('both chalet slopes share one tile batch with the height map running uphill', (t) => {
@@ -72,4 +73,19 @@ test('Harbor shop glass breaks away from its displays and resets on the next vis
   assert.ok(g.visible && !front.visible)
   shops.update(5, 2, null, true)
   assert.ok(front.visible)
+})
+
+test('chalet panes keep the four room images separate when baked into one draw', (t) => {
+  t.mock.method(TextureLoader.prototype, 'load', () => new Texture())
+  const glass = chaletGlass({ material: { uniforms: {} } })
+  const wall = new Group()
+  for (let tile = 0; tile < 4; tile++) casement(wall, glass, tile * 3, 0, tile)
+  bake(wall)
+  const panes = wall.children.filter((m) => m.material === glass)
+  assert.equal(panes.length, 1)
+  const uv = panes[0].geometry.attributes.uv
+  assert.equal(uv.count, 16)
+  for (let i = 0; i < uv.count; i++) {
+    assert.equal(Math.floor(uv.getY(i) * 2) * 2 + Math.floor(uv.getX(i) * 2), Math.floor(i / 4))
+  }
 })

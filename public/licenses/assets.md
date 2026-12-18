@@ -29,7 +29,7 @@ The game uses [Three.js](three.txt) and the [Barlow](barlow.txt) and [Barlow Con
 
 ## Generated textures
 
-The built-in image generator produced the masked driver's face (`balaclava.jpg`), waterfront office windows (`harbor_offices.jpg`) and shuttered apartments (`ligurian_shutters.jpg`). The generation prompts are in `docs/driver-texture.md` and `docs/architecture-textures.md` in the source repository.
+The built-in image generator produced the masked driver's face (`balaclava.jpg`), furnished chalet interiors (`chalet_rooms.jpg`), waterfront office windows (`harbor_offices.jpg`) and shuttered apartments (`ligurian_shutters.jpg`). The generation prompts are in `docs/driver-texture.md` and `docs/architecture-textures.md` in the source repository.
 
 ## Engine recordings
 
