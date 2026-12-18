@@ -4,6 +4,8 @@ import { standalone } from './platform.js'
 import { group, rod, box, plane, V, bake } from './mesh.js'
 import { clamp, random } from './track.js'
 
+const rainfall = { 'Light Rain': 0.28, Rain: 0.62, 'Heavy Rain': 1 }
+
 export function climate(mode, time, trackId = 0, period = 'Day') {
   const cycle = time * 0.048
   const night = period === 'Night'
@@ -15,13 +17,9 @@ export function climate(mode, time, trackId = 0, period = 'Day') {
       : winter
         ? clamp((trackId === 4 ? 0.72 : 0.15) - 0.65 * Math.cos(cycle + (trackId === 4 ? 2 : 0)), 0, 1)
         : 0
-  const rain = winter
-    ? 0
-    : mode === 'Rain'
-      ? 1
-      : mode === 'Dynamic'
-        ? clamp(0.24 - 0.98 * Math.cos(cycle), 0, 1)
-        : 0
+  const rain = mode === 'Dynamic' && !winter
+    ? clamp(0.24 - 0.98 * Math.cos(cycle), 0, 1)
+    : rainfall[mode] ?? 0
   const wet =
     snow > 0
       ? snow * 0.6
@@ -45,8 +43,9 @@ export function climate(mode, time, trackId = 0, period = 'Day') {
     snow,
     period,
     night,
-    label: ice ? 'Ice' : snow > 0.12 ? 'Snow' : rain > 0.26 ? 'Rain' : mist > 0.37 ? 'Fog'
-      : wet > 0.33 ? 'Wet' : clouds > 0.77 ? 'Cloudy' : 'Dry',
+    label: ice ? 'Ice' : snow > 0.12 ? 'Snow'
+      : rain > 0.8 ? 'Heavy Rain' : rain > 0.43 ? 'Rain' : rain > 0.08 ? 'Light Rain'
+      : mist > 0.37 ? 'Fog' : wet > 0.33 ? 'Wet' : clouds > 0.77 ? 'Cloudy' : 'Dry',
   }
 }
 
@@ -84,7 +83,8 @@ export function windshield(eye) {
       p.x=mod(p.x-.21,.744);
       float a=atan(p.y,p.x);
       float clean=length(p)<.684 && length(p)>.212 ? smoothstep(.01,.55,abs(a-sweep)) : 1.;
-      float drop=(1.-smoothstep(.76,1.,r))*smoothstep(.23,.77,fract(seed*8.+time*.27))*rain*clean;
+      float density=smoothstep(0.,.16,rain-.84*fract(seed*17.27));
+      float drop=(1.-smoothstep(.76,1.,r))*smoothstep(.23,.77,fract(seed*8.+time*.27))*density*clean;
       float light=smoothstep(.04,.12,d.y+d.x*.52);
       gl_FragColor=vec4(mix(vec3(.11,.18,.24),vec3(.95,.98,1.),light),drop*.39);
     }`,
@@ -115,8 +115,9 @@ export function windshield(eye) {
     wetGlass.uniforms.rain.value = rain
     wetGlass.uniforms.sweep.value = sweep
     if (!streaks.visible) return
-    geo.setDrawRange(0, 2 * Math.floor(n * rain))
-    for (let i = 0; i < n; i++) {
+    const count = Math.floor(n * rain)
+    geo.setDrawRange(0, 2 * count)
+    for (let i = 0; i < count; i++) {
       const p = particles[i],
         k = i * 6
       p[0] += dt * 0.65

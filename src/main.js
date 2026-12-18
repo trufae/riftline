@@ -512,7 +512,9 @@ function enterCockpit(inVR) {
   Object.assign(race.player, setup.selected)
   const startingTires = suggestedTires(weatherAt(0))
   for (const other of race.cars) if (other !== race.player) other.tires = startingTires
-  const recordType = race.trial ? 'riftline-trial-v1-' + mode : 'riftline-best'
+  // Old Rain ghosts were recorded at full intensity.
+  const trialWeather = mode === 'Heavy Rain' ? 'Rain' : mode === 'Rain' ? 'Moderate Rain' : mode
+  const recordType = race.trial ? 'riftline-trial-v1-' + trialWeather : 'riftline-best'
   race.recordKey = [recordType, track.id, selection, race.difficulty].join('-')
   try {
     localStorage.setItem('rl-level', race.difficulty)
