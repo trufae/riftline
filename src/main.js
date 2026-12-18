@@ -644,6 +644,7 @@ async function switchMode(key) {
     video.prepare()
     await renderer.xr.setSession(session)
     video.start(session)
+    meter.reset()
     display = key
     settings.room = key === 'XR'
     tracking.begin()
@@ -685,6 +686,7 @@ updateModeUI()
 renderer.xr.addEventListener('sessionend', () => {
   entry.reset()
   video.stop()
+  meter.reset()
   stereo?.dispose()
   stereo = null
   if (walk.active) endWalk()

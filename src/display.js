@@ -175,7 +175,7 @@ export class VideoSettings {
     return (1000 / target).toFixed(1) + ' ms budget at ' + target + ' Hz'
   }
   get stats() {
-    const vp = this.xr.getCamera().cameras[0]?.viewport
+    const vp = this.session && this.xr.getCamera().cameras[0]?.viewport
     const parts = []
     if (this.bufferSize) parts.push(dimensions(this.bufferSize) + ' per eye')
     else if (vp?.z && vp.w) parts.push(vp.z + ' × ' + vp.w + ' per eye')

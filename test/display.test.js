@@ -116,6 +116,7 @@ test('FPS meter reports measured cadence separately from refresh and backs off a
   assert.equal(video.busy, false)
   video.stop()
   assert.equal(video.drivingFPS, 0)
+  assert.doesNotMatch(video.stats, /per eye/)
 })
 
 test('pixel presets preserve aspect ratio and fit one or both views inside hardware limits', () => {
