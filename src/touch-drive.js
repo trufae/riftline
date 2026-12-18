@@ -18,7 +18,7 @@ function stickSteer(left, right, speed) {
   return Math.sign(sum) * (travel * (0.84 + 0.16 * travel ** 2) * (1 - reserve) + extra * reserve)
 }
 const pressed = (pad, i) => !!pad?.buttons[i]?.pressed
-const trigger = (pad) => clamp(((pad?.buttons[0]?.value || 0) - 0.035) / 0.965, 0, 1)
+export const trigger = (buttons) => clamp(((buttons?.[0]?.value || 0) - 0.035) / 0.965, 0, 1)
 
 export class TouchDrive {
   constructor() {
@@ -55,8 +55,8 @@ export class TouchDrive {
     // A held menu selection must never launch the car or lock the rear wheels.
     this.handbrake = driving && now.a && (this.handbrake || edge('a'))
     const values = pads.map((pad, i) => {
-      const value = trigger(pad)
-      if (!driving || !value) this.blocked[i] = value > 0
+      const value = trigger(pad?.buttons)
+      if (!driving || samples[i]?.mirrorTrigger || !value) this.blocked[i] = value > 0
       return driving && this.blocked[i] ? 0 : value
     })
     if (left && right) {

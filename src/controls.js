@@ -287,6 +287,7 @@ export class Tracking {
     const samples = [null, null]
     if (!viewer) {
       this.body.legs.fill(null)
+      this.mirrors?.(samples, this.gestures)
       this.gestures = new Gestures()
       return this.gestures.update(dt, samples)
     }
@@ -378,10 +379,8 @@ export class Tracking {
       g.action = this.touch.action
       return g.command
     }
-    if (!garage) {
-      for (const sample of samples) if (sample) sample.touching = this.nearPanel?.(sample)
-      this.mirrors?.(samples, this.gestures)
-    }
+    if (!garage) for (const sample of samples) if (sample) sample.touching = this.nearPanel?.(sample)
+    this.mirrors?.(garage ? [null, null] : samples, g)
     return g.update(dt, samples, viewer.transform.position.z, automatic, this.stickThrottle)
   }
 }

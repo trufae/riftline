@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { clamp } from './track.js'
 import { group, plane, box, V } from './mesh.js'
+import { trigger } from './touch-drive.js'
 
 // Layers 1 and 2 are reserved for WebXR's left and right eye cameras.
 export const MIRROR_LAYER = 3
@@ -33,6 +34,7 @@ function silverGlass(target, width, height, side) {
   return new T.ShaderMaterial({
     uniforms: {
       highlight: { value: 0 },
+      cursor: { value: new T.Vector2() },
       image: { value: target.texture },
       depths: { value: target.depthTexture },
       capture: { value: V(0, 0, 1) },
@@ -51,7 +53,7 @@ function silverGlass(target, width, height, side) {
     fragmentShader: `
       uniform sampler2D image,depths;
       uniform vec3 capture;
-      uniform vec2 span,size;
+      uniform vec2 span,size,cursor;
       uniform float curvature,highlight;
       varying vec3 observer;
       varying vec2 surface;
@@ -73,9 +75,16 @@ function silverGlass(target, width, height, side) {
         vec3 color=texture2D(image,coord).rgb*vec3(.864,.918,.965);
         float rim=1.-smoothstep(.0004,.002,edge);
         color=mix(color,vec3(.095,.12,.15),rim*.65);
-        color=mix(color,vec3(1.,.32,.045),highlight*(1.-smoothstep(.002,.005,edge)));
         float border=max(abs(coord.x-.5),abs(coord.y-.5));
-        gl_FragColor=vec4(mix(color,vec3(.021,.03,.044),smoothstep(.48,.5,border)),1.);
+        color=mix(color,vec3(.021,.03,.044),smoothstep(.48,.5,border));
+        if(highlight>0.){
+          vec3 ink=highlight==1. ? vec3(.08,1.,.56) : vec3(1.,.32,.045);
+          color=mix(color,ink,highlight*(1.-smoothstep(.002,.005,edge)));
+          float d=distance(surface,cursor);
+          color=mix(color,vec3(.015),1.-smoothstep(.006,.008,d));
+          color=mix(color,ink,1.-smoothstep(.003,.005,d));
+        }
+        gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
       }`,
   })
@@ -122,6 +131,7 @@ export function mirrors(eye, rearObstructions = []) {
       offset,
       adjust,
       halo: glass.uniforms.highlight,
+      cursor: glass.uniforms.cursor.value,
       face,
       target,
       cam,
@@ -152,41 +162,52 @@ export function mirrors(eye, rearObstructions = []) {
     forward = V(),
     toMirror = V()
   const holds = [null, null],
-    previously = [false, false]
+    previously = [0, 0]
   const ray = new T.Ray(),
     inv = new T.Quaternion(),
     tip = V()
   // Follow the pointer at the original grab distance so rotating the glass
   // never changes the drag reference, even if the ray leaves the mirror.
   function pointer(s, distance) {
+    if (!distance) return tip.copy(s.p)
     return tip.set(0, 0, -distance).applyQuaternion(s.ray.orientation).add(s.ray.position)
+  }
+  function highlight(v, x, y, held) {
+    v.cursor.set(clamp(x, 0.009 - v.w / 2, v.w / 2 - 0.009), clamp(y, 0.009 - v.h / 2, v.h / 2 - 0.009))
+    v.halo.value = held ? 1 : 0.78
   }
   function grab(samples, gestures, enabled, blocks) {
     for (const v of views) v.halo.value = 0
     for (const [i, s] of samples.entries()) {
       const hand = gestures.hands[i]
-      const closed = !!s?.closed
-      const start = closed && !previously[i]
-      previously[i] = closed
+      // Capture the button that started the drag. An accelerator already
+      // down when the ray crosses the glass must keep driving the car.
+      const buttons = s?.buttons
+      const down = buttons
+        ? Number(!!buttons[1]?.pressed) | (buttons[0]?.pressed || trigger(buttons) ? 2 : 0)
+        : Number(!!s?.closed)
+      const start = down & ~previously[i]
+      previously[i] = down
       const held = holds[i]
       if (held) {
-        const { v, origin, offset, distance } = held
-        if (!closed || !enabled || (distance && !s.ray)) {
+        const { v, origin, offset, distance, button, right, cursor } = held
+        if (!(down & button) || !enabled || (distance && !s.ray) || hand !== held.hand) {
           v.adjust(v.offset.x, v.offset.y, true)
           holds[i] = null
-          hand.target = ''
+          held.hand.target = ''
         } else {
-          const delta = distance ? pointer(s, distance).sub(origin) : tip.subVectors(s.p, origin)
-          v.adjust(offset.x + delta.x * 1.25, offset.y - delta.y)
+          const delta = pointer(s, distance).sub(origin)
+          const dx = delta.dot(right)
+          v.adjust(offset.x + dx * 1.25, offset.y - delta.y)
           v.age = 100
-          v.halo.value = 1
-          s.mirror = true
+          highlight(v, cursor.x + dx, cursor.y + delta.y, true)
+          s.mirror = s.closed = true
+          s.mirrorTrigger = button === 2
+          s.touching = false
         }
         continue
       }
-      // Touch uses a trigger for the panel and a grip for mirrors. A ray
-      // from the lap can cross both, even when the glass is clearly visible.
-      if (!enabled || !s || hand.target || s.touching || (!gestures.controller && blocks?.(s))) continue
+      if (!enabled || !s || hand.target || (s.touching && !buttons)) continue
       for (const v of views) {
         if (holds[1 - i]?.v === v) continue
         inv.copy(v.face.parent.quaternion).invert()
@@ -194,7 +215,7 @@ export function mirrors(eye, rearObstructions = []) {
         let hit =
           Math.abs(tip.x) < v.w / 2 + 0.045 && Math.abs(tip.y) < v.h / 2 + 0.038 && Math.abs(tip.z) < 0.075
         let distance = 0
-        if (!hit && s.ray && (gestures.controller || s.p.y > -0.29)) {
+        if (!hit && s.ray && (buttons || s.p.y > -0.29)) {
           ray.origin.subVectors(s.ray.position, v.pivot).applyQuaternion(inv)
           ray.direction.set(0, 0, -1).applyQuaternion(s.ray.orientation).applyQuaternion(inv)
           if (ray.origin.z > 0 && ray.direction.z < -0.08) {
@@ -204,16 +225,27 @@ export function mirrors(eye, rearObstructions = []) {
           }
         }
         if (!hit) continue
-        v.halo.value = 0.72
-        if (start) {
-          if (!gestures.controller) distance = 0
-          const origin = distance ? pointer(s, distance).clone() : s.p.clone()
-          holds[i] = { v, origin, offset: v.offset.clone(), distance, hand }
+        // A ray from the lap may cross a menu button on its way to
+        // the glass. Leave trigger/pinch to that button, grip to the mirror.
+        const blocked = blocks?.(s)
+        if (blocked && !buttons) break
+        s.mirrorGripOnly = !!blocked
+        const button = (start & 1) || (!blocked && (start & 2))
+        highlight(v, tip.x, tip.y, !!button)
+        if (button) {
+          // Project motion across the sightline so a wrist turn also
+          // works when pointing almost sideways at the passenger mirror.
+          const right = V(-v.pivot.z, 0, v.pivot.x).normalize()
+          distance = buttons && s.ray ? Math.max(distance, 0.32) : 0
+          const origin = pointer(s, distance).clone()
+          holds[i] = { v, origin, offset: v.offset.clone(), distance, hand, button, right, cursor: v.cursor.clone() }
           if (gestures.controller) {
             hand.target = 'mirror'
             gestures.pulse(i, 0.28, 38)
           }
-          s.mirror = true
+          s.mirror = s.closed = true
+          s.mirrorTrigger = button === 2
+          s.touching = false
         }
         break
       }
@@ -224,7 +256,11 @@ export function mirrors(eye, rearObstructions = []) {
     reset() {
       for (const held of holds) if (held) held.hand.target = ''
       holds.fill(null)
-      for (const v of views) v.adjust(0, 0, true)
+      for (const v of views) {
+        v.adjust(0, 0, true)
+        v.halo.value = 0
+        v.age = 100
+      }
     },
     mirror,
     paint,
@@ -235,8 +271,10 @@ export function mirrors(eye, rearObstructions = []) {
       // Refit on calibration only. Leaning should still move the reflection.
       if (height !== seatHeight) {
         seatHeight = height
-        views[0].fit(height)
-        views[0].age = 100
+        for (const v of views) {
+          v.fit(height)
+          v.age = 100
+        }
       }
       eye.updateWorldMatrix(true, true)
       head.copy(pose.position).applyMatrix4(eye.matrixWorld)

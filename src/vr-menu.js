@@ -32,6 +32,7 @@ export function vrMenu(api) {
   panel.renderOrder = 8
   const touch = new TouchPlane()
   let zones = [],
+    gripOnly = false,
     page = 0,
     mode = '',
     dirty = true,
@@ -223,8 +224,10 @@ export function vrMenu(api) {
       label(
         600,
         750,
-        api.tracking.gestures.controller
-          ? 'Turn the rim or steer with either stick · Both for tighter turns'
+        gripOnly
+          ? 'Pointing through a button · Hold grip to drag the mirror'
+          : api.tracking.gestures.controller
+          ? 'Aim at any mirror · Hold trigger or grip and drag'
           : el('stickThrottle').checked
             ? 'Left hand on wheel · Right hand on stick'
             : 'Grip the wheel with both hands to drive',
@@ -464,6 +467,7 @@ export function vrMenu(api) {
     },
     update(g, dt, interactive = true) {
       if (!mode) return
+      gripOnly = g.hands.some((hand) => hand.raw?.mirrorGripOnly)
       const info =
         api.bodyStatus() +
         el('cameraStatus').textContent +
@@ -471,7 +475,7 @@ export function vrMenu(api) {
         api.mode() +
         api.loading() +
         api.tracking.height +
-        !!g.controller
+        !!g.controller + gripOnly
       if (info !== status) {
         status = info
         dirty = true

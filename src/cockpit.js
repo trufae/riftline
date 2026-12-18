@@ -723,7 +723,7 @@ export function cockpit(rig) {
       hands(tracked, real && phase === 'race')
       if (!real) upper(tracked, pose, c, wheel.rotation.z, mount.position.z, simTime)
       const preview = phase === 'ready' || race.time < 0
-      const trigger = (i) => g?.hands[i].raw?.buttons?.[0]?.value || 0
+      const trigger = (i) => g?.hands[i].raw?.mirrorTrigger ? 0 : g?.hands[i].raw?.buttons?.[0]?.value || 0
       const brakeFoot = preview ? Math.max(input.pull || 0, trigger(0), input.pedalBrake || 0) : c.brake
       const gasFoot = preview ? Math.max(input.gas, trigger(1)) : c.gas
       legs(c, dt, simTime, settings.bodyPose ? body : null, brakeFoot, gasFoot)

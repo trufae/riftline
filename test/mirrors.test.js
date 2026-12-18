@@ -127,3 +127,92 @@ test('a Touch grip on glass adjusts from the lap and consumes only that shift', 
   assert.equal(read('race').shift, 1)
   assert.equal(read('race').shift, 0)
 })
+
+test('trigger drags each mirror from the lap and cannot press a pedal or steal an ongoing pull', () => {
+  const eye = new Object3D()
+  const views = mirrors(eye)
+  const faces = []
+  eye.traverse((part) => {
+    if (part.material?.uniforms?.highlight) faces.push(part)
+  })
+  assert.equal(faces.length, 3)
+  const tracking = new Tracking({})
+  tracking.base = {}
+  let blocked = false, enabled = true
+  tracking.mirrors = (samples, g) => views.grab(samples, g, enabled, () => blocked)
+  const sources = ['left', 'right'].map((handedness) => ({
+    handedness,
+    gamepad: { axes: [0, 0], buttons: [{ value: 0 }, {}, {}, {}] },
+    targetRaySpace: {
+      transform: {
+        position: new Vector3(handedness === 'left' ? -0.19 : 0.21, -0.41, -0.12),
+        orientation: new Quaternion(),
+      },
+    },
+  }))
+  const frame = {
+    session: { inputSources: sources },
+    getViewerPose: () => ({ transform: { position: new Vector3(), orientation: new Quaternion() } }),
+    getPose: (space) => space,
+  }
+  const read = (phase = 'race') => tracking.read(frame, 1 / 72, false, phase)
+  const forward = new Vector3(0, 0, -1)
+  for (const [j, face] of faces.entries()) {
+    const i = j === 1 ? 0 : 1
+    const { position, orientation } = sources[i].targetRaySpace.transform
+    const button = sources[i].gamepad.buttons[0]
+    const home = faces.map((o) => o.parent.quaternion.clone())
+    const aim = () => orientation.setFromUnitVectors(forward, face.getWorldPosition(new Vector3()).sub(position).normalize())
+    aim()
+    read()
+    assert.ok(face.material.uniforms.highlight.value > 0)
+    button.value = 0.12
+    let cmd = read()
+    assert.equal(cmd.gas + cmd.brake + cmd.pull, 0)
+    button.pressed = true
+    button.value = 1
+    orientation.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 0.32))
+    cmd = read()
+    assert.equal(cmd.gas + cmd.brake + cmd.pull, 0)
+    assert.equal(tracking.gestures.hands[i].target, 'mirror')
+    assert.equal(face.material.uniforms.highlight.value, 1)
+    faces.forEach((f, k) => assert.equal(home[k].angleTo(f.parent.quaternion) > 0.04, j === k))
+    enabled = false
+    cmd = read()
+    assert.equal(tracking.gestures.hands[i].target, '')
+    assert.equal(cmd.gas + cmd.brake + cmd.pull, 0)
+    button.value = 0
+    button.pressed = false
+    enabled = true
+    orientation.identity()
+    read()
+    views.reset()
+    button.value = 1
+    read()
+    aim()
+    cmd = read()
+    assert.equal(i ? cmd.gas : cmd.pull, 1)
+    assert.equal(tracking.gestures.hands[i].target, '')
+    button.value = 0
+    read()
+    blocked = true
+    button.pressed = true
+    read('ready')
+    assert.equal(tracking.gestures.hands[i].target, '')
+    assert.ok(tracking.gestures.hands[i].raw.mirrorGripOnly)
+    blocked = false
+    button.pressed = false
+    read('ready')
+    tracking.touchDrive = false
+    button.pressed = true
+    read('pause')
+    orientation.premultiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 0.17))
+    read('pause')
+    assert.ok(home[j].angleTo(face.parent.quaternion) > 0.03)
+    button.pressed = false
+    read('pause')
+    tracking.touchDrive = true
+    orientation.identity()
+    views.reset()
+  }
+})
