@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Group, NoColorSpace, SRGBColorSpace, Texture, TextureLoader } from 'three'
+import { Group, MeshLambertMaterial, NoColorSpace, SRGBColorSpace, Texture, TextureLoader } from 'three'
 import { chaletRoof, clayTiles, facadeBlock } from '../src/architecture.js'
 import { bake } from '../src/mesh.js'
 import { harborGlass } from '../src/harbor-windows.js'
+import { roadside } from '../src/roadside.js'
 
 test('both chalet slopes share one tile batch with the height map running uphill', (t) => {
   t.mock.method(TextureLoader.prototype, 'load', (url) => {
@@ -55,4 +56,20 @@ test('Harbor windows keep whole bays and room dimensions on all four walls after
       assert.ok(Math.abs(up * baySize.getY(j) - 33) < 1e-5)
     }
   }
+})
+
+test('Harbor shop glass breaks away from its displays and resets on the next visit', () => {
+  const b = { type: 'building', s: 5, side: 1, half: 3.25 }
+  const track = { id: 1, seed: 2, length: 300, bays: [b], surface: () => ({ x: 0, y: 0, z: 0, h: 0 }) }
+  const wall = new MeshLambertMaterial()
+  const builder = roadside(new Group(), track, { windows: harborGlass(new Texture()), wall, signs: [wall] })
+  builder.next()
+  const shops = builder.next().value
+  const { g, front } = shops.objects[0]
+  assert.equal(front.children.filter((piece) => piece.material.transparent).length, 1)
+  b.broken = true
+  shops.update(5, 1, { hits: [] }, true)
+  assert.ok(g.visible && !front.visible)
+  shops.update(5, 2, null, true)
+  assert.ok(front.visible)
 })

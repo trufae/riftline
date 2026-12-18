@@ -1,9 +1,31 @@
 import * as T from 'three'
 import { box, group, plane, cyl, mesh, glow, bake, V } from './mesh.js'
 import { arcade, facadeBlock } from './architecture.js'
+import { reflective } from './reflection.js'
 import { random, clamp } from './track.js'
 
-function storefront(g, type, windows, material, signs, rng) {
+function showroomDisplays(g) {
+  // The shelves stay behind the breakable glass when a car hits the shop.
+  box(g, 0x637386, 0, 0.13, -3.2, 9.6, 0.12, 6.35)
+  box(g, 0x354151, 0, 3.27, -3.2, 9.6, 0.22, 6.35)
+  for (const z of [-1.6, -4.4]) {
+    for (const x of [-3.1, 0, 3.1]) box(g, glow(0xffe6bf), x, 3.14, z, 2.45, 0.05, 0.37)
+  }
+  for (const side of [-1, 1]) {
+    const stand = group(g, side * 2.78, 0, -1.54)
+    stand.rotation.y = -side * 0.36
+    box(stand, 0x33404e, 0, 0.61, 0, 1.74, 0.87, 0.78)
+    box(stand, glow(0xffbd66), 0, 1.05, 0, 1.77, 0.048, 0.81)
+    cyl(stand, 0x172231, 0, 1.58, 0, 0.52, 0.52, 0.29, 24).rotation.x = Math.PI / 2
+    cyl(stand, glow(0x899eb4), 0, 1.58, 0.15, 0.37, 0.37, 0.03, 24).rotation.x = Math.PI / 2
+    cyl(stand, 0x242931, 0, 1.58, 0.17, 0.34, 0.34, 0.02, 24).rotation.x = Math.PI / 2
+    for (let i = 0; i < 4; i++)
+      box(stand, glow(0x94a9bb), 0, 1.58, 0.196, 0.7, 0.055, 0.04).rotation.z = (i * Math.PI) / 4
+    cyl(stand, 0x232937, 0, 1.58, 0.22, 0.086, 0.086, 0.04, 8).rotation.x = Math.PI / 2
+  }
+}
+
+function storefront(g, type, windows, material, signs, rng, glass) {
   const color = type === 3 ? 0x1afaff : type === 2 ? 0xffba70 : 0x9adeff
   const h = type === 2 ? 3.14 * (2 + Math.floor(rng() * 4)) : 15 + rng() * 18
   // Keep the structural columns and upper storeys standing after a strike.
@@ -30,16 +52,24 @@ function storefront(g, type, windows, material, signs, rng) {
   box(g, 0x141c26, 0, 3.67, -3, 11.3, 0.51, 7.6)
   box(g, glow(color), 0, 3.52, 0.83, 11.16, 0.09, 0.08)
   plane(g, signs[Math.floor(rng() * signs.length)], 0, 4.59, 0.16, 8.52, 1.15)
+  if (glass) showroomDisplays(g)
   for (let i = 0; i < 5; i++) {
     box(g, 0x394251, 0, 0.24 + i * 0.44, -5.7, 9.5, 0.063, 0.95)
+    if (glass) box(g, glow(0x97805b), 0, 0.24 + i * 0.44, -5.21, 9.5, 0.03, 0.04)
     for (let x = -4; x < 4; x += 0.74)
       box(g, rng() > 0.5 ? 0x97795a : 0x668baa, x, 0.45 + i * 0.44, -5.55, 0.62, 0.34, 0.43)
   }
   const front = group(g)
   for (let i = 0; i < 8; i++) {
     const x = (i - 3.5) * 1.21
-    box(front, 0x324652, x, 1.57, 0.013, 1.17, 3.2, 0.09)
-    box(front, 0x81aab8, x, 1.95, 0.074, 1.083, 2.13, 0.027)
+    if (glass) {
+      box(front, 0x324652, x - 0.605, 1.57, 0.013, 0.095, 3.2, 0.18)
+      box(front, 0x324652, x, 3.08, 0.013, 1.21, 0.18, 0.18)
+      plane(front, glass, x, 1.84, 0.05, 1.18, 2.37)
+    } else {
+      box(front, 0x324652, x, 1.57, 0.013, 1.17, 3.2, 0.09)
+      box(front, 0x81aab8, x, 1.95, 0.074, 1.083, 2.13, 0.027)
+    }
     box(front, 0x283543, x, 1.9, 0.102, 1.12, 0.073, 0.046)
     box(front, 0x374858, x, 0.36, 0.13, 1.19, 0.66, 0.24)
     box(front, glow(color), x, 2.9, 0.1, 1.1, 0.033, 0.05)
@@ -48,6 +78,17 @@ function storefront(g, type, windows, material, signs, rng) {
   return front
 }
 export function* roadside(root, track, materials, tree) {
+  const glass =
+    track.id === 1 &&
+    reflective(
+      new T.MeshLambertMaterial({
+        color: 0x729cb1,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      }),
+      0.73,
+    )
   const rng = random(track.seed * 7),
     objects = []
   for (const b of track.bays) {
@@ -61,7 +102,7 @@ export function* roadside(root, track, materials, tree) {
       b.type === 'tree' ? 0x365335 : b.type === 'sweet' ? 0xfa468b : track.id === 3 ? 0x5154c5 : 0x8c949d
     if (b.type === 'building') {
       g.translateZ(b.half)
-      front = storefront(g, track.id, materials.windows, materials.wall, materials.signs, rng)
+      front = storefront(g, track.id, materials.windows, materials.wall, materials.signs, rng, glass)
     } else {
       front = group(g, 0, 0.41)
       if (b.type === 'tree') {
