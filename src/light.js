@@ -198,6 +198,24 @@ export function daylight(root, track, scene) {
       float light=.27+.72*min(sampleColor.g,.81);
       return vec4(vec3(light*.95,light,light*1.06)*tint,opacity);
     }
+    // Measure angles around the light in world space so the spokes stay
+    // fixed as the driver turns, including in the mirrors and both eyes.
+    vec3 solarGlow(vec3 v) {
+      float alignment=dot(v,sunDir);
+      if(alignment<.9 || night>0. || sunlight<=0.) return vec3(0.);
+      vec3 right=normalize(vec3(sunDir.z,0.,-sunDir.x));
+      vec2 p=vec2(dot(v,right),dot(v,cross(sunDir,right)));
+      float r=length(p);
+      float a=atan(p.y,p.x+.00001);
+      float spokes=pow(abs(cos(a*5.+.32)),36.)+.45*pow(abs(sin(a*9.-.6)),20.);
+      float rays=spokes*(1.-smoothstep(.0,.35,r))*(.36+.14*sin(3.*a));
+      float glow=.52*exp(-r*r*35.)+.78*exp(-r*r*380.);
+      float disk=1.-smoothstep(.016,.023,r);
+      float ring=1.-smoothstep(.0,.038,abs(r-.214));
+      vec3 halo=mix(vec3(1.,.51,.21),vec3(.44,.73,1.),smoothstep(.19,.235,r));
+      vec3 flare=vec3(1.,.8,.51)*(glow+2.5*disk+rays)+.13*ring*halo;
+      return flare*sunlight*(1.-smoothstep(.18,.75,cover));
+    }
     void main(){
       vec3 v=normalize(d);
       vec2 uv=vec2(atan(v.z,v.x)/6.2831853+.5,asin(v.y)/3.14159265+.5);
@@ -206,9 +224,7 @@ export function daylight(root, track, scene) {
       vec3 base=horizon*(1.-.94*night);
       if(skyReady*(1.-day)>0.) base=mix(base,texture2D(sky,skyUv).rgb,skyReady*(1.-day));
       base*=tint;
-      float sun=max(0.,dot(v,sunDir));
-      vec3 disk=vec3(1.,.79,.52)*(pow(sun,60.)*.58+pow(sun,550.)*.64+smoothstep(.99972,.99987,sun)*2.5);
-      base+=disk*(1.-night)*sunlight;
+      base+=solarGlow(v);
       base+=candy*vec3(.29,.025,.17)*pow(1.-abs(v.y),3.)*(1.-night*.8);
       // Drift two layers independently, both behind the mountain mesh.
       vec4 high=bank(vec2(uv.x+.28+wind*.62, max(.502,uv.y)));
