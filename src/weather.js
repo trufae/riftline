@@ -32,7 +32,12 @@ export function climate(mode, time, trackId = 0, period = 'Day') {
           : rain
   const mist =
     mode === 'Fog' ? 0.89 : mode === 'Dynamic' ? clamp(0.09 + 0.62 * Math.sin(cycle - 0.36), 0, 1) : 0
+  // Cloud banks can arrive before precipitation without changing the grip.
+  const clouds = mode === 'Cloudy' ? 1
+    : mode === 'Dynamic' ? clamp(0.76 - 0.37 * Math.cos(cycle + 0.54), 0, 1)
+    : Math.max(0.15, rain, snow, mist)
   return {
+    clouds,
     ice,
     wet,
     rain,
@@ -40,7 +45,8 @@ export function climate(mode, time, trackId = 0, period = 'Day') {
     snow,
     period,
     night,
-    label: ice ? 'Ice' : snow > 0.12 ? 'Snow' : rain > 0.26 ? 'Rain' : mist > 0.37 ? 'Fog' : wet > 0.33 ? 'Wet' : 'Dry',
+    label: ice ? 'Ice' : snow > 0.12 ? 'Snow' : rain > 0.26 ? 'Rain' : mist > 0.37 ? 'Fog'
+      : wet > 0.33 ? 'Wet' : clouds > 0.77 ? 'Cloudy' : 'Dry',
   }
 }
 

@@ -157,13 +157,15 @@ export function daylight(root, track, scene) {
   const uniforms = {
     sky: { value: null },
     storm: { value: panorama('kloofendal_overcast_puresky') },
+    cumulus: { value: panorama('kloofendal_48d_partly_cloudy_puresky') },
+    clouds: { value: 0 },
     cover: { value: 0 },
     wind: { value: 0 },
     night: { value: 0 },
     frost: { value: 0 },
     skyReady: { value: 0 },
     cloudReady: { value: 0 },
-    alpineDay: { value: 0 },
+    day: { value: 0 },
     tint: { value: V(1, 1, 1) },
     balance: { value: V(1, 1, 1) },
     sunlight: { value: 1 },
@@ -176,19 +178,38 @@ export function daylight(root, track, scene) {
     depthWrite: false,
     vertexShader: `varying vec3 d;
     void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `uniform sampler2D sky,storm;
-    uniform float cover,wind,night,frost,candy,sunlight,skyReady,cloudReady,alpineDay;uniform vec3 tint,sunDir,balance;varying vec3 d;
+    fragmentShader: `uniform sampler2D sky,storm,cumulus;
+    uniform float cover,wind,night,frost,candy,sunlight,skyReady,cloudReady,day,clouds;
+    uniform vec3 tint,sunDir,balance;
+    varying vec3 d;
+    // Key out the blue sky between banks of cumulus. Use the photograph's
+    // luminance for shading, with highlights limited to avoid a second sun.
+    vec4 bank(vec2 uv) {
+      vec3 sampleColor=texture2D(cumulus,uv).rgb;
+      float neutral=sampleColor.r / max(.05,sampleColor.b);
+      float opacity=smoothstep(.39,.8,neutral);
+      float light=.27+.72*min(sampleColor.g,.81);
+      return vec4(vec3(light*.95,light,light*1.06)*tint,opacity);
+    }
     void main(){
       vec3 v=normalize(d);
       vec2 uv=vec2(atan(v.z,v.x)/6.2831853+.5,asin(v.y)/3.14159265+.5);
       vec3 horizon=mix(vec3(.61,.76,.95),vec3(.053,.21,.53),smoothstep(-.08,.88,v.y));
-      vec3 base=mix(horizon*(1.-.94*night),texture2D(sky,uv).rgb,skyReady*(1.-alpineDay))*tint;
+      vec3 base=mix(horizon*(1.-.94*night),texture2D(sky,uv).rgb,skyReady*(1.-day))*tint;
       vec3 cloud=texture2D(storm,vec2(uv.x+wind,max(.502,uv.y))).rgb;
       float sun=max(0.,dot(v,sunDir));
       vec3 disk=vec3(1.,.79,.52)*(pow(sun,60.)*.58+pow(sun,550.)*.64+smoothstep(.99972,.99987,sun)*2.5);
       base+=disk*(1.-night)*sunlight;
       base+=candy*vec3(.29,.025,.17)*pow(1.-abs(v.y),3.)*(1.-night*.8);
-      vec3 gray=cloud*mix(vec3(.44,.55,.68),vec3(.89,.94,1.),frost)*(1.-night*.94);
+      // Drift two layers independently, both behind the mountain mesh.
+      vec4 high=bank(vec2(uv.x+.28+wind*.62, max(.502,uv.y)));
+      vec4 low=bank(vec2(uv.x-.13+wind*1.39, .5+max(0.,uv.y-.5)*.81));
+      float fade=smoothstep(.0,.13,v.y)*(1.-smoothstep(.95,1.,v.y));
+      float amount=fade*min(1.,clouds*2.35);
+      vec3 shade=mix(vec3(1.),vec3(.21,.21,.23),night)*(1.-.25*cover);
+      base=mix(base,high.rgb*shade,high.a*amount);
+      base=mix(base,low.rgb*shade,low.a*amount*clouds);
+      vec3 gray=cloud*mix(vec3(.51,.58,.67),vec3(.89,.94,1.),frost)*(1.-night*.94);
       gl_FragColor=vec4(mix(base,gray,cover*cloudReady)*balance,1.);
       #include <colorspace_fragment>
     }`,
@@ -208,12 +229,12 @@ export function daylight(root, track, scene) {
       return shadows(center, uniforms.sunDir.value, showroom, dirty)
     },
     update(center, time, weather, { sunlight, warmth }) {
-      const { rain, snow, mist, period, night } = weather
+      const { rain, snow, mist, period, night, clouds = 0 } = weather
       const light = periods[period]
       if (period !== previous) {
         previous = period
         uniforms.sky.value = circuitSky(track, period)
-        uniforms.alpineDay.value = Number(!!range && period === 'Day')
+        uniforms.day.value = Number(period === 'Day')
         // A lower sun on forest routes casts the roadside crowns across the
         // racing line. The sky disk, lighting and depth camera share this vector.
         const forest = track.id === 0 || track.id === 4
@@ -232,7 +253,8 @@ export function daylight(root, track, scene) {
       uniforms.sunlight.value = sunlight
       sun.color.setHex(light.sun).multiply(balance)
       ambient.color.setHex(light.sky).multiply(balance)
-      const cover = Math.max(rain * 0.91, mist * 0.71, snow * 0.86)
+      const cover = Math.max(rain * 0.91, mist * 0.71, snow * 0.86, (clouds - 0.5) * 1.33)
+      uniforms.clouds.value = uniforms.cumulus.value.image ? clouds : 0
       sky.position.copy(center)
       uniforms.cover.value = cover
       uniforms.night.value = Number(night)
