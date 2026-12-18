@@ -48,7 +48,7 @@ The [illustrated cockpit guide](docs/cockpit.md) shows the seat handle, mirror c
 | Input | Action |
 | --- | --- |
 | Both controllers at the wheel | Reach to 9 and 3 o’clock. A short pulse confirms contact. Turn both arms together without pressing any buttons. Keep one controller at the rim while you reposition the other for a tighter turn. The triggers and grips keep working. |
-| Either thumbstick | Steer with either stick, even while holding the rim. Push both the same way for more steering, up to 360° on either side. Opposite inputs cancel. |
+| Either thumbstick | Both horizontal positions add together. Hold one stick fully left or right for 180° of wheel rotation. Push the other stick the same way to reach 360°, even at rest or in reverse. Equal opposite inputs cancel. |
 | Right trigger | Accelerate. In reverse, brake and hold to return to first. |
 | Left trigger | Brake. Hold firmly for 0.4 seconds at rest to reverse. |
 | Left / right grip | Shift down / up. Release between shifts. When a mirror is highlighted, hold grip or trigger to adjust it in Seat Fit, the pit menu or during a race. |
