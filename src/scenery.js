@@ -52,7 +52,7 @@ export function harbor(root, sky) {
         water+=vec3(1.,.8,.56)*glint*sunlight*(1.-cover)*(1.-.88*night);
         vec2 quay=texture2D(slopes,wp.xz*vec2(.0006,.0027)+wave*.037).zw;
         vec3 lamp=mix(vec3(.018,.19,.28),vec3(.39,.073,.02),smoothstep(.38,.66,quay.x));
-        water+=lamp*smoothstep(.57,.94,quay.y)*(.24+.76*night);
+        water+=lamp*smoothstep(.57,.94,quay.y)*(.08+.52*night);
         vec3 haze=mix(vec3(.38,.57,.72),vec3(.011,.022,.054),night);
         gl_FragColor=vec4(mix(water,haze,smoothstep(12.,450.-300.*cover,length(eye))),1.);
         #include <colorspace_fragment>
@@ -279,6 +279,23 @@ export function details(track, start, end, side, anchor, stone) {
   const w = track.width
   const rng = random(track.seed * 471 + start + side)
   const near = (s) => !shoulder(track, s, side) && track.at(s).curve * side < 0.027
+  if (track.id === 1 || track.id === 2) {
+    // Warm lamps, bollards and lit handrails along the waterfront.
+    const city = track.id === 1
+    for (let s = start + 2; s < end; s += 4) {
+      if (!near(s)) continue
+      const g = anchor(s, w + (city ? 2.1 : 1.05), -0.12)
+      if (city) {
+        box(g, 0x443630, 0, 0.72, 0, 0.16, 1.56, 0.16)
+        for (const y of [0.83, 1.34]) box(g, 0x9a7962, 0, y, 0, 0.088, 0.073, 4.12)
+        box(g, glow(0xffac43), 0, 1.5, 0, 0.21, 0.14, 0.21)
+      } else if ((s - start) % 16 === 2) {
+        cyl(g, 0x443a34, 0, 1.97, 0, 0.052, 0.14, 4, 6)
+        cyl(g, glow(0xffcb71), 0, 4.22, 0, 0.29, 0.17, 0.55, 4)
+        cyl(g, 0x483a32, 0, 4.62, 0, 0.04, 0.45, 0.32, 4)
+      }
+    }
+  }
   if (track.id === 0 || track.id === 4) {
     for (let s = start + 2; s < end; s += 4 + rng() * 5) {
       if (!near(s)) continue

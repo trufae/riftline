@@ -16,6 +16,7 @@ import {
   bake,
   disposeScenery,
 } from './mesh.js'
+import { frontage, skyline, village } from './architecture.js'
 import { conifers } from './conifers.js'
 import { details, harbor, meadow } from './scenery.js'
 import { daylight, snowfall } from './light.js'
@@ -169,7 +170,7 @@ function* pavement(parent, track) {
   })
   if (cyber) stone.map = photo('blue_metal_plate_diff')
   if (uid === 0) soil.color.setRGB(1.05, 1.48, 0.81)
-  if (uid === 2) soil.color.setHex(0xe6c79c)
+  if (uid === 2) soil.color.setRGB(1.38,1.36,1.25)
   if (candy) {
     soil.map = null
     soil.color.setHex(0xffc7e1)
@@ -252,7 +253,7 @@ function* pavement(parent, track) {
       ribbon(parent, track, soil, top, ledge, 9, 2)
       ribbon(parent, track, rock, ledge, [sign * 47, -49, 0.47], 9, 6)
     } else {
-      const bank = [sign * 38, uid === 1 ? -2.95 : -0.89]
+      const bank = [sign * 38, uid === 1 ? -2.95 : -1.02]
       ribbon(parent, track, soil, foot, bank, 6, 5)
       ribbon(parent, track, stone, bank, [sign * 40, -24], 5, 4)
     }
@@ -352,7 +353,9 @@ function facade(city, rng) {
       }
   })
   img.wrapS = img.wrapT = T.RepeatWrapping
-  return windows(img, city ? 'city' : 'town')
+  const material = windows(img, city ? 'city' : 'town')
+  material.vertexColors = true
+  return material
 }
 function banner(text, bg, fg, wide = 1024) {
   const map = texture(wide, 128, (c, w, h) => {
@@ -365,67 +368,6 @@ function banner(text, bg, fg, wide = 1024) {
   })
   return picture(map, { side: T.DoubleSide })
 }
-function building(parent, city, materials, rng) {
-  const width = city ? 15 + rng() * 13 : 8 + rng() * 5
-  const height = city ? 21 + rng() * 95 : 7 + rng() * 7,
-    d = city ? 17 : 10
-  const { windows, signs, roof, wall } = materials
-  const tower = box(parent, windows, 0, height * 0.5 - 1, -d * 0.5, width, height + 2, d)
-  tower.geometry = tower.geometry.clone()
-  const uv = tower.geometry.attributes.uv
-  for (let j = 0; j < uv.count; j++)
-    uv.setXY(j, uv.getX(j) * (city ? 1.5 : 1), uv.getY(j) * (city ? Math.ceil(height / 42) : 1))
-  if (city) {
-    for (let i = 0; i < 5; i++) {
-      const tx = (width * (i - 2)) / 5
-      box(parent, 0x354152, tx, 2.07, 0.146, width * 0.185, 4.23, 0.37)
-      box(parent, 0x172b3b, tx, 1.77, 0.361, width * 0.17, 3.54, 0.12)
-      box(parent, glow(0xbde9ff), tx, 3.71, 0.376, width * 0.164, 0.099, 0.18)
-    }
-    box(parent, 0x1e2936, 0, 4.5, 0.9, width, 0.27, 2.14)
-    box(parent, 0x293342, 0, height, -d * 0.5, width + 0.48, 0.84, d + 0.49)
-    box(parent, 0x33394c, 0, height + 1, -d * 0.5, width * 0.64, 2, d * 0.57)
-    for (const s of [-1, 1]) box(parent, 0x202530, s * width * 0.475, height / 2, 0.22, 0.52, height, 0.6)
-    if (rng() > 0.48) {
-      box(
-        parent,
-        glow(rng() < 0.45 ? 0xff7632 : 0xb9f9ff),
-        width * 0.44,
-        height * 0.5,
-        0.34,
-        0.15,
-        height,
-        0.12,
-      )
-      plane(parent, signs[Math.floor(rng() * signs.length)], 0, 7, 0.28, width * 0.77, width * 0.14)
-    }
-    for (let k = 0; k < height; k += 14) box(parent, 0x273344, 0, k, -d * 0.5, width + 0.4, 0.38, d + 0.56)
-  } else {
-    box(parent, 0x624234, 0, 3.96, 0.21, width + 0.24, 0.19, 0.59)
-    for (const j of [-1, 1]) {
-      const x = j * width * 0.255
-      for (const h of [4.23, 4.97]) box(parent, 0x3e3734, x, h, 0.786, width * 0.31, 0.05, 0.05)
-      for (let k = -4; k <= 4; k++)
-        box(parent, 0x49403b, x + width * 0.038 * k, 4.55, 0.786, 0.034, 0.93, 0.034)
-    }
-    box(parent, wall, 0, 1.56, 0.09, width, 3.8, 0.29)
-    for (const side of [-1, 1]) {
-      const slope = box(parent, roof, 0, height + 0.77, -5 + side * 2.7, width + 0.89, 0.32, 5.98)
-      slope.rotation.x = side * 0.355
-      box(parent, 0x574939, 0, height - 0.15, -5 + side * 5.49, width + 0.85, 0.16, 0.28)
-      box(parent, 0x393e3d, side * width * 0.28, 1.26, 0.273, 1.92, 2.52, 0.14)
-      box(parent, 0x75513b, side * width * 0.28, 1.21, 0.357, 1.61, 2.45, 0.07)
-    }
-    box(parent, wall, width * 0.24, height + 1, -5, 0.92, 3, 0.98)
-    if (rng() > 0.3) {
-      const awning = rng() > 0.5 ? 0x982e1c : 0x326458
-      for (let j = 0; j < 11; j++)
-        box(parent, j % 2 ? 0xeddcc4 : awning, (j - 5) * 0.51, 2.78, 0.762, 0.512, 0.11, 1.32).rotation.x =
-          0.29
-      plane(parent, signs[Math.floor(rng() * signs.length)], 0, 3.53, 0.256, 5, 0.65)
-    }
-  }
-}
 function* scenery(scene, track, halos, rock) {
   const rng = random(track.seed),
     w = track.width
@@ -436,7 +378,8 @@ function* scenery(scene, track, halos, rock) {
   const signals = [-1, 1].map((s) => banner(s > 0 ? '❯' : '❮', '#ffb816', '#101116', 128))
   const plaster = photo('white_plaster_02_diff'), tiles = photo('clay_roof_tiles_diff')
   const materials = {
-    windows: city || town ? facade(city, rng) : null,
+    windows: city || town ? frontage(city) : null,
+    alternate: !track.stunt && (city || town) ? facade(city, rng) : null,
     wall: new T.MeshLambertMaterial({ map: plaster, bumpMap: plaster, bumpScale: 0.61 }),
     roof: new T.MeshLambertMaterial({ map: tiles, bumpMap: tiles, bumpScale: 1.24 }),
     signs: (city
@@ -487,14 +430,16 @@ function* scenery(scene, track, halos, rock) {
         for (let s = start + (city ? 14 : 7); s < end; s += city ? 28 : 14) {
           const p = track.at(s)
           if (city && side === 1 && start % 560 === 0 && s < start + 58) continue
-          if (shoulder(track, s, side) > 0 || p.curve * side > 0.015 || rng() < (city ? 0.17 : 0.3)) continue
-          const g = anchor(s, w + (city ? 6 : 4) + rng() * 4, -0.17)
+          if (town && side < 0 && (s < 66 || s > track.length - 85)) continue
+          if (shoulder(track, s, side) > 0 || p.curve * side > 0.015 || rng() < (city ? 0.15 : 0.055)) continue
+          const g = anchor(s, w + (city ? 6 + rng() * 4 : 3.8 + rng() * 1.9), -0.17)
           g.rotation.y -= (side * Math.PI) / 2
-          building(g, city, materials, rng)
-          if (city && rng() < 0.54) {
+          if (city) skyline(g, materials, rng)
+          else village(g, materials, rng)
+          if (city && rng() < 0.64) {
             const far = anchor(s, w + 41 + rng() * 21, -0.61)
             far.rotation.y -= (side * Math.PI) / 2
-            building(far, true, materials, rng)
+            skyline(far, materials, rng)
           }
         }
       }
@@ -511,7 +456,7 @@ function* scenery(scene, track, halos, rock) {
           tree.plant(back, rng, 6.1 + rng() * 3.3)
         }
       }
-      for (let k = 0; k < (city ? 3 : town ? 6 : 42); k++) {
+      for (let k = 0; k < (city ? 1 : town ? 3 : 42); k++) {
         const s = start + rng() * (end - start)
         const dist = city || town ? w + 0.97 + rng() * 2.5 : w + 2 + rng() * 32
         if (
@@ -578,7 +523,7 @@ export function* buildWorld(scene, track) {
   const floor = plane(root, ground, 150, -11, 0, 2400, 2400)
   floor.rotation.x = -Math.PI * 0.5
   floor.receiveShadow = true
-  const tide = track.id === 1 ? harbor(root, light.sky) : null
+  const tide = track.id === 1 || track.id === 2 ? harbor(root, light.sky) : null
   const { road, soil, rock, groundMap } = yield* pavement(root, track)
   const lights = illuminate(road, track)
   reflective(road, 0.62, 'road')

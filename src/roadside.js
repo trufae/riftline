@@ -1,12 +1,30 @@
 import * as T from 'three'
 import { box, group, plane, cyl, mesh, glow, bake, V } from './mesh.js'
+import { arcade, facadeBlock } from './architecture.js'
 import { random, clamp } from './track.js'
 
 function storefront(g, type, windows, material, signs, rng) {
   const color = type === 3 ? 0x1afaff : type === 2 ? 0xffba70 : 0x9adeff
-  const h = type === 2 ? 8 : 15 + rng() * 18
+  const h = type === 2 ? 3.14 * (2 + Math.floor(rng() * 4)) : 15 + rng() * 18
   // Keep the structural columns and upper storeys standing after a strike.
-  box(g, windows, 0, h * 0.5 + 3.4, -3.3, 10.8, h, 6.5)
+  facadeBlock(g, windows, type !== 2, rng, 10.8, h, 6.5, 3.4)
+  box(g, type === 2 ? 0xbb694a : 0x354151, 0, h + 3.45, -3.25, 11.25, 0.4, 6.88)
+  if (type === 2) {
+    for (const side of [-1, 1]) {
+      arcade(g, side, 10.8, 6.5)
+      box(g, 0xb55a35, 0, h + 4.15, -3.25 + 1.74 * side, 11.53, 0.28, 3.89).rotation.x = side * 0.38
+      box(g, 0xeee1c8, side * 5.24, (h + 3.4) / 2, -3.26, 0.29, h + 3.4, 6.66)
+    }
+  } else {
+    const light = glow(rng() > 0.5 ? color : 0xffb95a)
+    for (const side of [-1, 1])
+      for (let j = 0; j < 5; j++) {
+        box(g, 0x192f44, side * 5.44, 1.66, -0.65 - j * 1.29, 0.08, 3.03, 1.16)
+        box(g, light, side * 5.48, 3.03, -0.65 - j * 1.29, 0.06, 0.085, 1.16)
+      }
+    for (let i = 8; i < h + 3.4; i += 8.6)
+      box(g, light, 0, i, -3.25, 10.93, 0.14, 6.67)
+  }
   for (const x of [-5.1, 5.1]) box(g, material, x, 1.56, -3.28, 0.6, 3.98, 6.6)
   box(g, material, 0, 1.5, -6.5, 10.8, 4, 0.32)
   box(g, 0x141c26, 0, 3.67, -3, 11.3, 0.51, 7.6)
