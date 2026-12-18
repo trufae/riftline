@@ -290,7 +290,7 @@ export function vrMenu(api) {
             ? 'Aim at any mirror · Hold trigger or grip and drag'
             : el('stickThrottle').checked
               ? 'Left hand on wheel · Right hand on stick'
-              : 'Grip the wheel with both hands to drive',
+              : 'Point and pinch to select a button',
         38,
         pale,
         'center',
@@ -299,7 +299,7 @@ export function vrMenu(api) {
         600,
         806,
         api.tracking.gestures.controller
-          ? 'A drive / handbrake   ·   Grips shift   ·   X center   ·   Y recover   ·   B menu'
+          ? 'A handbrake   ·   Grips shift   ·   X center   ·   Y recover   ·   B menu'
           : 'X recenters    /    B opens this menu',
         31,
         muted,

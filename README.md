@@ -26,7 +26,7 @@ Use Node.js 22 or newer and npm. In this directory, install dependencies once wi
 
 The launch scripts use OpenSSL and a local self-signed certificate. The browser may show a certificate warning. A trusted HTTPS host can also serve the contents of `dist/`. The development and USB scripts listen on all network interfaces. Use them on a trusted network.
 
-Sit comfortably facing forward, with room to move your hands. Choose **Start race** for Web, **Enter VR** for an immersive circuit or **Enter XR** for mixed reality on a compatible headset. Drag the car to orbit it on Web. In the headset garage, use the arrows to change cars, touch a circuit, tap the race options to cycle them, or open **Settings** and **Driver**. Choose **Enter cockpit**, then press **A** on Touch or grip both sides of the rim for half a second with bare hands. The three stunt tracks include jumps and full cockpit inversions. Start on Alpine Crest for a conventional course.
+Sit comfortably facing forward, with room to move your hands. Choose **Start race** for Web, **Enter VR** for an immersive circuit or **Enter XR** for mixed reality on a compatible headset. Drag the car to orbit it on Web. In the headset garage, use the arrows to change cars, touch a circuit, tap the race options to cycle them, or open **Settings** and **Driver**. Choose **Enter cockpit**, then select **Start** on the Seat Fit panel when you’re ready. Steering, grabbing the wheel and pressing A leave the countdown on hold. The three stunt tracks include jumps and full cockpit inversions. Start on Alpine Crest for a conventional course.
 
 ![Cockpit with high beams on in Ion District](docs/race.jpg)
 
@@ -51,7 +51,7 @@ The [illustrated cockpit guide](docs/cockpit.md) shows the seat handle, mirror c
 | Right trigger | Accelerate. In reverse, brake and hold to return to first. |
 | Left trigger | Brake. Hold firmly for 0.4 seconds at rest to reverse. |
 | Left / right grip | Shift down / up. Release between shifts. When a mirror is highlighted, hold grip or trigger to adjust it in Seat Fit, the pit menu or during a race. |
-| A | Start, resume or retry. During a race hold for the handbrake. |
+| A | Enter the cockpit, resume or retry. During a race hold for the handbrake. |
 | B | Pit menu or resume. Return to the garage from Seat Fit or Finish. |
 | X / Y | Recenter / recover. |
 | Right thumbstick click | Cycle low beams, high beams and off. |
@@ -75,7 +75,7 @@ Both controllers must be connected to drive this way. Supported controllers vibr
 | Wheel buttons | Use a free fingertip. The large left button opens the pit menu. On the right, −/+ shift gears and the orange button switches headlights. |
 | Recovery | Hold both open hands above eye level for just over a second or press Y. |
 | Recenter | Face forward and hold both pinches above eye level for just over a second or press X. |
-| Finish | Let go and grip both sides again to restart. Tap Garage or press B for the garage. |
+| Finish | Choose Retry to restart. Tap Garage or press B for the garage. |
 
 **Pedals.** Meta describes [leg and foot tracking as estimated](https://developers.meta.com/vr/essentials/horizon-os-immersive-features/). The headset alone cannot reliably distinguish two seated pedal presses here. For physical foot controls, bind the right accelerator to W and the left brake to S on keyboard-style pedals. For pedals exposed to the browser as a gamepad with separate axes or buttons, open **Settings → Foot pedals** on Web or **Driver → Calibrate pedals** in the headset. Activate the device, release both pedals, choose **Calibrate**, then fully press and release the right pedal followed by the left. The browser must receive input from the device running the game. USB port forwarding alone does not forward pedals attached to the server.
 

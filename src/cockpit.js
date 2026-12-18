@@ -837,7 +837,7 @@ export function cockpit(rig) {
             : 'FINISH   ' + race.rank + ' / 6',
           (race.trial ? 'Time trial' : clock(c.finished)) +
             '    •    ' +
-            (pad ? 'A to retry' : g ? 'Grip both sides to race again' : 'Enter to race again'),
+            (pad ? 'A to retry' : g ? 'Select Retry to race again' : 'Enter to race again'),
         )
       else if (race.time < 0.78)
         announce(

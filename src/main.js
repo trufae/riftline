@@ -212,8 +212,6 @@ let world,
   time = 0,
   acc = 0,
   frameCount = 0,
-  ready = 0,
-  latch = false,
   queuedShift = 0
 let mode = 'Dynamic',
   yaw = 0,
@@ -247,7 +245,7 @@ const panel = vrMenu({
   applyPaint,
   select,
   drive: grid,
-  run: () => action('resume'),
+  run: () => action(phase === 'ready' ? 'start' : 'resume'),
   transmission: () => action('gearMode'),
   garage,
   resetMirrors: cabin.resetMirrors,
@@ -478,9 +476,7 @@ function enterCockpit(inVR) {
     else race.record = Number(saved) || Infinity
   } catch {}
   phase = inVR ? 'ready' : 'race'
-  latch = false
   acc = 0
-  ready = 0
   queuedShift = 0
   last = 0
   yaw = pitch = 0
@@ -545,11 +541,10 @@ function action(key) {
     tracking.center()
     pitch = yaw = 0
   }
-  if (key === 'resume' && phase === 'ready') phase = 'race'
+  if (key === 'start' && phase === 'ready') phase = 'race'
   else if (key === 'pause' && phase === 'race') {
     phase = 'pause'
-    ready = queuedShift = 0
-    latch = true
+    queuedShift = 0
   } else if ((key === 'resume' || key === 'pause') && phase === 'pause') phase = 'race'
   else if (key === 'resume' && phase === 'finish') grid()
   updatePanel()
@@ -772,23 +767,6 @@ function gameplay(frame, dt) {
     if (g.controller && phase === 'race' && ['resume', 'menu'].includes(g.action)) return
   }
   if (phase === 'garage') return
-  if (!entry.active && g && !g.controller && ['ready', 'pause', 'finish'].includes(phase)) {
-    const both =
-      !panel.inSettings &&
-      g.hands.every(
-        (h, i) => h.target === 'wheel' || (i === 1 && settings.stickThrottle && h.target === 'stick'),
-      )
-    if (!both) latch = false
-    ready = both && !latch ? ready + dt : 0
-    if (ready > 0.42) {
-      if (phase === 'finish') grid()
-      else {
-        phase = 'race'
-        updatePanel()
-      }
-      ready = 0
-    }
-  }
   if (!vr) {
     if (!drag) {
       yaw = damp(yaw, 0, 6, dt)
@@ -821,7 +799,6 @@ function gameplay(frame, dt) {
     if (race.player.finished) {
       phase = 'finish'
       updatePanel()
-      latch = true
       if (!race.trial) {
         try {
           const previous = Number(localStorage.getItem(race.recordKey)) || Infinity
