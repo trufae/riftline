@@ -11,6 +11,7 @@ import {
   bake,
   geometry,
   texture,
+  photo,
   windows,
   picture,
   glow,
@@ -430,6 +431,27 @@ function forest(g, rng, tree, stone) {
   }
 }
 
+// Match the bottom edges of the two retaining walls. Follow the track's
+// local down vector through the inversion, including the lateral twist.
+export function loopDeck(track) {
+  const { start, end } = track.loop
+  const half = track.width + 0.08
+  const vertices = [], uv = [], indices = []
+  for (let i = Math.floor(start / track.step) - 2; i <= Math.ceil(end / track.step) + 2; i++) {
+    const s = i * track.step
+    const k = vertices.length / 3
+    for (const x of [-half, 0, half]) {
+      const p = track.surface(s, x, -0.57)
+      vertices.push(p.x, p.y, p.z)
+      uv.push(x / 4, s / 4)
+    }
+    if (k) {
+      for (const j of [k, k + 1]) indices.push(j - 3, j, j - 2, j - 2, j, j + 1)
+    }
+  }
+  return geometry(vertices, uv, indices)
+}
+
 export function* festival(root, track, chunks, tree, halos, stone, finish) {
   const rng = random(track.seed * 41),
     w = track.width
@@ -441,6 +463,11 @@ export function* festival(root, track, chunks, tree, halos, stone, finish) {
     pepper = track.id === 5 ? peppermint() : null,
     biscuit = track.id === 5 ? wafer() : null
   const arrows = ramps(root, track)
+  const panels = photo('blue_metal_plate_diff')
+  const deck = mesh(root, loopDeck(track), new T.MeshLambertMaterial({
+    map: panels, bumpMap: panels, bumpScale: 0.32, color: cyber ? 0x9acaec : 0xe9effd,
+  }))
+  deck.castShadow = deck.receiveShadow = true
   yield
   const { start: entry, end: exit } = track.loop
   for (const { part, s: mid } of chunks) {
