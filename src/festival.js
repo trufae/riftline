@@ -20,8 +20,7 @@ import {
 import { rampProfile } from './stunts.js'
 import { random } from './track.js'
 import { boulder } from './scenery.js'
-
-const spectrum = [0xff3983, 0xff8840, 0xffe142, 0x68ec86, 0x22dbff, 0x8364ff, 0xf046df]
+import { glaze, party, spectrum } from './sugar.js'
 const sphere = new T.SphereGeometry(1, 14, 9)
 function ball(parent, m, x, y, z, w, h, d) {
   const o = mesh(parent, sphere, m, x, y, z)
@@ -313,38 +312,40 @@ function peppermint() {
         const u = x - 256,
           v = y - 256,
           r = Math.hypot(u, v)
-        const a = Math.sin(9 * Math.atan2(v, u) - r * 0.071)
+        const a = Math.sin(9 * Math.atan2(v, u) - r * 0.054)
+        const t = T.MathUtils.smoothstep(a, -0.07, 0.07)
+        const edge = Math.pow(1 - Math.abs(a), 4)
         const k = (y * w + x) * 4
-        img.data.set([255, a > 0 ? 35 : 249, a > 0 ? 103 : 210, r < 255 ? 255 : 0], k)
+        img.data.set([255 - 22 * edge, 249 - 226 * t, 217 - 129 * t + 30 * edge, 255], k)
       }
     c.putImageData(img, 0, 0)
   })
-  return new T.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.25, side: T.DoubleSide })
+  return glaze(map, false)
 }
-function candy(g, rng, pepper, color) {
+function candy(g, rng, pepper, pop, color) {
   const h = 6 + rng() * 10,
     r = h * 0.266
   cyl(g, 0xffebe3, 0, h * 0.5 - 2, 0, 0.21, 0.23, h + 4, 10)
   g.rotation.y += rng() * 0.7 - 0.35
   if (rng() > 0.48) {
-    cyl(g, 0xff417c, 0, h, 0, r, r, 0.69, 36).rotation.x = Math.PI / 2
-    plane(g, pepper, 0, h, 0.354, 2 * r, 2 * r)
-    torus(g, 0xffede2, 0, h, 0.24, r, 0.092, 36)
+    mesh(g, pop, pepper, 0, h, 0).scale.set(r, r, r * 0.36)
+    torus(g, 0xffede2, 0, h, 0, r, 0.092, 36)
   } else {
     torus(g, 0xb85e3b, 0, h, 0, r * 0.8, r * 0.33, 26)
     torus(g, color, 0, h, 0.22 * r, r * 0.8, r * 0.299, 26)
     for (let j = 0; j < 19; j++) {
       const angle = rng() * Math.PI * 2,
         rho = (0.69 + rng() * 0.23) * r
-      box(
+      cyl(
         g,
         spectrum[j % 7],
         rho * Math.cos(angle),
         h + rho * Math.sin(angle),
-        0.514 * r,
-        0.11,
+        (0.22 + Math.sqrt(0.299 ** 2 - (rho / r - 0.8) ** 2)) * r,
+        0.074,
+        0.074,
         0.44,
-        0.12,
+        6,
       ).rotation.z = rng() * 4
     }
   }
@@ -402,7 +403,7 @@ function gingerbread(g, rng, biscuit, pepper) {
     for (let i = 0; i < 9; i++)
       cyl(g, i % 2 ? 0xef335a : cream, side * 3.89, i * 0.5, 3.3, 0.25, 0.25, 0.5, 8)
   }
-  plane(g, pepper, 0, 5.71, 3.36, 2.13, 2.13)
+  mesh(g, new T.CircleGeometry(1.065, 32), pepper, 0, 5.71, 3.36)
   box(g, cream, 0, 1.66, 3.4, 2.24, 3.5, 0.24)
   box(g, flavor === 3 ? 0x37bab3 : icing, 0, 1.56, 3.56, 1.86, 3.35, 0.14)
   ball(g, 0xffb534, 0.61, 1.7, 3.7, 0.15, 0.15, 0.15)
@@ -463,6 +464,13 @@ export function* festival(root, track, chunks, tree, halos, stone, finish) {
     pepper = track.id === 5 ? peppermint() : null,
     biscuit = track.id === 5 ? wafer() : null
   const arrows = ramps(root, track)
+  let celebrate, pop
+  if (pepper) {
+    celebrate = party(root, track)
+    pop = new T.SphereGeometry(1, 28, 16)
+    const { position, uv } = pop.attributes
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5 + position.getX(i) * 0.5, 0.5 + position.getY(i) * 0.5)
+  }
   const panels = photo('blue_metal_plate_diff')
   const deck = mesh(root, loopDeck(track), new T.MeshLambertMaterial({
     map: panels, bumpMap: panels, bumpScale: 0.32, color: cyber ? 0x9acaec : 0xe9effd,
@@ -530,7 +538,7 @@ export function* festival(root, track, chunks, tree, halos, stone, finish) {
           if (house) {
             g.rotateY(-sign * 0.99)
             gingerbread(g, rng, biscuit, pepper)
-          } else candy(g, rng, pepper, spectrum[Math.floor(7 * rng())])
+          } else candy(g, rng, pepper, pop, spectrum[Math.floor(7 * rng())])
           const hill = anchor(s, sign * (dist + (house ? 26 : 22)))
           ball(hill, spectrum[i % 7], 0, -5, 0, 17, 9 + rng() * 8, 16)
           ball(hill, 0xffeffa, -sign * 12, -3, 7, 7, 5, 6)
@@ -542,7 +550,8 @@ export function* festival(root, track, chunks, tree, halos, stone, finish) {
     tree.flush(part)
     yield
   }
-  return (time) => {
+  return (time, center, s, particles) => {
     arrows.offset.y = -time * 1.3
+    celebrate?.(time, center, s, particles)
   }
 }

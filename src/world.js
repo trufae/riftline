@@ -25,6 +25,7 @@ import { details, harbor, meadow, roughWood } from './scenery.js'
 import { daylight, snowfall } from './light.js'
 import { reflective } from './reflection.js'
 import { roadRange } from './road-range.js'
+import { glaze, sugarGrain } from './sugar.js'
 import { festival } from './festival.js'
 import { roadside } from './roadside.js'
 import { neon } from './neon.js'
@@ -180,7 +181,7 @@ function* pavement(parent, track) {
   if (uid === 0) soil.color.setRGB(1.05, 1.48, 0.81)
   if (uid === 2) soil.color.setRGB(1.38,1.36,1.25)
   if (candy) {
-    soil.map = null
+    soil.map = sugarGrain()
     soil.color.setHex(0xffc7e1)
     stone.color.setHex(0xff91b7)
   }
@@ -376,7 +377,7 @@ function banner(text, bg, fg, wide = 1024) {
   })
   return picture(map, { side: T.DoubleSide })
 }
-function* scenery(scene, track, halos, rock, sky) {
+function* scenery(scene, track, halos, rock, sky, soil) {
   const rng = random(track.seed),
     w = track.width
   const city = track.id === 1 || track.id === 3,
@@ -387,7 +388,7 @@ function* scenery(scene, track, halos, rock, sky) {
   const plaster = photo('white_plaster_02_diff')
   const tiles = track.id === 2 ? photo('clay_roof_tiles_diff') : null
   const materials = {
-    finish: sceneryPaint(),
+    finish: track.id === 5 ? glaze(soil.map) : sceneryPaint(),
     wood: track.id === 0 ? roughWood() : null,
     rooms: track.id === 0 ? chaletGlass(sky) : null,
     windows: track.id === 1 ? harborGlass(photo('harbor_offices')) : city || town ? frontage(city) : null,
@@ -545,7 +546,7 @@ export function* buildWorld(scene, track) {
   reflective(road, 0.62, 'road')
   const halos = neon(root, track)
   yield
-  const { chunks, animate, roadsideProps, tree, grass } = yield* scenery(root, track, halos, rock, light.sky)
+  const { chunks, animate, roadsideProps, tree, grass } = yield* scenery(root, track, halos, rock, light.sky, soil)
   // These meshes are baked in world coordinates. Their wind, snow and
   // lighting animate via uniforms, so repeated camera passes can reuse
   // the same transforms. Breakable roadside objects remain dynamic.
@@ -581,7 +582,7 @@ export function* buildWorld(scene, track) {
       lights(c || track.at(s, -1.47), rain, wet, race?.lights ?? (night ? 1 : 0), night, snow, ice)
       flakes(center, time, snow, settings.particles)
       glowLights(settings.halos, weather)
-      animate?.(time)
+      animate?.(time, center, s, settings.particles)
       tide?.(time)
       grass?.update(time, snow)
       shadowsDirty = roadsideProps.update(s, time, race, settings.particles)

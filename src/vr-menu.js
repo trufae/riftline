@@ -457,7 +457,7 @@ export function vrMenu(api) {
           'Moving reflections',
           'Ray-traced reflections',
           'Distant scenery',
-          'Weather and debris',
+          'Particles and confetti',
           'Motion effects',
           'V8 on all cars',
           'Fox charm',
