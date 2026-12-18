@@ -20,6 +20,7 @@ import { carSetup } from './tuning.js'
 import { suggestedTires } from './setup.js'
 import { Pedals } from './pedals.js'
 import { effects, rush } from './effects.js'
+import { finishConfetti } from './sugar.js'
 import { standalone } from './platform.js'
 import { CockpitFade, seatViewsReady } from './transition.js'
 
@@ -51,7 +52,8 @@ const hint = walkHint(camera)
 const rig = group(scene),
   cabin = cockpit(rig),
   rain = windshield(cabin.eye, cabin.air)
-const fx = effects(scene)
+const fx = effects(scene),
+  confetti = finishConfetti(rig)
 const lamps = headlamps(rig),
   reflected = reflections(),
   pedals = new Pedals(),
@@ -992,6 +994,7 @@ function gameplay(frame, dt) {
   const c = race.player
   const chase = cabin.chase.visible
   const finished = phase === 'finish'
+  confetti(dt, finished, settings.particles)
   if (chase || finished) showroom.update(c, finished ? 0 : dt, weather, track)
   else showroom.damage.update(c.dents)
   if (race.trial) {

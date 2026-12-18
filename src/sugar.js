@@ -52,6 +52,30 @@ export function glaze(map, vertexColors = true) {
   return coat
 }
 
+function paper(root, data, tint, uniforms, vertexShader) {
+  const geo = new T.InstancedBufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3))
+  geo.setIndex([0, 1, 2, 2, 1, 3])
+  geo.setAttribute('seed', new T.InstancedBufferAttribute(data, 4))
+  geo.setAttribute('tint', new T.InstancedBufferAttribute(tint, 3))
+  const mat = new T.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    forceSinglePass: true,
+    vertexShader,
+    fragmentShader: `varying vec4 paint;
+    void main(){
+      gl_FragColor=paint;
+      #include <colorspace_fragment>
+    }`,
+  })
+  const effect = mesh(root, geo, mat)
+  effect.frustumCulled = false
+  return effect
+}
+
 const pieces = 950,
   sparks = 196,
   steps = 52
@@ -70,11 +94,6 @@ export function party(root, track) {
     if (arc >= 0) data.set([(arc % steps) / steps, 1 / steps, band, 2], i * 4)
     else data.set([rng(), rng(), rng(), i < pieces ? 0 : 1], i * 4)
   }
-  const geo = new T.InstancedBufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3))
-  geo.setIndex([0, 1, 2, 2, 1, 3])
-  geo.setAttribute('seed', new T.InstancedBufferAttribute(data, 4))
-  geo.setAttribute('tint', new T.InstancedBufferAttribute(tint, 3))
   const uniforms = {
     time: { value: 0 },
     age: { value: 0 },
@@ -82,13 +101,7 @@ export function party(root, track) {
     origin: { value: new T.Vector3() },
     across: { value: new T.Vector3() },
   }
-  const mat = new T.ShaderMaterial({
-    uniforms,
-    transparent: true,
-    depthWrite: false,
-    side: T.DoubleSide,
-    forceSinglePass: true,
-    vertexShader: `
+  const effect = paper(root, data, tint, uniforms, `
     uniform vec3 center,origin,across;
     uniform float time,age;
     attribute vec4 seed;
@@ -128,15 +141,8 @@ export function party(root, track) {
         paint.a=.87*smoothstep(.22,.56,age)*(1.-smoothstep(1.4,2.7,age));
       }
       gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-    }`,
-    fragmentShader: `varying vec4 paint;
-    void main(){
-      gl_FragColor=paint;
-      #include <colorspace_fragment>
-    }`,
-  })
-  const effect = mesh(root, geo, mat)
-  effect.frustumCulled = false
+    }`)
+  const geo = effect.geometry
   let last = -1
   return (time, center, s, enabled) => {
     effect.visible = enabled
@@ -163,5 +169,60 @@ export function party(root, track) {
       uniforms.origin.value.y += 17
     }
     uniforms.age.value = age
+  }
+}
+
+// Two pairs of launchers flank the car, then a slower shower continues
+// around it. The paper stays in car space as the camera circles.
+export function finishConfetti(rig) {
+  const shower = 320, total = shower + 280
+  const rng = random(7653)
+  const data = new Float32Array(total * 4), tint = new Float32Array(total * 3)
+  for (let i = 0; i < total; i++) {
+    data.set([rng(), rng(), rng(), i < shower ? 0 : (i % 4) + 1], i * 4)
+    new T.Color(i % 3 ? spectrum[i % spectrum.length] : 0xffc333).toArray(tint, i * 3)
+  }
+  const time = { value: 0 }
+  const effect = paper(rig, data, tint, { time }, `
+    uniform float time;
+    attribute vec4 seed;
+    attribute vec3 tint;
+    varying vec4 paint;
+    void main() {
+      float a = seed.x * 6.283185;
+      float flutter = seed.z * 50. + time * (4. + seed.y * 3.);
+      vec3 p;
+      float fade;
+      if (seed.w == 0.) {
+        float r = sqrt(3. + seed.y * 38.);
+        float y = mod(seed.z * 6. - time * (1.4 + seed.x * .9), 6.);
+        p = vec3(cos(a) * r, y, sin(a) * r);
+        fade = smoothstep(.3, 1., time) * (1. - smoothstep(4.5, 6., y));
+      } else {
+        float side = mod(seed.w, 2.) * 2. - 1.;
+        float rear = step(2.5, seed.w);
+        float t = max(0., time - .16 - rear * .36 - seed.z * .18);
+        p = vec3(side * 2.45, 0., mix(-2., 2., rear));
+        p.xz += vec2(cos(a), sin(a)) * (1. + 4. * seed.y) * t / (1. + t);
+        p.y = t * (6. + seed.z * 3. - 4.9 * t);
+        fade = smoothstep(0., .12, t);
+      }
+      p.xz += vec2(sin(flutter), cos(flutter * .7)) * .2;
+      vec4 view = modelViewMatrix * vec4(p, 1.);
+      fade *= smoothstep(.02, .38, p.y) * smoothstep(1.4, 3.6, -view.z);
+      float spin = flutter * 1.6;
+      vec3 right = vec3(cos(spin), 0., sin(spin));
+      vec3 up = vec3(-right.z * sin(flutter), cos(flutter), right.x * sin(flutter));
+      p += (right * position.x * .029 + up * position.y * .068) * (.7 + seed.z * .6);
+      float glint = pow(abs(cos(spin + flutter)), 18.);
+      paint = vec4(tint + glint * .46, fade);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+    }`)
+  effect.visible = false
+  effect.renderOrder = 3
+  return (dt, finished, enabled) => {
+    time.value = finished ? time.value + dt : 0
+    effect.visible = finished && enabled
+    effect.geometry.instanceCount = time.value < 2.6 ? total : shower
   }
 }
