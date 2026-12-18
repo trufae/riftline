@@ -434,7 +434,7 @@ function garage() {
   stage.visible = xr()
   world.root.visible = true
   if (xr()) {
-    stage.add(camera)
+    tracking.mount(stage, camera)
     tracking.center(false)
   } else {
     scene.add(camera)
@@ -498,7 +498,8 @@ function enterCockpit(inVR) {
   })
   updatePanel()
   document.activeElement?.blur()
-  cabin.eye.add(camera)
+  if (inVR) tracking.mount(cabin.eye, camera)
+  else cabin.eye.add(camera)
   camera.position.set(0, 0, 0)
   camera.rotation.set(0, 0, 0)
   camera.fov = 75
@@ -599,8 +600,11 @@ async function switchMode(key) {
     keyboard.held.clear()
     if (phase === 'garage') {
       stage.visible = true
-      stage.add(camera)
-    } else if (phase === 'pause' && race.time === -3) phase = 'ready'
+      tracking.mount(stage, camera)
+    } else {
+      tracking.mount(cabin.eye, camera)
+      if (phase === 'pause' && race.time === -3) phase = 'ready'
+    }
     updatePanel()
   } catch (e) {
     if (session) await session.end().catch(() => {})
@@ -638,6 +642,7 @@ renderer.xr.addEventListener('sessionend', () => {
   else {
     if (phase !== 'finish') phase = 'pause'
     yaw = pitch = 0
+    cabin.eye.add(camera)
     camera.position.set(0, 0, 0)
     camera.rotation.set(-0.126, 0, 0)
     camera.fov = 75

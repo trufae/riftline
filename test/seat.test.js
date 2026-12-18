@@ -95,13 +95,13 @@ test('foot camera learns independent pedal strokes, including a mirrored image',
   assert.equal(calibrateFeet(rest, gas, gas), null)
 })
 
-test('left seat handle drags in centimetres, applies once on release and leaves the wheel free', () => {
+test('left handle raises the driver live without feeding lift back into the next hand pose', () => {
   const tracking = new Tracking({})
-  tracking.height = -4
+  tracking.setHeight(-4)
   const g = tracking.gestures
-  const p = seatHandle(tracking.height)
+  const p = seatHandle(0)
   function sample(closed) {
-    const s = { p, closed, joints: [] }
+    const s = { p: p.clone().add(tracking.seat.position), closed, joints: [] }
     tracking.seatBar(s)
     return g.update(1 / 72, [s, null])
   }
@@ -110,32 +110,36 @@ test('left seat handle drags in centimetres, applies once on release and leaves 
   sample(true)
   p.y += 0.13
   assert.equal(sample(true).steer, 0)
-  assert.equal(g.seatHeight, 9)
-  assert.equal(tracking.height, -4)
+  assert.equal(tracking.height, 9)
+  for (let i = 0; i < 10; i++) sample(true)
+  assert.equal(tracking.height, 9)
   tracking.seatBar(null)
   g.update(1 / 72, [null, null])
-  assert.equal(g.seatHeight, 9)
+  assert.ok(g.seatGrab)
+  p.y -= 0.03
+  sample(true)
+  assert.equal(tracking.height, 6)
   sample(false)
-  assert.equal(tracking.height, 9)
-  assert.equal(g.height, 9)
+  assert.equal(g.height, 6)
   assert.equal(g.hands[0].target, '')
+  p.copy(seatHandle(0))
   sample(true)
   p.y -= 0.45
   sample(true)
-  sample(false)
   assert.equal(tracking.height, -16)
-  p.copy(seatHandle(-16))
+  sample(false)
+  p.copy(seatHandle(0))
   sample(true)
   p.y += 0.18
   sample(true)
-  assert.equal(g.seatHeight, 2)
+  assert.equal(tracking.height, 2)
   tracking.seatBar(null)
   g.update(0.13, [null, null])
-  assert.equal(g.seatHeight, null)
+  assert.equal(g.seatGrab, null)
   sample(false)
-  assert.equal(tracking.height, -16)
+  assert.equal(tracking.height, 2)
   tracking.center()
-  assert.equal(tracking.gestures.height, -16)
+  assert.equal(tracking.gestures.height, 2)
 })
 
 test('seat panel is 74 cm away and accepts trigger, pinch and fingertip drags beyond the rail', (t) => {
@@ -150,7 +154,7 @@ test('seat panel is 74 cm away and accepts trigger, pinch and fingertip drags be
     delete globalThis.Image
   })
   const tracking = new Tracking({})
-  tracking.height = -4
+  tracking.setHeight(-4)
   const g = tracking.gestures
   const panel = vrMenu({
     tracking,
@@ -163,7 +167,10 @@ test('seat panel is 74 cm away and accepts trigger, pinch and fingertip drags be
   const eye = new Object3D()
   panel.show('ready', eye)
   const screen = eye.children[0]
-  assert.ok(Math.abs(screen.position.length() - 0.74) < 0.005)
+  const camera = new Object3D()
+  tracking.mount(eye, camera)
+  const eyeHeight = () => camera.getWorldPosition(new Vector3()).y
+  assert.ok(Math.abs(screen.position.distanceTo(tracking.seat.position) - 0.74) < 0.005)
   const pos = (y, z = 0) => new Vector3((319 - 600) / 1200, (432 - y) / 1200, z).applyMatrix4(screen.matrix)
   const read = (sample) => {
     g.hands[1].raw = sample
@@ -171,28 +178,38 @@ test('seat panel is 74 cm away and accepts trigger, pinch and fingertip drags be
   }
   const aim = (y, down, pinch = false) =>
     read({
-      p: new Vector3(),
+      p: tracking.seat.position.clone(),
       pinched: down && pinch,
       buttons: [{ pressed: down && !pinch }],
       ray: {
-        position: new Vector3(),
-        orientation: new Quaternion().setFromUnitVectors(new Vector3(0, 0, -1), pos(y).normalize()),
+        position: tracking.seat.position.clone(),
+        orientation: new Quaternion().setFromUnitVectors(
+          new Vector3(0, 0, -1),
+          pos(y).sub(tracking.seat.position).normalize(),
+        ),
       },
     })
   aim(250, false)
+  const start = eyeHeight()
   aim(250, true)
+  assert.ok(eyeHeight() > start)
+  const middle = eyeHeight()
   aim(114, true)
-  assert.equal(tracking.height, -4)
+  assert.equal(eyeHeight(), 0.14)
+  assert.ok(eyeHeight() > middle)
+  assert.equal(tracking.height, 14)
   aim(114, false)
   assert.equal(tracking.height, 14)
   aim(248, true, true)
   aim(404, true, true)
+  assert.equal(eyeHeight(), -0.16)
   aim(404, false, true)
   assert.equal(tracking.height, -16)
   const poke = (y, z) => read({ p: pos(y, z), tips: [pos(y, z)] })
   poke(302, 0.15)
   poke(302, -0.02)
   poke(275, 0)
+  assert.equal(eyeHeight(), -0.01)
   poke(275, 0.15)
   assert.equal(tracking.height, -1)
 })

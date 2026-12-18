@@ -1,4 +1,4 @@
-import { Vector3, Quaternion, Euler } from 'three'
+import { Vector3, Quaternion, Euler, Group } from 'three'
 import { clamp, damp, wrap } from './track.js'
 import { idle } from './race.js'
 import { LowerBody } from './body.js'
@@ -12,7 +12,7 @@ export const LEVER = new Vector3(0.215, -0.422, -0.166)
 export const SEAT_MIN = -16,
   SEAT_MAX = 14
 export const seatHandle = (cm) => new Vector3(-0.379, -0.35 + cm / 100, -0.223)
-const point = (p) => new Vector3(p.x, p.y, p.z)
+const point = (p, lift = 0) => new Vector3(p.x, p.y + lift, p.z)
 const distance = (a, b) => a.distanceTo(b)
 const dead = (v, limit) => Math.sign(v) * Math.max(0, Math.abs(v) - limit)
 // One full turn either side. Keep the centre ratio through ordinary bends,
@@ -111,7 +111,7 @@ export class Gestures {
       if (!sample) {
         hand.lost += dt
         if (hand.lost > 0.115) {
-          if (hand.target === 'seat') this.seatHeight = null
+          if (hand.target === 'seat') this.seatGrab = null
           hand.target = ''
           hand.closed = false
           hand.hover = ''
@@ -251,6 +251,14 @@ export class Tracking {
       if (saved !== null && Number.isFinite(+saved)) this.height = clamp(+saved, SEAT_MIN, SEAT_MAX)
     } catch {}
     this.gestures = new Gestures(this.height)
+    // Both eyes inherit a positive, car-local lift. Recentring the native
+    // tracking space and moving the driver's seat are independent operations.
+    this.seat = new Group()
+    this.seat.position.y = this.height / 100
+  }
+  mount(parent, camera) {
+    parent.add(this.seat)
+    this.seat.add(camera)
   }
   begin() {
     this.origin = this.xr.getReferenceSpace()
@@ -264,44 +272,46 @@ export class Tracking {
     this.gestures = new Gestures(this.height)
   }
   setHeight(cm) {
-    this.height = clamp(Math.round(cm), SEAT_MIN, SEAT_MAX)
-    this.gestures.height = this.height
+    const height = clamp(Math.round(cm), SEAT_MIN, SEAT_MAX)
+    if (height === this.height) return
+    this.pose.position.y += (height - this.height) / 100
+    this.seat.position.y = height / 100
+    this.gestures.height = this.height = height
     try {
       localStorage.setItem('rl-seat-height', String(this.height))
     } catch {}
-    if (this.base) this.applySeat()
   }
   applySeat() {
     // Always offset from the native space, never from a previous calibration.
     const { x, y, z } = this.anchor
-    const origin = new XRRigidTransform({ x, y: y - this.height / 100, z }, this.heading)
+    const origin = new XRRigidTransform({ x, y, z }, this.heading)
     this.base = this.origin.getOffsetReferenceSpace(origin)
     this.xr.setReferenceSpace(this.base)
     this.body.reset()
   }
-  // Keep the grab in a fixed reference space. Moving the space during a
-  // drag would feed the seat displacement back into the next hand pose.
+  // Measure hand travel in tracking space. The lift already added to the
+  // rendered hand must never feed back into the next height calculation.
   seatBar(s) {
     const g = this.gestures
     const hand = g.hands[0]
     // Let Gestures apply the same brief tracking grace as the handbrake.
     if (!s) return
     if (!s.joints || s.touching) {
-      g.seatHeight = null
+      g.seatGrab = null
       return
     }
-    if (hand.target === 'seat' && g.seatHeight != null) {
+    const y = s.p.y - this.seat.position.y
+    if (hand.target === 'seat' && g.seatGrab) {
       if (s.closed) {
-        g.seatHeight = clamp(Math.round(this.height + (s.p.y - hand.anchor.y) * 100), SEAT_MIN, SEAT_MAX)
+        this.setHeight(g.seatGrab.height + (y - g.seatGrab.y) * 100)
         s.seat = true
       } else {
-        this.setHeight(g.seatHeight)
-        g.seatHeight = null
+        g.seatGrab = null
         g.pulse(0, 0.3, 35)
       }
     } else if (!hand.target && !hand.closed && s.p.distanceTo(seatHandle(this.height)) < 0.085) {
       s.seat = true
-      if (s.closed) g.seatHeight = this.height
+      if (s.closed) g.seatGrab = { y, height: this.height }
     }
   }
   read(frame, dt, automatic, phase = 'race', speed = 0) {
@@ -324,7 +334,9 @@ export class Tracking {
       this.gestures = new Gestures(this.height)
       return this.gestures.update(dt, samples)
     }
+    const lift = this.seat.position.y
     this.pose.position.copy(viewer.transform.position)
+    this.pose.position.y += lift
     this.pose.quaternion.copy(viewer.transform.orientation)
     if (this.useBody !== false) this.body.read(frame, this.base)
     else this.body.reset()
@@ -333,12 +345,13 @@ export class Tracking {
       if (src.handedness === 'none') continue
       const i = src.handedness === 'left' ? 0 : 1,
         pad = src.gamepad
-      const ray = src.targetRaySpace && frame.getPose(src.targetRaySpace, this.base)?.transform
+      const target = src.targetRaySpace && frame.getPose(src.targetRaySpace, this.base)?.transform
+      const ray = target && { position: point(target.position, lift), orientation: target.orientation }
       if (src.hand) {
         const joint = (name) => {
           const space = src.hand.get(name)
           const pose = space && frame.getJointPose(space, this.base)
-          return pose ? point(pose.transform.position) : null
+          return pose ? point(pose.transform.position, lift) : null
         }
         const index = joint('index-finger-tip'),
           thumb = joint('thumb-tip'),
@@ -382,9 +395,9 @@ export class Tracking {
         if (pad && pad.connected !== false && pad.axes?.length >= 2 && pad.buttons.length >= 4) pads[i] = pad
         const pose = src.gripSpace && frame.getPose(src.gripSpace, this.base)
         if (!pose && !ray) continue
-        const transform = pose?.transform ?? ray
+        const transform = pose?.transform ?? target
         samples[i] = {
-          p: point(transform.position),
+          p: point(transform.position, lift),
           gripPose: !!pose && !pose.emulatedPosition,
           ray,
           closed: !garage && !!(pad?.buttons[1]?.pressed || pad?.buttons[0]?.pressed),

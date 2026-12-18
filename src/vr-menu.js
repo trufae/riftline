@@ -86,12 +86,18 @@ export function vrMenu(api) {
     const garage = mode === 'garage'
     // At this distance the console and hanging charm cross the panel.
     panel.material.depthTest = garage
-    // Keep the seat panel at the same angle and apparent size, 20 cm
-    // farther from the eyes. Hit testing uses this same transform.
+    // At 74 cm a slight downward tilt keeps the top of the panel clear of
+    // the rear-view mirror even at the highest seat position.
     width = garage ? 0.588 : 0.418
     panel.scale.setScalar(width)
-    panel.position.set(...(garage ? [-0.064, -0.119, -0.426] : [0.478, -0.06, -0.561]))
-    panel.rotation.set(garage ? -0.17 : -0.075, garage ? 0.14 : -0.67, 0, 'YXZ')
+    panel.position.set(...(garage ? [-0.064, -0.119, -0.426] : [0.457, -0.22, -0.538]))
+    panel.rotation.set(garage ? -0.17 : -0.30, garage ? 0.14 : -0.70, 0, 'YXZ')
+    positionPanel()
+  }
+  // The seat carries both the viewer and the panel. Keep its hit plane
+  // aligned with the controller and fingertip as the cabin moves below it.
+  function positionPanel() {
+    panel.position.y = (mode === 'garage' ? -0.119 : -0.22) + api.tracking.height / 100
     panel.updateMatrix()
     inverse.copy(panel.matrix).invert()
     matrix.copy(inverse).premultiply(new T.Matrix4().makeScale(width, width, width))
@@ -147,7 +153,7 @@ export function vrMenu(api) {
     })
   }
   function seat(y, h) {
-    const height = drag?.height ?? api.tracking.gestures.seatHeight ?? api.tracking.height
+    const height = api.tracking.height
     const top = y + 26,
       travel = h - 52
     const knob = top + (travel * (SEAT_MAX - height)) / (SEAT_MAX - SEAT_MIN)
@@ -155,7 +161,7 @@ export function vrMenu(api) {
     rect(40, y, 356, h, '#162132', hot ? accent : '#344253')
     label(64, y + h * 0.27, 'SEAT HEIGHT', 27, muted)
     label(64, y + h * 0.51, (height > 0 ? '+' : '') + height + ' cm', 43)
-    label(64, y + h * 0.77, drag ? 'Release to set' : 'Drag up / down', 25, muted)
+    label(64, y + h * 0.77, 'Drag up / down', 25, muted)
     rect(313, top, 12, travel, '#42526a', null, 6)
     rect(313, knob, 12, top + travel - knob, accent, null, 6)
     rect(266, knob - 19, 106, 38, drag ? '#54f1b3' : accent, null, 12)
@@ -164,10 +170,14 @@ export function vrMenu(api) {
     button(419, y, 741, page ? 108 : 112, 'Recenter seat', () => api.tracking.center(false), false, 39)
   }
   function moveSlider(y) {
-    const t = (H / 2 - (y * W) / width - drag.zone.top) / drag.zone.travel
-    const height = Math.round(SEAT_MAX - clamp(t, 0, 1) * (SEAT_MAX - SEAT_MIN))
-    if (drag.height !== height) dirty = true
-    drag.height = height
+    // Measure up from the bottom in panel metres. Canvas Y runs down.
+    const bottom = ((H / 2 - drag.zone.top - drag.zone.travel) * width) / W
+    const fraction = clamp((y - bottom) / ((drag.zone.travel * width) / W), 0, 1)
+    const height = SEAT_MIN + Math.round(fraction * (SEAT_MAX - SEAT_MIN))
+    if (height === api.tracking.height) return
+    api.tracking.setHeight(height)
+    positionPanel()
+    dirty = true
   }
   function setupPage() {
     const { selected, choose } = api.setup
@@ -522,11 +532,12 @@ export function vrMenu(api) {
         el('pedalStatus').textContent +
         api.mode() +
         api.loading() +
-        (api.tracking.gestures.seatHeight ?? api.tracking.height) +
+        api.tracking.height +
         !!g.controller +
         gripOnly
       if (info !== status) {
         status = info
+        positionPanel()
         dirty = true
       }
       if (dirty) draw()
@@ -547,7 +558,6 @@ export function vrMenu(api) {
           const valid = s && interactive && (direct ? point.copy(tip).applyMatrix4(matrix) : project(s))
           if (valid && (direct ? point.z < 0.04 : down)) moveSlider(point.y)
           else {
-            if (valid) api.tracking.setHeight(drag.height)
             drag = null
             dirty = true
             touch.reset()

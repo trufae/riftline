@@ -729,8 +729,10 @@ export function cockpit(rig) {
       const pad = g?.controller
       rail.visible = handle.visible = !!g && !pad
       if (handle.visible) {
-        handle.position.copy(seatHandle(g.seatHeight ?? g.height))
-        indicator.color.setHex(g.seatHeight != null ? 0x53ffbe : g.hands[0].hover === 'seat' ? 0xffca63 : 0xff6617)
+        const drag = g.seatGrab ? g.height - g.seatGrab.height : 0
+        rail.position.y = seatHandle(drag - 1).y
+        handle.position.copy(seatHandle(g.height + drag))
+        indicator.color.setHex(g.seatGrab ? 0x53ffbe : g.hands[0].hover === 'seat' ? 0xffca63 : 0xff6617)
       }
       const tracked = pad && phase === 'race' && !g.rim ? null : g
       controls.update(phase === 'race' && !pad ? g : null, race, eye, action, dt)
