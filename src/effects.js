@@ -282,14 +282,6 @@ export function illuminate(road, track) {
       ` +
       shader.fragmentShader
         .replace(
-          '#include <shadowmap_pars_fragment>',
-          T.ShaderChunk.shadowmap_pars_fragment.replace(
-            'return mix( 1.0, shadow, shadowIntensity );',
-            `vec2 edge=abs(shadowCoord.xy-.5);
-             return mix(1.,shadow,shadowIntensity*(1.-smoothstep(.31,.5,max(edge.x,edge.y))));`,
-          ),
-        )
-        .replace(
           '#include <map_fragment>',
           `
         #include <map_fragment>

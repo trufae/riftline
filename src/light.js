@@ -210,8 +210,10 @@ export function daylight(root, track, scene) {
       if (period !== previous) {
         previous = period
         uniforms.sky.value = circuitSky(track, period)
-        // Light the mountain straight from the forest side of the valley.
-        const dir = track.id === 0 && period === 'Day' ? [78, 48, 29] : light.dir
+        // A lower sun on forest routes casts the roadside crowns across the
+        // racing line. The sky disk, lighting and depth camera share this vector.
+        const forest = track.id === 0 || track.id === 4
+        const dir = forest && period === 'Day' ? [78, 35, 29] : light.dir
         uniforms.sunDir.value.set(...dir).normalize()
         ambient.groundColor.setHex(night ? 0x464466 : 0x9e8776)
         uniforms.tint.value.set(...light.tint)
@@ -235,8 +237,9 @@ export function daylight(root, track, scene) {
       wetFog.setHex(night ? 0x263552 : snow > 0.1 ? 0xcad4df : 0x8997a2)
       fog.color.copy(dryFog).lerp(wetFog, cover).multiply(balance)
       fog.density = (night ? 0.004 : 0.0021) + mist * 0.012 + rain * 0.0054 + snow * 0.0046
-      ambient.intensity = light.fill - 0.18 * cover
-      sun.intensity = light.key * sunlight * (1 - 0.88 * cover)
+      const clear = night ? 0 : (1 - cover) * Math.min(1, sunlight)
+      ambient.intensity = (light.fill - 0.18 * cover) * (1 - 0.14 * clear)
+      sun.intensity = light.key * sunlight * (1 - 0.88 * cover) * (1 + 0.35 * clear)
       scene.environmentIntensity = (night ? 0.59 : 1.09) * (1 - cover * 0.39)
     },
   }

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DirectionalLight, Vector3 } from 'three'
+import { DirectionalLight, MeshStandardMaterial, ShaderLib, Vector3 } from 'three'
+import { bodyPaint, reflective } from '../src/reflection.js'
 import { shadowCache } from '../src/light.js'
 
 test('scenery shadows follow the driver in stable steps and refresh on scene changes', () => {
@@ -28,4 +29,17 @@ test('scenery shadows follow the driver in stable steps and refresh on scene cha
   dir.x *= -1
   assert.ok(capture(center, dir, null))
   assert.ok(sun.position.clone().sub(sun.target.position).normalize().distanceTo(dir) < 1e-6)
+})
+
+test('road and paint share the filtered sun shadow and fade before the shadow camera edge', () => {
+  for (const [material, source] of [
+    [bodyPaint(0xff4422), ShaderLib.physical],
+    [reflective(new MeshStandardMaterial(), 0.62, 'road'), ShaderLib.standard],
+  ]) {
+    const shader = { ...source, uniforms: {} }
+    material.onBeforeCompile(shader)
+    assert.match(shader.fragmentShader, /rlShade=\(1\.-shadow\).*smoothstep/)
+    assert.match(shader.fragmentShader, /outgoingLight \*= mix\(.*rlShade\*rlSun/)
+    assert.equal(shader.fragmentShader.match(/getShadow\(/g).length, 1)
+  }
 })

@@ -669,6 +669,9 @@ export function cockpit(rig) {
   bake(brake)
   bake(shifter)
   const { mount, wheel, tap, updateWheel } = createWheel(eye, leather, carbon)
+  for (const part of [shell, seats, wheel]) part.traverse((o) => {
+    if (o.isMesh && !o.material.transparent && !o.material.isMeshBasicMaterial) o.receiveShadow = true
+  })
   const hands = makeHands(eye)
   const views = mirrors(eye, [seats, decks])
   const suit = group(eye)

@@ -379,7 +379,7 @@ function decks(body, chassis) {
     const geo = new T.BufferGeometry()
     for (const [name, attribute] of Object.entries(geometry.attributes)) geo.setAttribute(name, attribute)
     geo.setIndex(kept)
-    mesh(decks, geo, material)
+    mesh(decks, geo, material).receiveShadow = true
   }
   return decks
 }

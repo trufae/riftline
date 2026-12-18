@@ -83,6 +83,20 @@ export function reflective(material, strength, surface = 'glass') {
   material.onBeforeCompile = function (shader, renderer) {
     before.call(this, shader, renderer)
     Object.assign(shader.uniforms, uniforms)
+    if (painted || surface === 'road') {
+      // Reuse the filtered sun visibility from Three's direct lighting pass
+      // to shade sky fill and reflections, without sampling the map twice.
+      // Fade the edge of the moving shadow camera on paint as well as asphalt.
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <shadowmap_pars_fragment>',
+        'float rlShade = 0.;\n' + T.ShaderChunk.shadowmap_pars_fragment.replace(
+          'return mix( 1.0, shadow, shadowIntensity );',
+          `vec2 edge=abs(shadowCoord.xy-.5);
+           rlShade=(1.-shadow)*shadowIntensity*(1.-smoothstep(.31,.5,max(edge.x,edge.y)));
+           return 1.-rlShade;`,
+        ),
+      )
+    }
     if (painted) {
       // A translucent colour coat over a fine metallic base. Dark pigments
       // retain a softer finish, including when a player repaints the car.
@@ -145,6 +159,12 @@ export function reflective(material, strength, surface = 'glass') {
             : 'outgoingLight=mix(outgoingLight,light,clamp(rlFactor*(.37+fresnel),0.,.9));'
         }
       }
+      ${painted || surface === 'road' ? `
+      #if NUM_DIR_LIGHTS > 0
+        float rlSun = smoothstep(.1,1.65,directionalLights[0].color.r);
+        outgoingLight *= mix(vec3(1.),vec3(.39,.46,.59),rlShade*rlSun);
+      #endif
+      ` : ''}
       ${
         painted
           ? `

@@ -172,7 +172,12 @@ export function conifers() {
         transformed.xz+=variation*position.y*position.y*.079;
       #endif`
   depth.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', crown)
+    // Broaden the boughs in the depth pass to keep dappled shade legible
+    // through the shadow filter. Leave the base of each trunk anchored.
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      crown + '\n transformed.xz *= 1. + .24 * smoothstep(.02,.12,length(position.xz));',
+    )
   }
   material.onBeforeCompile = (shader) => {
     shader.uniforms.snow = snow
