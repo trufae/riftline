@@ -94,6 +94,7 @@ for (const [i, hex] of paintColors.entries()) {
 el('factory').onclick = () => applyPaint(null)
 el('paint').oninput = el('pitPaint').oninput = (e) => applyPaint(e.target.value)
 const setup = carSetup((selected) => {
+  showroom.fitTires(selected.tires)
   if (phase !== 'garage') {
     Object.assign(race.player, selected)
     race.nextAdvice = 0
@@ -116,6 +117,7 @@ function chooseCar(index) {
   applyPaint(saved, false)
   const info = fleet[selection]
   setup.load(info)
+  showroom.fitTires(setup.selected.tires)
   orbit = Math.PI - 1.41
   const photo = el('carPhoto')
   photo.hidden = !info.photo

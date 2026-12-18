@@ -45,28 +45,39 @@ const glass = new T.MeshStandardMaterial({
 })
 reflective(glass, 0.46)
 let contact, grille, aura
-// One set of reusable, tiled material maps for the entire showroom.
-let finishes
-function materials() {
-  if (finishes) return finishes
+// Reuse tread and sidewall pairs across all seven showroom models.
+const compounds = new Map()
+function tireFinish(name) {
+  if (compounds.has(name)) return compounds.get(name)
+  const winter = name === 'Winter' || name === 'Studded'
+  const ink = { Road: '#f9de8d', Wet: '#66ceff', Winter: '#fffefa', Studded: '#ff8054' }[name]
   const tread = texture(512, 128, (c) => {
     c.fillStyle = '#353638'
     c.fillRect(0, 0, 512, 128)
-    for (let i = 0; i < 32; i++) {
+    for (let i = -1; i <= 32; i++) {
       const x = i * 16
       for (const side of [-1, 1]) {
         c.strokeStyle = '#111318'
-        c.lineWidth = 3
+        c.lineWidth = winter ? 5 : 3
         c.beginPath()
-        c.moveTo(x - 3, 64 + side * 7)
+        c.moveTo(x - (winter ? 9 : 3), 64 + side * (winter ? 0 : 7))
         c.lineTo(x + 6, 64 + side * 47)
         c.lineTo(x + 5, 64 + side * 65)
         c.stroke()
+        if (winter) {
+          // Narrow cuts across the tread blocks and exposed stud heads.
+          c.fillStyle = '#111317'
+          for (let j = 0; j < 5; j++) c.fillRect(x - 6 + j * 3, 64 + side * (8 + 9 * j), 9, 1)
+          if (name === 'Studded') {
+            c.fillStyle = '#acb4ba'
+            c.fillRect(x + 10, 62 + side * (i % 2 ? 52 : 35), 4, 4)
+          }
+        }
       }
     }
-    for (const y of [20, 42, 64, 86, 108]) {
+    for (const y of winter ? [26, 102] : [20, 42, 64, 86, 108]) {
       c.fillStyle = '#0c0c0e'
-      c.fillRect(0, y - 3, 512, 5)
+      c.fillRect(0, y - (name === 'Wet' ? 7 : 3), 512, name === 'Wet' ? 9 : 5)
       c.fillStyle = '#454544'
       c.fillRect(0, y + 2, 512, 1)
     }
@@ -78,16 +89,21 @@ function materials() {
     c.fillStyle = '#202025'
     c.fillRect(-256, -256, 512, 512)
     for (const a of [0, Math.PI]) {
-      const letters = 'R I F T   /   S P O R T'
+      const letters = 'R I F T   /   ' + name.toUpperCase().split('').join(' ')
       for (let i = 0; i < letters.length; i++) {
         c.save()
         c.rotate(a + (i - letters.length / 2) * 0.072)
         c.font = 'italic 900 26px sans-serif'
-        c.fillStyle = '#f9de8d'
+        c.fillStyle = ink
         c.textAlign = 'center'
         c.fillText(letters[i], 0, -219)
         c.restore()
       }
+      c.beginPath()
+      c.arc(0, 0, 227, a - 0.39, a + 0.39)
+      c.lineWidth = 6
+      c.strokeStyle = ink
+      c.stroke()
     }
     for (let i = 0; i < 112; i++) {
       c.rotate(Math.PI / 56)
@@ -95,6 +111,17 @@ function materials() {
       c.fillRect(-1, 246, 2, 6)
     }
   })
+  const finish = {
+    tread: new T.MeshStandardMaterial({ map: tread, bumpMap: tread, bumpScale: 0.0018, roughness: 0.89 }),
+    wall: new T.MeshLambertMaterial({ map: wall }),
+  }
+  compounds.set(name, finish)
+  return finish
+}
+
+let finishes
+function materials() {
+  if (finishes) return finishes
   const weave = texture(128, 128, (c) => {
     c.fillStyle = '#101114'
     c.fillRect(0, 0, 128, 128)
@@ -123,8 +150,6 @@ function materials() {
   flake.wrapS = flake.wrapT = T.RepeatWrapping
   flake.repeat.set(4, 6)
   return (finishes = {
-    tread: new T.MeshStandardMaterial({ map: tread, bumpMap: tread, bumpScale: 0.0018, roughness: 0.89 }),
-    wall: new T.MeshLambertMaterial({ map: wall }),
     carbon: new T.MeshStandardMaterial({ map: weave, metalness: 0.48, roughness: 0.29, side: T.DoubleSide }),
     flake,
   })
@@ -141,7 +166,7 @@ function tire(parent, x, z, hero, chassis) {
   const lip = style === 'classic' ? 0.212 : style === 'rally' ? 0.231 : 0.256
   const width = 0.136,
     ring = hero ? 52 : 24
-  const rubberMap = hero ? materials().tread : mat(rubber)
+  const rubberMap = hero ? tireFinish('Road').tread : mat(rubber)
   // Rounded shoulders and a recessed barrel give the rim actual depth.
   const contour = [
     [lip, 0.127],
@@ -160,9 +185,13 @@ function tire(parent, x, z, hero, chassis) {
     contour.map(([x, y]) => new T.Vector2(x, y)),
     ring,
   )
+  // Map the tread across the contact width, independently of how many
+  // points were used for the rounded shoulders of the tire.
   mesh(tire, rubberSkin, rubberMap)
   if (hero) {
-    const wall = mesh(tire, new T.RingGeometry(lip + 0.003, 0.333, ring), materials().wall, 0, 0.141, 0)
+    const { uv, position } = rubberSkin.attributes
+    for (let i = 0; i < uv.count; i++) uv.setY(i, clamp(0.5 + position.getY(i) / 0.25, 0, 1))
+    const wall = mesh(tire, new T.RingGeometry(lip + 0.003, 0.333, ring), tireFinish('Road').wall, 0, 0.141, 0)
     wall.rotation.x = -Math.PI / 2
   }
   cyl(tire, black, 0, 0.043, 0, lip, lip, 0.106, ring)
@@ -513,11 +542,24 @@ export function vehicle(scene, id, hero = false) {
     glowRoad.opacity = wet * (braking ? 0.85 : 0.43)
   }
   paintLights(false, 0)
+  let fitted = hero && tireFinish('Road')
   return {
     root,
     body,
     damage,
     paintLights,
+    fitTires({ name }) {
+      if (!hero) return
+      const next = tireFinish(name)
+      if (next === fitted) return
+      for (const wheel of wheels) {
+        for (const part of wheel.userData.spin.children) {
+          if (part.material === fitted.tread) part.material = next.tread
+          else if (part.material === fitted.wall) part.material = next.wall
+        }
+      }
+      fitted = next
+    },
     chassis,
     color: paint.color,
     exterior: () => (exterior ??= decks(body, chassis)),
