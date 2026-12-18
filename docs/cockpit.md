@@ -44,6 +44,12 @@ These are browser renders using simulated headset positions. On your headset, **
 
 ![Live resolution choices for a simulated 2064 × 2208 headset viewport](cockpit/display.jpg)
 
+Select **Display → Graphics** to compare scenery detail, texture layers, reflections, mirrors and particles. **Dashboard FPS** puts a live reading above the race position. The menu shows the cost of the scene you are looking at. The **Driving** reading comes from racing. After a change, wait for a fresh sample and allow newly selected shaders to finish compiling.
+
+![Graphics controls with sample timings from the desktop browser, using a simulated VR panel](cockpit/graphics.jpg)
+
+The screenshot uses a desktop browser at 60 Hz with simulated headset controls. The 11.1 ms target is the budget for 90 Hz. CPU time measures game work and draw submission. GPU time appears when supported. Those operations can overlap.
+
 ## Adjust the mirrors
 
 1. Aim either controller at the center or a side mirror. The orange dot shows where the ray meets the glass.

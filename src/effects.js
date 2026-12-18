@@ -300,11 +300,15 @@ export function illuminate(road, track) {
         float earthMask=0.;
         // Fine aggregate over the broad wear pattern of the track scan.
         // Smooth the polished wheel paths and fade distant subpixel detail.
+        #ifdef USE_BUMPMAP
         vec2 chipUV=vBumpMapUv*.81;
         float detail=(1.-smoothstep(6.,36.,length(vViewPosition)))*(1.-.44*packedTread);
         float chips=texture2D(bumpMap,chipUV).r-.366;
         float relief=chips*bumpScale*detail;
         diffuseColor.rgb*=1.+detail*chips*1.83;
+        #else
+        float chips=0.,detail=0.,relief=0.;
+        #endif
         if(soil>.001){
           vec3 grain=texture2D(gravel,gravelUV).rgb;
           float variation=texture2D(gravel,vMapUv*.41).r;
@@ -315,9 +319,11 @@ export function illuminate(road, track) {
           float dirtLine=1.-smoothstep(.13,.5,abs(lane-.86));
           earthMask=smoothstep(.04,.96,soil+(grain.r-.21)*1.3+shoulder*.18);
           vec3 terra=grain*vec3(1.08,1.02,.96)*(.81+variation*1.16);
+          #ifdef USE_BUMPMAP
           float bed=texture2D(grooves,vec2(across,along*.5)/4.16).r-.5;
           relief=mix(relief,bed*.067,earthMask);
           terra*=1.+.32*bed;
+          #endif
           terra*=1.-dirtLine*.28-tread*.17;
           diffuseColor.rgb=mix(diffuseColor.rgb,terra,earthMask);
           packedTread=mix(packedTread,tread,earthMask);
@@ -345,6 +351,7 @@ export function illuminate(road, track) {
           '#include <normal_fragment_maps>',
           `
           #include <normal_fragment_maps>
+          #if defined(USE_NORMALMAP) && defined(USE_BUMPMAP)
           vec2 chipNormal=texture2D(aggregate,chipUV).xy*2.-1.;
           normal=normalize(normal+tbn*vec3(chipNormal*detail*(1.-.92*frost)*(1.-.83*ice)*1.12,0.));
           if(earthMask>0.){
@@ -356,6 +363,7 @@ export function illuminate(road, track) {
           vec2 span=vec2(length(dFdx(vViewPosition)),length(dFdy(vViewPosition)));
           vec2 slope=vec2(dFdx(relief),dFdy(relief))/max(span,vec2(.004));
           normal=perturbNormalArb(-vViewPosition,normal,slope*(1.-.92*frost),faceDirection);
+          #endif
         `,
         )
         .replace(
@@ -366,7 +374,11 @@ export function illuminate(road, track) {
           float x=abs(vMapUv.x*5.5-driver.w);
           float beam=(1.-smoothstep(.25,1.0,abs(x-.76)/max(.2,1.1+z*.178)))*smoothstep(1.7,5.,z)*(1.-smoothstep(9.,42.,z));
           float lamp=abs(mod(along+14.,28.)-14.);
-          float scatter=.27+.75*texelRoughness.g;
+          #ifdef USE_ROUGHNESSMAP
+            float scatter=.27+.75*texelRoughness.g;
+          #else
+            float scatter=.78;
+          #endif
           float streak=pow(1.-smoothstep(0.,2.6,abs(abs(vMapUv.x*5.5)-5.)),2.)*(1.-smoothstep(0.,12.,lamp));
           outgoingLight+=vec3(.39,.424,.45)*beam*power*scatter+vec3(.28,.29,.26)*streak*wetness*scatter;
         }

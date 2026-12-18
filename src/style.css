@@ -561,6 +561,25 @@ footer label {
   width: 44px;
   padding: 0;
 }
+#settings {
+  scroll-padding-top: 104px;
+}
+#renderStats {
+  position: sticky;
+  z-index: 1;
+  top: -35px;
+  box-shadow: 0 0 0 5px #12171d;
+  display: block;
+  font-size: 15px;
+  white-space: pre-line;
+  color: #78ebc6;
+  background: #142935;
+  font-variant-numeric: tabular-nums;
+  padding: 10px 12px;
+  border-radius: 9px;
+  line-height: 1.45;
+  margin: 10px 0;
+}
 #displaySettings label {
   align-items: center;
   flex-wrap: wrap;
@@ -1108,6 +1127,10 @@ footer label {
   }
   .carname small {
     display: none;
+  }
+  #renderStats {
+    top: -18px;
+    font-size: 13px;
   }
   #settings {
     padding: 18px;

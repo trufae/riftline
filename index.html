@@ -215,6 +215,7 @@
         <p>Resolution changes live. In VR and XR, the dimensions are for each eye.
           Higher settings cost more GPU time. The display may limit the frame rate.</p>
       </section>
+      <output id="renderStats">Measuring frame rate…</output>
       <h3 id="lightingTitle">Lighting</h3>
       <section id="lighting">
         <label
@@ -230,6 +231,9 @@
       </section>
       <h3>Graphics and sound</h3>
       <section id="visuals">
+        <label>Show FPS on dashboard<input id="showFPS" type="checkbox" /></label>
+        <label>Reduced scenery<input id="lowScenery" type="checkbox" /></label>
+        <label>Simpler textures<input id="lowTextures" type="checkbox" /></label>
         <label>Neon glow<input id="halos" type="checkbox" checked /></label>
         <label>Live mirrors<input id="mirrors" type="checkbox" checked /></label>
         <label>Moving reflections<input id="reflections" type="checkbox" checked /></label>

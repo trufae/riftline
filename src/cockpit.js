@@ -85,7 +85,7 @@ function drivingCue({ c, map, screen }, message, ink, turn) {
   c.fillText(message, turn ? 299 : 256, 69, turn ? 380 : 470)
   map.needsUpdate = true
 }
-function instruments(panel, race, weather) {
+function instruments(panel, race, weather, fps) {
   const { c, map } = panel,
     car = race.player
   c.fillStyle = '#070d13'
@@ -154,6 +154,7 @@ function instruments(panel, race, weather) {
     text(c, 512, 235, speed, 158)
     text(c, 512, 278, 'KM/H', 34, '#c0cbd8')
   }
+  if (fps) text(c, 83, 49, fps + ' FPS', 39, '#72edc4')
   text(c, 91, 102, race.trial ? 'TIME' : 'POS', 35, '#9babbf')
   text(c, 81, 185, race.trial ? 'TRIAL' : race.rank + ' / 6', 51)
   text(c, 68, 238, 'L' + Math.max(1, car.lap) + ' / ' + LAPS, 34, '#ff6926')
@@ -772,7 +773,7 @@ export function cockpit(rig) {
       if (interval <= 0) {
         interval = 1 / 25
         updateWheel(c)
-        instruments(speedo, race, weather)
+        instruments(speedo, race, weather, settings.showFPS && settings.fps)
         navigation(nav, race)
       }
       const grip = pad || g?.hands.some((h) => h.target === 'wheel')

@@ -25,6 +25,7 @@ import { details, harbor, meadow, roughWood } from './scenery.js'
 import { daylight, snowfall } from './light.js'
 import { reflective } from './reflection.js'
 import { roadRange } from './road-range.js'
+import { textureDetail } from './quality.js'
 import { glaze, sugarGrain } from './sugar.js'
 import { festival } from './festival.js'
 import { roadside } from './roadside.js'
@@ -558,6 +559,8 @@ export function* buildWorld(scene, track) {
   }
   yield
   const glowLights = halos.finish()
+  const textures = textureDetail(root, soil)
+  let reduced = false
   let winter = false, shadowsDirty = false
   let viewS = 0, roadRadius = 0
   const distant = []
@@ -566,6 +569,7 @@ export function* buildWorld(scene, track) {
     track,
     sky: light.sky,
     dispose() {
+      textures(false)
       tree.dispose()
       light.dispose()
       disposeScenery(root)
@@ -592,17 +596,25 @@ export function* buildWorld(scene, track) {
       glowLights(settings.halos, weather)
       animate?.(time, center, s, settings.particles)
       tide?.(time)
-      grass?.update(time, snow)
+      grass?.update(time, snow, settings.lowScenery)
       shadowsDirty = roadsideProps.update(s, time, race, settings.particles)
       if (winter !== snow > 0.16) {
         winter = snow > 0.16
         if (track.id === 0) soil.color.setRGB(...(winter ? [1, 1, 1] : [1.05, 1.48, 0.81]))
-        if (groundMap) soil.bumpMap = soil.map = winter ? photo('snow_02_diff') : groundMap
+        if (groundMap) {
+          soil.map = winter ? photo('snow_02_diff') : groundMap
+          if (!settings.lowTextures) soil.bumpMap = soil.map
+        }
+      }
+      textures(!!settings.lowTextures)
+      if (reduced !== !!settings.lowScenery) {
+        reduced = !!settings.lowScenery
+        shadowsDirty = true
       }
       road.roughness = ice ? 0.19 : mix(0.96, 0.35, wet)
       road.metalness = ice ? 0.24 : mix(0.04, 0.27, wet)
       road.color.setScalar(track.id === 5 ? 3.5 : 1.04 - 0.36 * wet)
-      const limit = settings.distance ? (track.id === 0 ? 398 : 328) : 197
+      const limit = reduced ? 149 : settings.distance ? (track.id === 0 ? 398 : 328) : 197
       viewS = s
       roadRadius = limit + 180
       drawRoad(s, roadRadius)
@@ -614,7 +626,7 @@ export function* buildWorld(scene, track) {
         part.visible = distance < limit || !!loop
         if (part.visible && distance > 184 && !loop) distant.push(part)
       }
-      tree.update(center, snow)
+      tree.update(center, snow, reduced)
     },
   }
 }

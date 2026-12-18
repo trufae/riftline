@@ -137,6 +137,7 @@ export class VideoSettings {
     this.frames = this.fps = this.slow = 0
     this.busy = false
     this.drivingFPS = 0
+    this.work = ''
   }
   // Desktop rAF follows the monitor. Keep the fractional remainder for
   // displays whose refresh is not evenly divisible by the chosen limit.
@@ -167,6 +168,11 @@ export class VideoSettings {
     else this.slow = 0
     if (this.slow >= 2) this.busy = true
     if (this.fps >= 0.97 * target) this.busy = false
+    return true
+  }
+  get budget() {
+    const target = this.session?.frameRate || this.requested || this.selected.refresh
+    return (1000 / target).toFixed(1) + ' ms budget at ' + target + ' Hz'
   }
   get stats() {
     const vp = this.xr.getCamera().cameras[0]?.viewport

@@ -290,8 +290,36 @@ export function vrMenu(api) {
     )
     row('refresh', 397, 'FRAME RATE TARGET', rateStatus || 'Limited by headset and scene complexity', ' fps')
     row('detail', 547, 'EDGE DETAIL', 'Full keeps the edges sharpest')
-    rect(40, 679, 1120, 62, '#142935')
-    label(600, 710, stats || 'Measuring frame rate…', 30, '#78ebc6', 'center')
+    rect(40, 671, 806, 70, '#142935')
+    label(443, 706, stats || 'Measuring frame rate…', 29, '#78ebc6', 'center', 774)
+    button(858, 671, 302, 70, 'Graphics  ›', () => { page = 5 }, false, 34)
+  }
+  function graphicsPage() {
+    const { fps, budget, work, drivingFPS } = api.video
+    button(40, 222, 326, 65, '‹  Resolution & Hz', () => { page = 4 }, false, 30)
+    label(1160, 255, budget, 30, muted, 'right')
+    const options = [
+      ['lowScenery', 'Scenery', 'Reduced', 'High'],
+      ['lowTextures', 'Textures', 'Simple', 'Full'],
+      ['reflections', 'Moving reflections'],
+      ['trace', 'Local reflection rays'],
+      ['mirrors', 'Live mirrors'],
+      ['distance', 'Distant scenery'],
+      ['particles', 'Particles and confetti'],
+      ['showFPS', 'Dashboard FPS'],
+    ]
+    options.forEach(([id, title, yes = 'On', no = 'Off'], i) => {
+      const { checked, disabled } = el(id)
+      const x = 40 + (i % 2) * 566, y = 304 + Math.floor(i / 2) * 75
+      button(x, y, 554, 65, '', disabled ? null : () => api.toggleSetting(id))
+      label(x + 21, y + 32, title, 30, disabled ? muted : pale)
+      label(x + 530, y + 32, disabled ? 'Off' : checked ? yes : no, 30,
+        disabled ? muted : checked ? '#78ebc6' : '#ff9966', 'right')
+    })
+    rect(40, 610, 1120, 131, '#142935')
+    const current = fps ? fps + ' FPS   ·   ' + (1000 / fps).toFixed(1) + ' ms per frame' : 'Measuring frame rate…'
+    label(600, 651, current + (drivingFPS ? '   ·   Driving ' + drivingFPS + ' FPS' : ''), 39, '#78ebc6', 'center')
+    label(600, 705, work || 'Collecting render timings…', 29, pale, 'center')
   }
   function draw() {
     zones = []
@@ -392,7 +420,7 @@ export function vrMenu(api) {
           () => {
             page = i
           },
-          i === page,
+          i === page || (page === 5 && i === 4),
           35,
         ),
       )
@@ -495,6 +523,8 @@ export function vrMenu(api) {
             84,
           )
         })
+      } else if (page === 5) {
+        graphicsPage()
       } else if (page === 4) {
         displayPage()
       } else if (page === 3) {
@@ -601,6 +631,9 @@ export function vrMenu(api) {
     get inSettings() {
       return !!mode && page !== 0
     },
+    get profiling() {
+      return !!mode && page >= 4
+    },
     get calibrating() {
       return !!mode && page === 2
     },
@@ -623,7 +656,7 @@ export function vrMenu(api) {
         !!g.controller +
         controller +
         gripOnly +
-        (page === 4 ? api.video.stats + api.video.rateStatus : '')
+        (page >= 4 ? api.video.stats + api.video.rateStatus + api.video.work : '')
       if (info !== status) {
         status = info
         positionPanel()

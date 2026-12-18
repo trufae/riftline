@@ -194,6 +194,7 @@ export function conifers() {
   const batch = [],
     stands = []
   const last = new T.Vector3(Infinity, Infinity, Infinity)
+  let detailRadius = 0
   const temp = new T.Object3D()
   return {
     plant(parent, rng, height) {
@@ -241,9 +242,11 @@ export function conifers() {
       tree.position.y = 0
       parent.add(tree)
     },
-    update(center, amount) {
+    update(center, amount, reduced = false) {
       snow.value = amount
-      if (last.distanceToSquared(center) < 25) return
+      const radius = reduced ? 26 : 68
+      if (detailRadius === radius && last.distanceToSquared(center) < 25) return
+      detailRadius = radius
       last.copy(center)
       // One close trunk used to promote an entire 112 m stand to full
       // detail. Partition matrices only when the viewer has moved 5 m.
@@ -255,7 +258,7 @@ export function conifers() {
         for (let i = 0, j = 0; i < matrices.length; i += 16, j += 3) {
           const dx = matrices[i + 12] - center.x,
             dz = matrices[i + 14] - center.z
-          const detailed = dx * dx + dz * dz < 68 * 68
+          const detailed = dx * dx + dz * dz < radius * radius
           const part = detailed ? close : trees
           const index = detailed ? nearCount++ : farCount++
           const dest = part.instanceMatrix.array

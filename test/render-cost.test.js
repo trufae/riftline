@@ -58,6 +58,10 @@ test('trees switch detail individually and retain transforms and tints across re
   assert.equal(near.count, 2)
   assert.equal(far.count, 1)
   assert.deepEqual(read(), initial)
+  forest.update(new Vector3(), 0, true)
+  assert.equal(near.count, 1)
+  forest.update(new Vector3(), 0, false)
+  assert.equal(near.count, 2)
   const full = near.geometry
   forest.capture(true)
   assert.equal(near.geometry, far.geometry)

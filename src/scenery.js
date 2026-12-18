@@ -332,7 +332,8 @@ export function meadow() {
       }
       if (index.length) mesh(part, geometry(pos, uv, index, colors), grass).receiveShadow = true
     },
-    update(time, snow) {
+    update(time, snow, reduced) {
+      grass.visible = !reduced
       breeze.value = time * 1.85
       frost.value = snow
     },

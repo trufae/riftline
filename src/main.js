@@ -9,6 +9,7 @@ import { vrMenu, walkHint } from './vr-menu.js'
 import { CircuitWalk, outsideSeat } from './walk.js'
 import { VideoSettings, displayChoices, pixelSize, dimensions } from './display.js'
 import { StereoBuffer } from './stereo.js'
+import { FrameMeter } from './frame-meter.js'
 import { vehicle, ghostCar } from './cars.js'
 import { climate, windshield, Sound } from './weather.js'
 import { group } from './mesh.js'
@@ -39,6 +40,7 @@ try {
   storage = window.localStorage
 } catch {}
 const video = new VideoSettings(renderer.xr, storage, renderer.capabilities.maxTextureSize)
+const meter = new FrameMeter(renderer)
 let stereo
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(73, 1, 0.038, 920)
@@ -172,6 +174,10 @@ if (standalone) {
   el('bodyPose').disabled = true
   el('bodyPose').checked = false
 }
+function graphicsControls() {
+  el('trace').disabled = !settings.reflections
+  el('distance').disabled = settings.lowScenery
+}
 for (const option of document.querySelectorAll('#visuals input, #stickThrottle, #touchDrive, #cornerGuide')) {
   try {
     const stored = localStorage.getItem('rl-' + option.id)
@@ -183,10 +189,11 @@ for (const option of document.querySelectorAll('#visuals input, #stickThrottle, 
     try {
       localStorage.setItem('rl-' + option.id, String(option.checked))
     } catch {}
-    el('trace').disabled = !settings.reflections
+    graphicsControls()
+    resetProfile()
   }
 }
-el('trace').disabled = !settings.reflections
+graphicsControls()
 el('tune').onclick = el('options').onclick = el('pitSettings').onclick = () => {
   if (phase === 'race') action('pause')
   const weather = setupWeather()
@@ -313,8 +320,14 @@ function resize() {
   camera.aspect = w / h
   camera.updateProjectionMatrix()
 }
+function resetProfile() {
+  video.resetMeter()
+  meter.reset()
+  el('renderStats').textContent = 'Measuring frame rate…'
+}
 function setVideo(key, value) {
   video.choose(key, value)
+  resetProfile()
   el(key).value = String(value)
   if (key === 'resolution') resize()
 }
@@ -966,10 +979,10 @@ function gameplay(frame, dt) {
   audio.v8 = settings.v8
   audio.ambience?.(track.id, weather, c.speed, audio.enabled && (phase === 'race' || phase === 'ready'))
   audio.update(race, weather, phase === 'race')
-  const captured = reflected.update(renderer, scene, rig, world, cars, race, settings, weather.wet, frameCount)
+  reflected.update(renderer, scene, rig, world, cars, race, settings, weather.wet, frameCount)
   // Spread the two offscreen views over separate frames. The mirror
   // controller still refreshes immediately during a drag or seat change.
-  const refresh = !captured && (!settings.reduceCaptures || frameCount % 2 === 1)
+  const refresh = settings.reduceCaptures ? frameCount % 2 === 1 : frameCount % 3 !== 0
   if (settings.mirrors) world.capture(true)
   try {
     cabin.reflect(
@@ -990,7 +1003,12 @@ renderer.setAnimationLoop((now, frame) => {
   if (xr() && (!frame || display === 'Web')) return
   if (!xr() && !video.due(now)) return
   if (xr()) video.updateViews(frame)
-  video.sample(now, phase === 'race')
+  if (video.sample(now, phase === 'race' && !walk.active)) {
+    video.work = meter.report()
+    if (!xr()) el('renderStats').textContent = [video.stats, video.budget, video.work].join('\n')
+  }
+  settings.fps = video.fps
+  meter.begin(settings.showFPS || panel.profiling || el('settings').open)
   settings.reduceCaptures = xr() && video.busy
   const dt = last ? clamp((now - last) / 1000, 0, 0.066) : 0
   last = now
@@ -1027,6 +1045,7 @@ renderer.setAnimationLoop((now, frame) => {
     }
     drawScene()
   }
+  meter.end()
 })
 
 // The standalone headset runtime only displays immersive frames.
