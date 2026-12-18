@@ -321,6 +321,7 @@ function updatePanel() {
         showroom.root.scale.setScalar(1)
         showroom.update(race.player, 0, setupWeather(), track)
       }
+      if (view === cabin.finish) fx(0, null, 0, false)
       if (xr()) tracking.mount(view, camera)
       else {
         view.add(camera)
@@ -984,6 +985,7 @@ function gameplay(frame, dt) {
     }
     if (race.player.finished) {
       entry.start('finish')
+      if (!vr) el('playModes').inert = true
       audio.finish()
       drag = null
       if (!race.trial) {
@@ -997,14 +999,15 @@ function gameplay(frame, dt) {
   const c = race.player
   const chase = cabin.chase.visible
   const finished = phase === 'finish'
+  const driving = phase === 'race' && !c.finished
   confetti(dt, finished, settings.particles)
-  if (chase || finished) showroom.update(c, finished ? 0 : dt, weather, track)
+  if (chase || finished) showroom.update(c, driving ? dt : 0, weather, track)
   else showroom.damage.update(c.dents)
   if (race.trial) {
     race.ghost = c.lap && !c.finished ? race.trial.ghostAt(race.time - c.split) : null
     ghost.update(showroom, track, race.ghost, c)
   }
-  if (g && phase === 'race') tracking.touch.feedback(g, c, dt, c.hit > impact + 0.066 ? c.hit : 0)
+  if (g && driving) tracking.touch.feedback(g, c, dt, c.hit > impact + 0.066 ? c.hit : 0)
   impact = c.hit
   cabin.room(false, false)
   cabin.update(
@@ -1022,14 +1025,15 @@ function gameplay(frame, dt) {
   )
   if (phase === 'garage') return
   lamps(race.lights, weather.night, c.reverse, c.model.chassis)
-  speedFX(time, c, settings.motion)
   const distance = mod(c.s, track.length)
   world.update(distance, rig.position, time, weather, race, settings, finished)
-  fx(phase === 'race' ? dt : 0, race, weather, settings.particles && !finished)
-  rivals(rig.position, phase === 'race' ? dt : 0, weather)
-  rain(dt, time, weather.rain, c.speed, settings.particles)
+  if (!finished) {
+    speedFX(time, c, settings.motion && !c.finished)
+    fx(driving ? dt : 0, race, weather, settings.particles)
+    rain(dt, time, weather.rain, c.speed, settings.particles)
+  }
+  rivals(rig.position, driving ? dt : 0, weather)
   audio.v8 = settings.v8
-  const driving = phase === 'race' && !c.finished
   audio.ambience?.(track.id, weather, c.speed, audio.enabled && (driving || phase === 'ready'))
   audio.update(race, weather, driving)
   reflected.update(renderer, scene, rig, world, cars, race, settings, weather.wet, frameCount,

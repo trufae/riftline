@@ -913,7 +913,7 @@ export function cockpit(rig) {
         ink = gapColor(race.trial.delta)
       } else if (!msg && c.dirt > 0.45)
         msg = weather.ice ? 'ICE' : weather.snow > 0.4 ? 'SNOW   /   GRAVEL' : weather.wet > 0.4 ? 'WET GRAVEL' : 'GRAVEL'
-      if (phase !== 'race') msg = ''
+      if (phase !== 'race' || c.finished) msg = ''
       if (hint !== turn + msg) {
         hint = turn + msg
         drivingCue(badge, msg, ink, turn)
