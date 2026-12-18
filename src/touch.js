@@ -32,7 +32,7 @@ export class TouchPlane {
         if (old.p.distanceToSquared(p) > 0.22 ** 2) continue
         const at = old.p.clone().lerp(p, (old.p.z - 0.003) / (old.p.z - p.z))
         const hit = hitTest(at.x, at.y)
-        if (hit && !press) press = { hit, i, p: at }
+        if (hit && !press) press = { hit, i, p: at, tip: j }
       }
     }
     // A single hand often crosses with two fingers in successive frames.

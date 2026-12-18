@@ -22,7 +22,7 @@ import { driver, torso } from './driver.js'
 import { passthrough } from './passthrough.js'
 import { reflective, bodyPaint } from './reflection.js'
 import { clamp } from './track.js'
-import { STICK, LEVER, WHEEL, TILT, RADIUS, wheelAngle } from './controls.js'
+import { STICK, LEVER, WHEEL, TILT, RADIUS, wheelAngle, seatHandle } from './controls.js'
 import { LAPS } from './race.js'
 import { TouchPlane } from './touch.js'
 
@@ -603,6 +603,16 @@ export function cockpit(rig) {
   }
   const seats = group(eye),
     decks = group(rig)
+  const rail = group(eye, -0.344, -0.466, -0.183)
+  box(rail, black, 0, 0, 0, 0.028, 0.356, 0.075, 0.012)
+  box(rail, silver, 0.015, 0, 0, 0.004, 0.31, 0.006)
+  for (let i = -3; i <= 3; i++) box(rail, white, 0.015, i * 0.05, 0.015, 0.004, 0.003, 0.015)
+  bake(rail)
+  const handle = group(eye)
+  const indicator = new T.MeshBasicMaterial({ color: 0xff6617 })
+  box(handle, charcoal, 0, 0, 0, 0.055, 0.048, 0.137, 0.015)
+  box(handle, indicator, 0.013, 0.006, 0, 0.036, 0.04, 0.109, 0.012)
+  for (const z of [-0.022, 0, 0.022]) box(handle, black, 0.012, 0.026, z, 0.022, 0.002, 0.005)
   for (const x of [0, 0.709]) {
     box(seats, leather, x, -0.652, 0.154, 0.508, 0.139, 0.589, 0.058)
     box(seats, leather, x, -0.344, 0.382, 0.485, 0.662, 0.136, 0.065).rotation.x = 0.186
@@ -708,6 +718,11 @@ export function cockpit(rig) {
       piping.color.set(c.model.accent)
       views.paint.color.copy(sill.color)
       const pad = g?.controller
+      rail.visible = handle.visible = !!g && !pad
+      if (handle.visible) {
+        handle.position.copy(seatHandle(g.seatHeight ?? g.height))
+        indicator.color.setHex(g.seatHeight != null ? 0x53ffbe : g.hands[0].hover === 'seat' ? 0xffca63 : 0xff6617)
+      }
       const tracked = pad && phase === 'race' && !g.rim ? null : g
       controls.update(phase === 'race' && !pad ? g : null, race, eye, action, dt)
       eye.position.x = -0.345 + c.hit * c.impactSide * Math.sin(simTime * 58) * 0.009

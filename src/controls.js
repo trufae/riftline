@@ -9,6 +9,9 @@ export const RADIUS = 0.177,
   TILT = -0.25
 export const STICK = new Vector3(0.302, -0.389, -0.312)
 export const LEVER = new Vector3(0.215, -0.422, -0.166)
+export const SEAT_MIN = -16,
+  SEAT_MAX = 14
+export const seatHandle = (cm) => new Vector3(-0.312, -0.456 + cm / 100, -0.183)
 const point = (p) => new Vector3(p.x, p.y, p.z)
 const distance = (a, b) => a.distanceTo(b)
 const dead = (v, limit) => Math.sign(v) * Math.max(0, Math.abs(v) - limit)
@@ -126,13 +129,15 @@ export class Gestures {
       const brakeDist = i ? distance(p, LEVER) : 100
       hand.hover = sample.mirror
         ? 'mirror'
-        : stickDist < 0.111 && stickDist < wheelDist
-          ? 'stick'
-          : brakeDist < 0.103 && brakeDist < wheelDist
-            ? 'brake'
-            : wheelDist < 0.126
-              ? 'wheel'
-              : ''
+        : sample.seat
+          ? 'seat'
+          : stickDist < 0.111 && stickDist < wheelDist
+            ? 'stick'
+            : brakeDist < 0.103 && brakeDist < wheelDist
+              ? 'brake'
+              : wheelDist < 0.126
+                ? 'wheel'
+                : ''
       if (!closed) hand.target = ''
       if (closed && !hand.target && hand.hover) {
         hand.target = hand.hover
@@ -241,7 +246,7 @@ export class Tracking {
     this.height = -4
     try {
       const saved = localStorage.getItem('rl-seat-height')
-      if (saved !== null && Number.isFinite(+saved)) this.height = clamp(+saved, -16, 14)
+      if (saved !== null && Number.isFinite(+saved)) this.height = clamp(+saved, SEAT_MIN, SEAT_MAX)
     } catch {}
     this.gestures = new Gestures()
   }
@@ -257,7 +262,7 @@ export class Tracking {
     this.gestures = new Gestures()
   }
   setHeight(cm) {
-    this.height = clamp(Math.round(cm), -16, 14)
+    this.height = clamp(Math.round(cm), SEAT_MIN, SEAT_MAX)
     try {
       localStorage.setItem('rl-seat-height', String(this.height))
     } catch {}
@@ -270,6 +275,29 @@ export class Tracking {
     this.base = this.origin.getOffsetReferenceSpace(origin)
     this.xr.setReferenceSpace(this.base)
     this.body.reset()
+  }
+  // Keep the grab in a fixed reference space. Moving the space during a
+  // drag would feed the seat displacement back into the next hand pose.
+  seatBar(s) {
+    const g = this.gestures
+    const hand = g.hands[0]
+    if (!s || !s.joints || s.touching) {
+      g.seatHeight = null
+      return
+    }
+    if (hand.target === 'seat' && g.seatHeight != null) {
+      if (s.closed) {
+        g.seatHeight = clamp(Math.round(this.height + (s.p.y - hand.anchor.y) * 100), SEAT_MIN, SEAT_MAX)
+        s.seat = true
+      } else {
+        this.setHeight(g.seatHeight)
+        g.seatHeight = null
+        g.pulse(0, 0.3, 35)
+      }
+    } else if (!hand.target && !hand.closed && s.p.distanceTo(seatHandle(this.height)) < 0.085) {
+      s.seat = true
+      if (s.closed) g.seatHeight = this.height
+    }
   }
   read(frame, dt, automatic, phase = 'race', speed = 0) {
     const garage = phase === 'garage'
@@ -364,6 +392,7 @@ export class Tracking {
     const controller = this.touchDrive && pads.some(Boolean)
     if (!!this.gestures.controller !== controller) this.gestures = new Gestures()
     const g = this.gestures
+    g.height = this.height
     if (controller) {
       g.controller = true
       g.pads = pads
@@ -380,6 +409,7 @@ export class Tracking {
       return g.command
     }
     if (!garage) for (const sample of samples) if (sample) sample.touching = this.nearPanel?.(sample)
+    this.seatBar(garage ? null : samples[0])
     this.mirrors?.(garage ? [null, null] : samples, g)
     return g.update(dt, samples, viewer.transform.position.z, automatic, this.stickThrottle)
   }

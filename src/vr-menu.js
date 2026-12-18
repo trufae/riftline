@@ -2,6 +2,8 @@ import * as T from 'three'
 import { V, mesh, plane, picture, texture } from './mesh.js'
 import { TouchPlane } from './touch.js'
 import { fleet } from './fleet.js'
+import { SEAT_MIN, SEAT_MAX } from './controls.js'
+import { clamp } from './track.js'
 
 const el = (id) => document.getElementById(id)
 const accent = '#ff682c',
@@ -32,6 +34,7 @@ export function vrMenu(api) {
   panel.renderOrder = 8
   const touch = new TouchPlane()
   let zones = [],
+    drag = null,
     gripOnly = false,
     page = 0,
     mode = '',
@@ -65,6 +68,7 @@ export function vrMenu(api) {
     point = V()
   function show(next, parent) {
     if (next === mode) return
+    drag = null
     mode = next
     panel.removeFromParent()
     if (!mode) return
@@ -79,6 +83,8 @@ export function vrMenu(api) {
       p.dot.visible = false
     }
     const garage = mode === 'garage'
+    // At this distance the console and hanging charm cross the panel.
+    panel.material.depthTest = garage
     // Keep the seat panel at the same angle and apparent size, 20 cm
     // farther from the eyes. Hit testing uses this same transform.
     width = garage ? 0.588 : 0.418
@@ -139,18 +145,28 @@ export function vrMenu(api) {
       button(x + i * (b + 12), y, b, h, key, api.supports(key) ? () => api.switchMode(key) : null, on, 34)
     })
   }
-  function seat(y) {
-    const height = api.tracking.height
-    step(
-      40,
-      y,
-      659,
-      'Seat height',
-      (height > 0 ? '+' : '') + height + ' cm',
-      (d) => api.tracking.setHeight(height + d * 2),
-      108,
-    )
-    button(717, y, 443, 108, 'Recenter seat', () => api.tracking.center(false), false, 39)
+  function seat(y, h) {
+    const height = drag?.height ?? api.tracking.gestures.seatHeight ?? api.tracking.height
+    const top = y + 26,
+      travel = h - 52
+    const knob = top + (travel * (SEAT_MAX - height)) / (SEAT_MAX - SEAT_MIN)
+    const hot = drag || hovered === 'seat'
+    rect(40, y, 356, h, '#162132', hot ? accent : '#344253')
+    label(64, y + h * 0.27, 'SEAT HEIGHT', 27, muted)
+    label(64, y + h * 0.51, (height > 0 ? '+' : '') + height + ' cm', 43)
+    label(64, y + h * 0.77, drag ? 'Release to set' : 'Drag up / down', 25, muted)
+    rect(313, top, 12, travel, '#42526a', null, 6)
+    rect(313, knob, 12, top + travel - knob, accent, null, 6)
+    rect(266, knob - 19, 106, 38, drag ? '#54f1b3' : accent, null, 12)
+    rect(295, knob - 3, 48, 6, '#182233', null, 3)
+    zones.push({ id: 'seat', x: 40, y, w: 356, h, top, travel })
+    button(419, y, 741, page ? 108 : 112, 'Recenter seat', () => api.tracking.center(false), false, 39)
+  }
+  function moveSlider(y) {
+    const t = (H / 2 - (y * W) / width - drag.zone.top) / drag.zone.travel
+    const height = Math.round(SEAT_MAX - clamp(t, 0, 1) * (SEAT_MAX - SEAT_MIN))
+    if (drag.height !== height) dirty = true
+    drag.height = height
   }
   function draw() {
     zones = []
@@ -169,11 +185,11 @@ export function vrMenu(api) {
     )
     modeButtons(609, 28, 551, 80)
     if (!garage && page === 0) {
-      seat(151)
+      seat(151, 249)
       button(
-        40,
+        419,
         291,
-        541,
+        338,
         109,
         'Settings',
         () => {
@@ -183,9 +199,9 @@ export function vrMenu(api) {
         43,
       )
       button(
-        604,
+        780,
         291,
-        556,
+        380,
         109,
         'Driver & pedals',
         () => {
@@ -229,10 +245,10 @@ export function vrMenu(api) {
         gripOnly
           ? 'Pointing through a button · Hold grip to drag the mirror'
           : api.tracking.gestures.controller
-          ? 'Aim at any mirror · Hold trigger or grip and drag'
-          : el('stickThrottle').checked
-            ? 'Left hand on wheel · Right hand on stick'
-            : 'Grip the wheel with both hands to drive',
+            ? 'Aim at any mirror · Hold trigger or grip and drag'
+            : el('stickThrottle').checked
+              ? 'Left hand on wheel · Right hand on stick'
+              : 'Grip the wheel with both hands to drive',
         38,
         pale,
         'center',
@@ -363,12 +379,12 @@ export function vrMenu(api) {
           )
         })
       } else {
-        seat(232)
-        button(40, 361, 538, 78, 'Reset mirrors', api.resetMirrors)
+        seat(232, 207)
+        button(419, 361, 340, 78, 'Reset mirrors', api.resetMirrors)
         button(
-          596,
+          780,
           361,
-          564,
+          380,
           78,
           api.real() ? 'XR body · Room' : 'XR body · Virtual',
           api.toggleBody,
@@ -436,13 +452,16 @@ export function vrMenu(api) {
   function find(x, y) {
     return zones.find((r) => hit(r, W / 2 + (x * W) / width, H / 2 - (y * W) / width))
   }
-  function aim(s) {
+  function project(s) {
     if (!s.ray) return
     ray.origin.copy(s.ray.position).applyMatrix4(matrix)
     ray.direction.set(0, 0, -1).applyQuaternion(s.ray.orientation).transformDirection(matrix)
     if (ray.origin.z < 0 || ray.direction.z > -0.06) return
     ray.at(-ray.origin.z / ray.direction.z, point)
-    return find(point.x, point.y)
+    return true
+  }
+  function aim(s) {
+    if (project(s)) return find(point.x, point.y)
   }
   return {
     show,
@@ -476,8 +495,9 @@ export function vrMenu(api) {
         el('pedalStatus').textContent +
         api.mode() +
         api.loading() +
-        api.tracking.height +
-        !!g.controller + gripOnly
+        (api.tracking.gestures.seatHeight ?? api.tracking.height) +
+        !!g.controller +
+        gripOnly
       if (info !== status) {
         status = info
         dirty = true
@@ -493,23 +513,47 @@ export function vrMenu(api) {
         const rising = down && !p.down
         p.down = down
         p.dot.visible = false
-        if (!s || g.hands[i].target || hover?.i === i) continue
+        if (drag?.i === i) {
+          // Keep tracking the original finger/ray even past the rail ends.
+          const direct = drag.tip != null
+          const tip = s?.tips?.[drag.tip] ?? s?.p
+          const valid = s && interactive && (direct ? point.copy(tip).applyMatrix4(matrix) : project(s))
+          if (valid && (direct ? point.z < 0.04 : down)) moveSlider(point.y)
+          else {
+            if (valid) api.tracking.setHeight(drag.height)
+            drag = null
+            dirty = true
+            touch.reset()
+            lock = 0.19
+          }
+          continue
+        }
+        if (!s || g.hands[i].target) continue
+        if (hover?.i === i) {
+          p.dot.visible = true
+          p.dot.position.set(hover.p.x / width, hover.p.y / width, 0.008)
+          p.dot.material.color.setHex(0xffffff)
+          continue
+        }
         const item = aim(s)
         if (!item) continue
         p.dot.visible = true
         p.dot.position.set(point.x / width, point.y / width, 0.008)
         p.dot.material.color.setHex(down ? 0xff681b : 0xffffff)
         over ??= item
-        if (rising && !active) active = { hit: item, i }
+        if (rising && !active) active = { hit: item, i, p: point.clone() }
       }
       if (hovered !== (over?.id ?? '')) {
         hovered = over?.id ?? ''
         dirty = true
       }
-      if (interactive && active && !lock) {
+      if (interactive && active && !lock && !drag) {
         g.pulse(active.i, 0.45, 35)
         lock = 0.19
-        active.hit.fn()
+        if (active.hit.id === 'seat') {
+          drag = { i: active.i, zone: active.hit, tip: active.tip }
+          moveSlider(active.p.y)
+        } else active.hit.fn()
         dirty = true
       }
       if (dirty && mode) draw()

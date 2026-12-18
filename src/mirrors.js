@@ -207,7 +207,7 @@ export function mirrors(eye, rearObstructions = []) {
         }
         continue
       }
-      if (!enabled || !s || hand.target || (s.touching && !buttons)) continue
+      if (!enabled || !s || hand.target || s.seat || (s.touching && !buttons)) continue
       for (const v of views) {
         if (holds[1 - i]?.v === v) continue
         inv.copy(v.face.parent.quaternion).invert()

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Matrix4, Vector3, Quaternion } from 'three'
-import { Tracking } from '../src/controls.js'
+import { Matrix4, Vector3, Quaternion, Object3D } from 'three'
+import { vrMenu } from '../src/vr-menu.js'
+import { Tracking, seatHandle } from '../src/controls.js'
 import { TouchPlane } from '../src/touch.js'
 import { calibrateFeet } from '../src/foot-camera.js'
 import { LowerBody } from '../src/body.js'
@@ -92,4 +93,90 @@ test('foot camera learns independent pedal strokes, including a mirrored image',
   assert.equal(model.brake.read(brake), 1)
   assert.equal(model.brake.read(rest), 0)
   assert.equal(calibrateFeet(rest, gas, gas), null)
+})
+
+test('left seat handle drags in centimetres, applies once on release and leaves the wheel free', () => {
+  const tracking = new Tracking({})
+  tracking.height = -4
+  const g = tracking.gestures
+  const p = seatHandle(tracking.height)
+  function sample(closed) {
+    const s = { p, closed, joints: [] }
+    tracking.seatBar(s)
+    return g.update(1 / 72, [s, null])
+  }
+  sample(false)
+  assert.equal(g.hands[0].hover, 'seat')
+  sample(true)
+  p.y += 0.13
+  assert.equal(sample(true).steer, 0)
+  assert.equal(g.seatHeight, 9)
+  assert.equal(tracking.height, -4)
+  sample(false)
+  assert.equal(tracking.height, 9)
+  assert.equal(g.hands[0].target, '')
+  sample(true)
+  p.y -= 0.45
+  sample(true)
+  sample(false)
+  assert.equal(tracking.height, -16)
+})
+
+test('seat panel is 74 cm away and accepts trigger, pinch and fingertip drags beyond the rail', (t) => {
+  const ctx = new Proxy({}, { get: (o, k) => o[k] ?? (() => {}) })
+  globalThis.document = {
+    createElement: () => ({ getContext: () => ctx }),
+    getElementById: () => ({ textContent: '' }),
+  }
+  globalThis.Image = class {}
+  t.after(() => {
+    delete globalThis.document
+    delete globalThis.Image
+  })
+  const tracking = new Tracking({})
+  tracking.height = -4
+  const g = tracking.gestures
+  const panel = vrMenu({
+    tracking,
+    bodyStatus: () => '',
+    mode: () => 'VR',
+    loading: () => '',
+    supports: () => false,
+    real: () => false,
+  })
+  const eye = new Object3D()
+  panel.show('ready', eye)
+  const screen = eye.children[0]
+  assert.ok(Math.abs(screen.position.length() - 0.74) < 0.005)
+  const pos = (y, z = 0) => new Vector3((319 - 600) / 1200, (432 - y) / 1200, z).applyMatrix4(screen.matrix)
+  const read = (sample) => {
+    g.hands[1].raw = sample
+    panel.update(g, 0.32)
+  }
+  const aim = (y, down, pinch = false) =>
+    read({
+      p: new Vector3(),
+      pinched: down && pinch,
+      buttons: [{ pressed: down && !pinch }],
+      ray: {
+        position: new Vector3(),
+        orientation: new Quaternion().setFromUnitVectors(new Vector3(0, 0, -1), pos(y).normalize()),
+      },
+    })
+  aim(250, false)
+  aim(250, true)
+  aim(114, true)
+  assert.equal(tracking.height, -4)
+  aim(114, false)
+  assert.equal(tracking.height, 14)
+  aim(248, true, true)
+  aim(404, true, true)
+  aim(404, false, true)
+  assert.equal(tracking.height, -16)
+  const poke = (y, z) => read({ p: pos(y, z), tips: [pos(y, z)] })
+  poke(302, 0.15)
+  poke(302, -0.02)
+  poke(275, 0)
+  poke(275, 0.15)
+  assert.equal(tracking.height, -1)
 })
