@@ -3,6 +3,8 @@ import { clamp, damp, wrap } from './track.js'
 import { idle } from './race.js'
 import { LowerBody } from './body.js'
 import { TouchDrive } from './touch-drive.js'
+import { WHEEL_LOCK, wheelSteer } from './steering.js'
+export { WHEEL_LOCK, wheelAngle } from './steering.js'
 
 export const WHEEL = new Vector3(0, -0.248, -0.395)
 export const RADIUS = 0.177,
@@ -15,25 +17,6 @@ export const seatHandle = (cm) => new Vector3(-0.379, -0.35 + cm / 100, -0.223)
 const point = (p, lift = 0) => new Vector3(p.x, p.y + lift, p.z)
 const distance = (a, b) => a.distanceTo(b)
 const dead = (v, limit) => Math.sign(v) * Math.max(0, Math.abs(v) - limit)
-// One full turn either side. Keep the centre ratio through ordinary bends,
-// then progressively spread the remaining steering over the outer turns.
-export const WHEEL_LOCK = 2 * Math.PI
-const slack = 0.018,
-  ratio = 1.34,
-  knee = 0.52
-const curve = 1 / (1 - knee) - 1 / ((WHEEL_LOCK - slack) / ratio - knee)
-function wheelSteer(angle) {
-  const x = Math.abs(dead(angle, slack)) / ratio
-  const extra = Math.max(0, x - knee)
-  return Math.sign(angle) * Math.min(1, Math.min(x, knee) + extra / (1 + curve * extra))
-}
-// Inverse for the thumbstick and keyboard. Tracked hands drive the rim directly.
-export function wheelAngle(steer) {
-  const x = Math.min(1, Math.abs(steer))
-  const extra = Math.max(0, x - knee)
-  const travel = ratio * (Math.min(x, knee) + extra / (1 - curve * extra))
-  return Math.sign(steer) * (travel + slack * Math.min(1, x / 0.02))
-}
 function rimPoint(p, reach = 0) {
   const x = p.x,
     y = (p.y - WHEEL.y) / Math.cos(TILT)

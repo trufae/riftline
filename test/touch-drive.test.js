@@ -36,7 +36,8 @@ test('Touch drives from the lap without grip poses and filters stick drift', () 
   right.buttons[0].value = 0.55
   for (let i = 0; i < 50; i++) read()
   const cmd = read()
-  assert.ok(cmd.steer > 0.99 && cmd.gas > 0.5 && cmd.gas < 0.56)
+  assert.ok(Math.abs(wheelAngle(cmd.steer) - Math.PI) < 1e-5)
+  assert.ok(cmd.gas > 0.5 && cmd.gas < 0.56)
   assert.equal(cmd.brake, 0)
   left.axes[2] = -1
   for (let i = 0; i < 50; i++) read('race', 60)
@@ -70,6 +71,60 @@ test('either thumbstick steers and matching sticks reach full wheel travel at sp
   assert.ok(Math.abs(steer(0.09, 0.09)) < 1e-6)
   assert.ok(steer(0.45, 0.45) > 1.8 * steer(0.45, 0))
   assert.ok(Math.abs(steer(0, 0)) < 1e-6)
+})
+
+test('both horizontal axes add through the whole second stick in Seat Fit, reverse and forward', () => {
+  const { read, left, right, frame } = setup(90)
+  for (const [phase, speed] of [
+    ['ready', 0],
+    ['race', 0],
+    ['race', -9],
+    ['race', 42],
+  ]) {
+    const angle = (a, b) => {
+      left.axes[2] = a
+      right.axes[2] = b
+      for (let i = 0; i < 90; i++) read(phase, speed)
+      return (wheelAngle(read(phase, speed).steer) * 180) / Math.PI
+    }
+    for (const sign of [-1, 1]) {
+      // 0.55 raw is half travel beyond the independent 0.1 dead zone.
+      assert.ok(Math.abs(angle(sign * 0.55, sign * 0.55) - sign * 180) < 0.001)
+      for (const x of [0, 0.25, 0.5, 0.75, 1]) {
+        const second = x ? sign * (0.1 + 0.9 * x) : 0
+        const expected = sign * 180 * (1 + x)
+        assert.ok(Math.abs(angle(sign, second) - expected) < 0.001)
+        frame.session.inputSources.reverse()
+        assert.ok(Math.abs(angle(second, sign) - expected) < 0.001)
+      }
+      assert.ok(Math.abs(angle(sign, -sign * 0.55) - angle(0, sign * 0.55)) < 0.001)
+    }
+  }
+})
+
+test('a turned physical rim cannot reverse or override summed thumbsticks', () => {
+  const { read, frame, left, right, tracking } = setup()
+  let angle = 0
+  frame.getPose = (side) => ({ transform: { position: rim(side, angle), orientation: new Quaternion() } })
+  const settle = (a, b) => {
+    left.axes[2] = a
+    right.axes[2] = b
+    for (let i = 0; i < 72; i++) read()
+    return read().steer
+  }
+  read()
+  for (const sign of [-1, 1]) {
+    angle = -sign * 0.75
+    assert.ok(sign * settle(0, 0) < -0.5)
+    const first = sign * settle(sign * 0.28, 0)
+    assert.ok(first > 0)
+    assert.ok(sign * settle(sign * 0.28, sign * 0.28) > first)
+    assert.ok(Math.abs(settle(sign, -sign)) < 1e-6)
+    assert.equal(tracking.gestures.steeringRim, false)
+    assert.ok(sign * settle(sign, sign) > 0.999)
+    assert.ok(sign * settle(0, 0) < -0.5)
+    assert.equal(tracking.gestures.steeringRim, true)
+  }
 })
 
 test('Sport can follow the Alpine bends on one stick with the accelerator held', () => {
@@ -261,7 +316,7 @@ test('Touch follows both controllers at the rim and keeps the triggers and grips
   angle = -0.71
   assert.ok(Math.abs(settle().steer + rightTurn.steer) < 0.001)
   left.axes[2] = 1
-  assert.ok(settle().steer > 0.98)
+  assert.ok(Math.abs(wheelAngle(settle().steer) - Math.PI) < 0.01)
   assert.equal(tracking.gestures.steeringRim, false)
   left.axes[2] = 0
   assert.ok(settle().steer < -0.5 && tracking.gestures.steeringRim)
