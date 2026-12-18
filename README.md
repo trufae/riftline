@@ -143,7 +143,7 @@ The Vector and Vela drive all four wheels. The other cars drive the rear wheels.
 
 **Drifting.** Turn into a bend and tap the handbrake (**A** on Touch or **Space** on desktop). Release it, keep some throttle on and steer gently against the slide. More throttle holds a wider angle. Lift and unwind the steering to regain grip. On dry asphalt, smoke trails the slipping wheels. Check the mirrors to see it from the cockpit.
 
-Dynamic weather brings snow to Alpine Crest and Frostwood Run, with rain and fog on the other routes. Fixed Snow and Ice work on every circuit. Snow lowers both braking and cornering grip. The four time settings change sky, sun direction, fog and light color. Choose a time, then open **Settings** to tune sunlight intensity and the blue-to-yellow balance. Each time of day remembers its own adjustments. The defaults are 100% sunlight and 0% color shift.
+**Cloudy** adds moving cloud cover with dry-road grip. Dynamic weather brings snow to Alpine Crest and Frostwood Run, with rain and fog on the other routes. Fixed Snow and Ice work on every circuit. Snow lowers both braking and cornering grip. The four time settings change sky, sun direction, fog and light color. Choose a time, then open **Settings** to tune sunlight intensity and the blue-to-yellow balance. Each time of day remembers its own adjustments. The defaults are 100% sunlight and 0% color shift.
 
 **Rookie** brakes early, slows rivals and reduces damage. **Sport** eases off the throttle and helps brake if you approach a bend too fast. If you hold a tight turn beyond the tires’ grip, both modes ease off the gas and apply light braking near full lock. Unwind the wheel to accelerate out of the bend. You control the steering, and the help pauses during a handbrake drift. **Expert** leaves braking to you and raises rival pace and collision damage. After a turbo pad, braking deploys an air brake to shed excess speed even during a jump. Difficulty and best laps by track, car and difficulty are saved locally.
 
@@ -152,6 +152,8 @@ Dynamic weather brings snow to Alpine Crest and Frostwood Run, with rain and fog
 **Slipstream** on the straights by lining up behind a fast rival. The green cue means drag has dropped. Close the gap and pull out to pass before the turn. Rivals can use the same tactic.
 
 ## Rendering and build
+
+See [measurements for all six circuits](docs/performance.md) and how to reproduce the stereo profile.
 
 Open **Display** in the headset garage, Seat Fit or the pit menu. On Web, open **Settings** and scroll to **Display**. Choices are saved on this device.
 

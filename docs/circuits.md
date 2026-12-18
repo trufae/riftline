@@ -52,4 +52,24 @@ The oversized gables at [Great & Grand Sweet Destination in Thailand](https://ww
 | --- | --- |
 | ![Original rainbow straight](circuits/sugar-rush-before.jpg) | ![A gingerbread village on the approach to the rainbow](circuits/sugar-rush-after.jpg) |
 
-The photographs linked above served as visual references. The game uses original geometry, procedural materials and two [generated facade textures](architecture-textures.md). See the [asset credits](../public/licenses/assets.md) for the panoramic skies and other surface maps.
+The photographs linked above served as visual references. The game uses original geometry, procedural materials and [generated facade and room textures](architecture-textures.md). See the [asset credits](../public/licenses/assets.md) for the panoramic skies and other surface maps.
+
+## Skies and weather
+
+The Alpine Crest and Frostwood Run skyline follows the traced ridge. Its geometry hides the sun below the peaks. All six circuits share drifting clouds and a **Cloudy** option with dry-road grip.
+
+| Before | After |
+| --- | --- |
+| ![Sun drawn across the mountain](circuits/ridge-before.jpg) | ![Sun hidden by the mountain](circuits/ridge-after.jpg) |
+
+| Clear | Cloudy |
+| --- | --- |
+| ![Cumulus above the opening straight](circuits/clear.jpg) | ![Overcast view from the same spot](circuits/cloudy.jpg) |
+
+## Track details
+
+- [Timber fences](circuits/alpine-fence.jpg) use the grain and surface normals from [Rough Wood by Rob Tuytel](https://polyhaven.com/a/rough_wood).
+- [Alpine chalet glass](architecture-textures.md#alpine-chalet-rooms) reflects the sky and reveals different rooms.
+- [The three stunt loops](circuits/loop-decks.jpg) have metal panels underneath the roadway. The top row shows the old gaps.
+- [Sugar Rush](circuits/sugar-rainbow.jpg) adds glazed sweets, confetti and rainbow fireworks.
+- [All four wheels on seven cars](circuits/wheels.jpg) show the recessed brake discs and calipers from both sides.
