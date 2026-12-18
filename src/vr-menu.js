@@ -2,6 +2,7 @@ import * as T from 'three'
 import { V, mesh, plane, picture, texture } from './mesh.js'
 import { TouchPlane } from './touch.js'
 import { fleet } from './fleet.js'
+import { setupChoices, suggestedTires, surfaces, tires } from './setup.js'
 import { SEAT_MIN, SEAT_MAX } from './controls.js'
 import { clamp } from './track.js'
 
@@ -10,7 +11,7 @@ const accent = '#ff682c',
   pale = '#f6f7fa',
   muted = '#b8c5d5'
 const modes = ['Web', 'VR', 'XR']
-const pages = ['Race', 'Settings', 'Driver']
+const pages = ['Race', 'Settings', 'Driver', 'Setup']
 const W = 1200,
   H = 864
 const hit = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
@@ -168,6 +169,41 @@ export function vrMenu(api) {
     if (drag.height !== height) dirty = true
     drag.height = height
   }
+  function setupPage() {
+    const { selected, choose } = api.setup
+    const weather = api.setupWeather()
+    const recommended = suggestedTires(weather)
+    const row = (id, y) => {
+      const options = setupChoices[id]
+      const step = 1132 / options.length
+      options.forEach((option, i) => {
+        button(
+          40 + i * step,
+          y,
+          step - 12,
+          86,
+          option.name,
+          () => choose(id, option),
+          selected[id] === option,
+          36,
+        )
+      })
+    }
+    label(40, 246, 'TIRES', 29, muted)
+    label(1160, 246, weather.label + ' · ' + recommended.name + ' recommended', 31, '#78ebc6', 'right')
+    row('tires', 275)
+    label(40, 397, selected.tires.hint, 31)
+    Object.entries(surfaces).forEach(([surface, name], i) => {
+      const x = 40 + 284 * i
+      label(x, 458, name, 27, muted)
+      rect(x + 85, 450, 176, 16, '#354451', null, 8)
+      rect(x + 85, 450, (176 * selected.tires[surface]) / tires[0].dry, 16, '#70dcbb', null, 8)
+    })
+    label(40, 526, 'SUSPENSION', 29, muted)
+    row('suspension', 552)
+    label(40, 677, selected.suspension.hint, 31)
+    label(40, 722, 'Saved for ' + fleet[api.selection()].name, 26, muted)
+  }
   function draw() {
     zones = []
     ctx.clearRect(0, 0, W, H)
@@ -186,30 +222,20 @@ export function vrMenu(api) {
     modeButtons(609, 28, 551, 80)
     if (!garage && page === 0) {
       seat(151, 249)
-      button(
-        419,
-        291,
-        338,
-        109,
-        'Settings',
-        () => {
-          page = 1
-        },
-        false,
-        43,
-      )
-      button(
-        780,
-        291,
-        380,
-        109,
-        'Driver & pedals',
-        () => {
-          page = 2
-        },
-        false,
-        43,
-      )
+      pages.slice(1).forEach((title, i) => {
+        button(
+          419 + 251 * i,
+          291,
+          239,
+          109,
+          title,
+          () => {
+            page = i + 1
+          },
+          false,
+          38,
+        )
+      })
       button(40, 434, 541, 94, 'Reset mirrors', api.resetMirrors, false, 36)
       button(
         604,
@@ -264,14 +290,13 @@ export function vrMenu(api) {
         'center',
       )
     } else {
-      const tabs = garage ? pages : ['Pit menu', 'Settings', 'Driver']
-      tabs.forEach((title, i) =>
+      pages.forEach((title, i) =>
         button(
-          40 + i * 379,
+          40 + i * 283,
           129,
-          361,
+          271,
           75,
-          title,
+          !garage && i === 0 ? 'Pit menu' : title,
           () => {
             page = i
           },
@@ -378,6 +403,8 @@ export function vrMenu(api) {
             84,
           )
         })
+      } else if (page === 3) {
+        setupPage()
       } else {
         seat(232, 207)
         button(419, 361, 340, 78, 'Reset mirrors', api.resetMirrors)
@@ -407,7 +434,7 @@ export function vrMenu(api) {
           rect(x + 7, 695, 59, 44, hex, active ? pale : null, 10)
         })
         button(1005, 688, 155, 58, 'Factory', () => api.applyPaint(null), false, 27)
-      } else
+      } else if (page === 1)
         label(
           40,
           720,

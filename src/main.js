@@ -178,7 +178,7 @@ el('trace').disabled = !settings.reflections
 el('tune').onclick = el('options').onclick = el('pitSettings').onclick = () => {
   if (phase === 'race') action('pause')
   const weather = setupWeather()
-  el('setupWeather').textContent = weather.label + ' · Try ' + suggestedTires(weather).name
+  el('setupWeather').textContent = weather.label + ' · ' + suggestedTires(weather).name + ' recommended'
   el('automatic').checked = el('gearing').value === 'Automatic'
   el('settings').showModal()
   el('settings').scrollTop = 0
@@ -236,6 +236,8 @@ const panel = vrMenu({
   supports: (key) => supports[key],
   switchMode,
   selection: () => selection,
+  setup,
+  setupWeather,
   track: () => pending?.id ?? track.id,
   loading: () => !!pending,
   choose: chooseCar,

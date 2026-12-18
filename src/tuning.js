@@ -7,6 +7,7 @@ const el = (id) => document.getElementById(id)
 export function carSetup(onChange) {
   let key
   const selected = {}
+  const meters = {}
   function draw() {
     for (const [id, options] of Object.entries(setupChoices)) {
       const current = selected[id]
@@ -15,9 +16,7 @@ export function carSetup(onChange) {
         el(id).children[i].setAttribute('aria-pressed', String(current === option))
       })
     }
-    for (const meter of el('gripLevels').querySelectorAll('meter')) {
-      meter.value = selected.tires[meter.dataset.surface]
-    }
+    for (const [surface, meter] of Object.entries(meters)) meter.value = selected.tires[surface]
     el('tune').title = selected.tires.name + ' tires · ' + selected.suspension.name + ' suspension'
   }
   function choose(id, option) {
@@ -44,7 +43,7 @@ export function carSetup(onChange) {
     const label = document.createElement('label')
     label.textContent = title
     const meter = document.createElement('meter')
-    meter.dataset.surface = surface
+    meters[surface] = meter
     meter.max = tires[0].dry
     label.append(meter)
     el('gripLevels').append(label)
