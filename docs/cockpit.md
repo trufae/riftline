@@ -2,7 +2,9 @@
 
 ## Set your height
 
-Sit back and choose **Recenter seat**. On the right, point at the orange slider under **Seat height**, hold the trigger and drag vertically. With tracked hands, pinch and drag, touch the slider or reach down to the grooved orange handle beside your left hip. Grab it with your left hand and lift or lower it. Your view rises as you drag up and falls as you drag down.
+Sit back and choose **Recenter seat**. On the right, point at the orange slider under **Seat height**, hold the trigger and drag vertically. The dashboard follows the laser. Drag up to bring the dashboard higher into view or down to see more road. The number shows the height of your eyes relative to your seated origin, so it decreases when the dashboard rises.
+
+Open **Driver** and tap **Laser moves dash** to change it to **Laser moves eyes**. This saves the opposite direction for both controllers. With tracked hands, lift the slider or the orange handle beside your left hip to raise your eyes. The laser setting leaves these hand controls unchanged.
 
 The cockpit panel sits about 1.18 m from the calibrated eye position. Aim a controller at the visible panel, or reach about 59 cm toward a button and watch the white fingertip cursor. Both seat controls change and save the height immediately in 1 cm steps. The panel moves with the seat so you can keep pointing at the slider.
 
@@ -10,7 +12,7 @@ The cockpit panel sits about 1.18 m from the calibrated eye position. Aim a cont
 | --- | --- |
 | ![Height slider on the left of the panel](cockpit/seat-fit.jpg) | ![Short orange grip beside the driver's left knee](cockpit/seat-handle.jpg) |
 
-| Lowest seat, −16 cm | Highest seat, +14 cm |
+| Laser up, dashboard high, seat −16 cm | Laser down, dashboard low, seat +14 cm |
 | --- | --- |
 | ![Lower view during the drag](cockpit/seat-low.jpg) | ![Higher view during the drag](cockpit/seat-high.jpg) |
 

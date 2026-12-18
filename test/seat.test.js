@@ -142,8 +142,16 @@ test('left handle raises the driver live without feeding lift back into the next
   assert.equal(tracking.gestures.height, 2)
 })
 
-test('seat panel sits 1.18 m away with laser drags and a reachable fingertip plane', (t) => {
-  const ctx = new Proxy({}, { get: (o, k) => o[k] ?? (() => {}) })
+test('laser moves the dash with the pointer while touch and pinch raise the seat', (t) => {
+  let knob
+  const ctx = new Proxy(
+    {
+      roundRect(x, y, w, h) {
+        if (x === 266 && w === 106) knob = y + h / 2
+      },
+    },
+    { get: (o, k) => o[k] ?? (() => {}) },
+  )
   globalThis.document = {
     createElement: () => ({ getContext: () => ctx }),
     getElementById: () => ({ textContent: '' }),
@@ -158,6 +166,7 @@ test('seat panel sits 1.18 m away with laser drags and a reachable fingertip pla
   const g = tracking.gestures
   const panel = vrMenu({
     tracking,
+    paintColors: [],
     bodyStatus: () => '',
     mode: () => 'VR',
     loading: () => '',
@@ -171,38 +180,56 @@ test('seat panel sits 1.18 m away with laser drags and a reachable fingertip pla
   tracking.mount(eye, camera)
   const eyeHeight = () => camera.getWorldPosition(new Vector3()).y
   assert.ok(Math.abs(screen.position.distanceTo(tracking.seat.position) - 1.18) < 0.005)
-  const pos = (y, z = 0) => new Vector3((319 - 600) / 1200, (432 - y) / 1200, z).applyMatrix4(screen.matrix)
+  const pos = (y, z = 0, x = 319) =>
+    new Vector3((x - 600) / 1200, (432 - y) / 1200, z).applyMatrix4(screen.matrix)
   const read = (sample) => {
     g.hands[1].raw = sample
     panel.update(g, 0.32)
   }
-  const aim = (y, down, pinch = false) => {
+  const aim = (y, down, pinch = false, grip, x = 319) => {
     const position = tracking.seat.position.clone().add(new Vector3(0.24, -0.31, -0.14))
     read({
-      p: position,
+      p: grip ?? position,
       pinched: down && pinch,
-      buttons: [{ pressed: down && !pinch }],
+      buttons: pinch ? undefined : [{ pressed: down }],
       ray: {
         position,
         orientation: new Quaternion().setFromUnitVectors(
           new Vector3(0, 0, -1),
-          pos(y).sub(position).normalize(),
+          pos(y, 0, x).sub(position).normalize(),
         ),
       },
     })
   }
-  aim(250, false)
+  // The tracking origin stays still, so the apparent elevation of the
+  // dashboard increases when the camera drops relative to the car.
+  const dashAngle = () => Math.atan2(-0.3 - eyeHeight(), 0.6)
+  aim(256, false)
+  assert.ok(Math.abs(knob - 256) < 1)
   const start = eyeHeight()
-  aim(250, true)
-  assert.ok(eyeHeight() > start)
-  const middle = eyeHeight()
+  const angle = dashAngle()
+  aim(256, true)
+  assert.equal(eyeHeight(), start)
+  aim(200, true)
+  assert.ok(dashAngle() > angle)
+  assert.ok(Math.abs(knob - 200) < 4)
   aim(114, true)
-  assert.equal(eyeHeight(), 0.14)
-  assert.ok(eyeHeight() > middle)
+  assert.equal(eyeHeight(), -0.16)
+  assert.equal(knob, 177)
+  aim(404, true)
   assert.equal(tracking.height, 14)
-  aim(114, false)
+  assert.equal(knob, 374)
+  assert.ok(dashAngle() < angle)
+  aim(404, false)
   assert.equal(tracking.height, 14)
+  // A controller near the projected touch plane must still aim with its ray.
+  aim(210, false, false, pos(340, 0.12).lerp(tracking.seat.position, 0.5))
+  aim(210, true, false, pos(340, -0.02).lerp(tracking.seat.position, 0.5))
+  assert.equal(tracking.height, -11)
+  aim(210, false)
   aim(248, true, true)
+  aim(114, true, true)
+  assert.equal(eyeHeight(), 0.14)
   aim(404, true, true)
   assert.equal(eyeHeight(), -0.16)
   aim(404, false, true)
@@ -218,6 +245,21 @@ test('seat panel sits 1.18 m away with laser drags and a reachable fingertip pla
   assert.equal(eyeHeight(), -0.01)
   poke(275, 0.15)
   assert.equal(tracking.height, -1)
+  // The Driver setting reverses only the laser. Switching it must not
+  // change the seat itself. Check both endpoints on the shorter rail.
+  const click = (x, y) => {
+    aim(y, false, false, null, x)
+    aim(y, true, false, null, x)
+    aim(y, false, false, null, x)
+  }
+  click(790, 340)
+  assert.ok(panel.inSettings)
+  click(900, 285)
+  assert.equal(tracking.height, -1)
+  aim(260, true)
+  assert.equal(tracking.height, 14)
+  aim(413, true)
+  assert.equal(tracking.height, -16)
 })
 
 test('recentring on return from a walk does not turn a held B press into a second menu command', () => {

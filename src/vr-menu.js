@@ -35,8 +35,15 @@ export function vrMenu(api) {
   )
   panel.renderOrder = 8
   const touch = new TouchPlane()
+  // With a laser, the visible dash follows the drag by default. The stored
+  // number is always the driver's actual height, also used by the hip handle.
+  let laserMovesDash = true
+  try {
+    laserMovesDash = localStorage.getItem('rl-seat-laser') !== 'eyes'
+  } catch {}
   let zones = [],
     drag = null,
+    controller = false,
     gripOnly = false,
     page = 0,
     mode = '',
@@ -161,14 +168,16 @@ export function vrMenu(api) {
   }
   function seat(y, h) {
     const height = api.tracking.height
+    const dash = drag?.dash ?? (controller && laserMovesDash)
     const top = y + 26,
       travel = h - 52
-    const knob = top + (travel * (SEAT_MAX - height)) / (SEAT_MAX - SEAT_MIN)
+    const fromTop = dash ? height - SEAT_MIN : SEAT_MAX - height
+    const knob = top + (travel * fromTop) / (SEAT_MAX - SEAT_MIN)
     const hot = drag || hovered === 'seat'
     rect(40, y, 356, h, '#162132', hot ? accent : '#344253')
     label(64, y + h * 0.27, 'SEAT HEIGHT', 27, muted)
     label(64, y + h * 0.51, (height > 0 ? '+' : '') + height + ' cm', 43)
-    label(64, y + h * 0.77, 'Drag up / down', 25, muted)
+    label(64, y + h * 0.77, dash ? 'Drag the dash' : 'Drag the seat', 25, muted)
     rect(313, top, 12, travel, '#42526a', null, 6)
     rect(313, knob, 12, top + travel - knob, accent, null, 6)
     rect(266, knob - 19, 106, 38, drag ? '#54f1b3' : accent, null, 12)
@@ -177,14 +186,21 @@ export function vrMenu(api) {
     button(
       419,
       y,
-      page ? 741 : 490,
+      page ? 340 : 490,
       page ? 108 : 112,
       'Recenter seat',
       () => api.tracking.center(false),
       false,
       39,
     )
-    if (!page)
+    if (page)
+      button(780, y, 380, 108, laserMovesDash ? 'Laser moves dash' : 'Laser moves eyes', () => {
+        laserMovesDash = !laserMovesDash
+        try {
+          localStorage.setItem('rl-seat-laser', laserMovesDash ? 'dash' : 'eyes')
+        } catch {}
+      })
+    else
       button(
         921,
         y,
@@ -202,7 +218,8 @@ export function vrMenu(api) {
     // Measure up from the bottom in panel metres. Canvas Y runs down.
     const bottom = ((H / 2 - drag.zone.top - drag.zone.travel) * width) / W
     const fraction = clamp((y - bottom) / ((drag.zone.travel * width) / W), 0, 1)
-    const height = SEAT_MIN + Math.round(fraction * (SEAT_MAX - SEAT_MIN))
+    const steps = Math.round(fraction * (SEAT_MAX - SEAT_MIN))
+    const height = drag.dash ? SEAT_MAX - steps : SEAT_MIN + steps
     if (height === api.tracking.height) return
     api.tracking.setHeight(height)
     positionPanel()
@@ -595,6 +612,7 @@ export function vrMenu(api) {
     update(g, dt, interactive = true) {
       if (!mode) return
       gripOnly = g.hands.some((hand) => hand.raw?.mirrorGripOnly)
+      controller = !!g.controller || g.hands.some((hand) => hand.raw?.buttons)
       const info =
         api.bodyStatus() +
         el('cameraStatus').textContent +
@@ -603,6 +621,7 @@ export function vrMenu(api) {
         api.loading() +
         api.tracking.height +
         !!g.controller +
+        controller +
         gripOnly +
         (page === 4 ? api.video.stats + api.video.rateStatus : '')
       if (info !== status) {
@@ -612,7 +631,9 @@ export function vrMenu(api) {
       }
       if (dirty) draw()
       lock = Math.max(0, lock - dt)
-      const { press, hover } = touch.sample(g.hands, matrix, find)
+      // The grip can cross the short fingertip plane while aiming at the
+      // full-size panel. Only the ray should drive a controller drag.
+      const { press, hover } = touch.sample(g.hands, matrix, find, true)
       let active = press,
         over = hover?.hit
       for (const [i, p] of pointers.entries()) {
@@ -626,8 +647,12 @@ export function vrMenu(api) {
           const direct = drag.tip != null
           const tip = s?.tips?.[drag.tip] ?? s?.p
           const valid = s && interactive && (direct ? point.copy(tip).applyMatrix4(matrix) : project(s))
-          if (valid && (direct ? point.z < 0.04 : down)) moveSlider(point.y)
-          else {
+          if (valid && (direct ? point.z < 0.04 : down)) {
+            moveSlider(point.y)
+            p.dot.visible = true
+            p.dot.position.set(point.x / width, point.y / width, 0.008)
+            p.dot.material.color.setHex(0xffffff)
+          } else {
             drag = null
             dirty = true
             touch.reset()
@@ -658,7 +683,9 @@ export function vrMenu(api) {
         g.pulse(active.i, 0.45, 35)
         lock = 0.19
         if (active.hit.id === 'seat') {
-          drag = { i: active.i, zone: active.hit, tip: active.tip }
+          const hand = g.hands[active.i].raw
+          const dash = laserMovesDash && active.tip == null && !!hand.buttons && !hand.pinched
+          drag = { i: active.i, zone: active.hit, tip: active.tip, dash }
           moveSlider(active.p.y)
         } else active.hit.fn()
         dirty = true

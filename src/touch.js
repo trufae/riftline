@@ -9,11 +9,12 @@ export class TouchPlane {
   reset() {
     this.history.clear()
   }
-  sample(hands, matrix, hitTest) {
+  sample(hands, matrix, hitTest, preferLaser = false) {
     const next = new Map()
     let press, hover
     for (const [i, h] of hands.entries()) {
       if (!h.raw || h.target) continue
+      if (preferLaser && h.raw.buttons && h.raw.ray) continue
       const tips = h.raw.tips ?? [h.raw.tip ?? h.raw.p]
       for (const [j, tip] of tips.entries()) {
         if (!tip) continue
