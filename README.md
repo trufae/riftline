@@ -34,6 +34,7 @@ Sit comfortably facing forward, with room to move your hands. Choose **Start rac
 
 The [illustrated cockpit guide](docs/cockpit.md) shows the seat handle, mirror controls, driver and crash damage.
 
+- **Explore on foot** while the grid is waiting, paused or finished. Stand up or step out of the seat to see the full car, then return to the same seat. To travel farther, select **Walk**. Use the left stick to walk and strafe relative to your head and flick the right stick for 30° turns. Press **B** or hold both pinches to go back to the cockpit. The car stays still until you select **Start** or resume a paused race.
 - **Seat fit** appears on your right before driving. Sit back and tap **Recenter seat** to use your current seated position. Aim at the vertical **Seat height** bar and hold a trigger or pinch to drag it up or down. With tracked hands you can also grab the orange handle beside your left hip. Drag up to raise your view and down to lower it. The view and saved height change immediately in 1 cm steps. The initial setting is −4 cm. The game saves the height adjustment, and each new session uses a fresh seated origin. Press X facing forward to reset direction too.
 - **Modes** are available in the headset garage and pit menu. Tap **MENU** under the map, press B or pinch both hands near your chest for a second to pause. Choose **Web**, **VR** or **XR** to switch while keeping your race. Choose **Garage** to leave that race. On Web, use the buttons at the top right. If the browser requires a fresh gesture, tap the requested mode again on the web page.
 - **Pause and adjust controls** with MENU, B or two pinches near your chest. Choose **Settings** for throttle and transmission, graphics and sound, or **Driver** for pedals and seat fit. **Resume** continues your current race. On Web, **Settings** pauses immediately. Close the dialog, then choose **Resume**.
@@ -135,7 +136,7 @@ Tan sections of the map mark dirt on Alpine Crest and Frostwood Run. Loose grave
 
 The Vector and Vela drive all four wheels. The other cars drive the rear wheels. Each uses its own weight distribution, center of gravity, tire radius, wheelbase, aerodynamic drag and downforce. The brakes shift effort toward the loaded axle. Acceleration and braking share grip with steering, so easing off the pedals can help you turn. Mass and yaw inertia also affect how far a hit pushes or spins the car. These settings are tuned for gameplay.
 
-**Crash damage.** Impacts dent the metal and scrape the paint where you hit. A hard blow can crack the windshield, rear glass or either side window in several places. Check the car in the garage after a race. Recovery keeps the damage. Changing cars or starting a new race repairs it.
+**Crash damage.** Impacts dent the metal and scrape the paint where you hit. A hard blow can crack the windshield, rear glass or either side window in several places. Pause and choose **Walk** to check the car where it stopped. Recovery keeps the damage. Changing cars or starting a new race repairs it.
 
 **Drifting.** Turn into a bend and tap the handbrake (**A** on Touch or **Space** on desktop). Release it, keep some throttle on and steer gently against the slide. More throttle holds a wider angle. Lift and unwind the steering to regain grip. On dry asphalt, smoke trails the slipping wheels. Check the mirrors to see it from the cockpit.
 
@@ -149,9 +150,19 @@ Dynamic weather brings snow to Alpine Crest and Frostwood Run, with rain and fog
 
 ## Rendering and build
 
+Open **Display** in the headset garage, Seat Fit or the pit menu. On Web, open **Settings** and scroll to **Display**. Choices are saved on this device.
+
+| Setting | How it works |
+| --- | --- |
+| Resolution | 80%, 100% (default), 115%, 130% or 150% per dimension. Web scales the browser's device pixels immediately. The headset scales its recommended eye buffer when you reenter VR or XR, or relaunch the APK. The runtime can limit the result. |
+| Frame rate target | 72, 80, 90 (default) or 120 fps. Web caps rendering at this rate. In a headset the game requests the closest supported refresh rate. The runtime decides the actual rate. |
+| Edge detail | **Full** uses full detail across the view. **Balanced** (default) and **Performance** progressively reduce work near the edges on headsets that support fixed foveation. |
+
+The headset panel shows the rendered pixels per eye, headset refresh when reported and measured game FPS. **Driving** is the last sample taken during a race. If the game falls behind for two samples, it updates the mirrors and environment reflections less often to leave more time for the eye views. Try lowering resolution or choosing **Performance** if driving FPS stays low.
+
 Settings can disable neon glow, the three live mirrors, moving reflections, ray-traced reflections, extended draw distance, particles, boost streaks, suspension motion intensity and the swinging fox. For better performance, try disabling ray-traced reflections and extended distance first. The renderer combines rasterization with an updating environment cubemap and a secondary reflection ray against simplified nearby vehicles, storefronts and vegetation. Each mirror reflects the live viewer position across its own glass. Each eye samples the reflection using its own sightline and the depth of the reflected scenery. The mirrors share a budget of one scene capture per frame, prioritizing the direction you face.
 
-The garage and race share a cached sun shadow map for nearby scenery. It updates as you travel, change the lighting or knock down roadside objects. Height maps add relief to asphalt, gravel ruts, buildings and trees. The forests use instanced conifers with tapered trunks and staggered branches. Distant trees switch to simpler 3D crowns, and snow settles on the upper branches.
+The garage, walking view and race share a cached sun shadow map for nearby scenery. The sun casts tree shadows across the road, bodywork and cockpit. Try morning and afternoon on Alpine Crest to see them change direction. The map updates as you travel, change the lighting or knock down roadside objects. Height maps add relief to asphalt, gravel ruts, buildings and trees. The forests use instanced conifers with tapered trunks and staggered branches. Distant trees switch to simpler 3D crowns, and snow settles on the upper branches.
 
 The 120 Hz physics simulation models combined tire forces, load transfer, assisted steering, banking and yaw, oriented-box contact impulses, ballistic ramps and a track-relative loop. Suspension and the charm use damped springs. These are arcade physics. Vehicle deformation and building destruction are localized. Physical Quest comfort, sustained frame rate and peripheral compatibility still need hardware evaluation.
 

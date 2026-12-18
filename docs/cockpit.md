@@ -14,6 +14,20 @@ The cockpit panel sits about 1.18 m from the calibrated eye position. Aim a cont
 | --- | --- |
 | ![Lower view during the drag](cockpit/seat-low.jpg) | ![Higher view during the drag](cockpit/seat-high.jpg) |
 
+## Explore before the countdown
+
+The grid waits until you select **Start**. Test the pedals and steering, or get out and inspect the car. During a race, pause first with **B**.
+
+* **Physical movement** works from Seat Fit. Stand up or step out and the cockpit gives way to the full car. Sit back at your original position to bring the controls back.
+* **Walk** puts you outside facing the car. Push the left stick in the direction you want to move relative to your head. Flick the right stick for a 30° turn, then let it spring back before turning again. You can also use the sticks after stepping out physically.
+* **B** or holding both pinches brings you back after using the sticks. Use **X** to recenter facing forward. Select **Start** or **Resume** when ready.
+
+| Beside the grid | After stepping closer |
+| --- | --- |
+| ![Walk controls and the parked car on Alpine Crest](cockpit/walk.jpg) | ![Full-size car from beside the front wheel](cockpit/walk-close.jpg) |
+
+These are browser renders using simulated headset positions. On your headset, **Display** shows the eye resolution and measured frame rate. A new render scale takes effect the next time you enter VR or XR, or restart the standalone app.
+
 ## Adjust the mirrors
 
 1. Aim either controller at the center or a side mirror. The orange dot shows where the ray meets the glass.
@@ -36,7 +50,7 @@ Drag the center mirror to the left and slightly down to see the helmet. The driv
 
 ## Check damage
 
-A corner hit can crease the bumper and the adjacent side. Each window can collect separate chips and cracks. Recovering the car keeps the damage. Return to the garage to inspect it before changing cars or starting a fresh race.
+A corner hit can crease the bumper and the adjacent side. Each window can collect separate chips and cracks. Recovering the car keeps the damage. Pause and select **Walk** to see it up close before changing cars or starting a fresh race.
 
 | Windshield | Left window |
 | --- | --- |
