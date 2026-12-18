@@ -35,7 +35,7 @@ Sit comfortably facing forward, with room to move your hands. Choose **Start rac
 The [illustrated cockpit guide](docs/cockpit.md) shows the seat handle, mirror controls, driver and crash damage.
 
 - **Walk from the VR garage** on the **Race** tab. Select **Walk** to face the car, use the sticks directly or step away from the panel. The left stick moves relative to your head. Flick the right stick sideways for 30° turns. Press **B** or hold both pinches to return to the menu.
-- **Explore from the cockpit** while the grid is waiting, paused or finished. Stand up or step out of the seat to see the full car, then return to the same seat. You can also select **Walk** and use the same controls as in the garage. The car stays still until you select **Start** or resume a paused race.
+- **Explore from the cockpit** while the grid is waiting or paused. Stand up or step out of the seat to see the full car, then return to the same seat. You can also select **Walk** and use the same controls as in the garage. The car stays still until you select **Start** or resume a paused race. After the finish, leaving a walk returns you to the overhead view.
 - **Seat fit** appears on your right before driving. Sit back and tap **Recenter seat** to use your current seated position. Aim at **Seat height** and hold a trigger. The dashboard follows your laser up or down. To move your eyes in the direction of the laser instead, open **Driver** and switch **Laser moves dash** to **Laser moves eyes**. With tracked hands, drag the slider or grab the orange handle beside your left hip. Lift your hand to raise the seat. The view and saved height change immediately in 1 cm steps. The initial setting is −4 cm. The game saves the height adjustment, and each new session uses a fresh seated origin. Press X facing forward to reset direction too.
 - **Modes** are available in the headset garage and pit menu. Tap **MENU** under the map, press B or pinch both hands near your chest for a second to pause. Choose **Web**, **VR** or **XR** to switch while keeping your race. Choose **Garage** to leave that race. On Web, use the buttons at the top right. If the browser requires a fresh gesture, tap the requested mode again on the web page.
 - **Pause and adjust controls** with MENU, B or two pinches near your chest. Choose **Settings** for throttle and transmission, graphics and sound, or **Driver** for pedals and seat fit. **Resume** continues your current race. On Web, **Settings** pauses immediately. Close the dialog, then choose **Resume**.
@@ -100,6 +100,14 @@ Choose **Setup** beside the car name on Web or in the VR garage, Seat Fit or pit
 Choose **Race** beside the lap count on Web or under **Event** in the headset to race five rivals over two laps. Each car has its own body, wheelbase, track widths, wheels and collision dimensions. The hood and rear deck you see from the seat come from the garage model. The six drivers on the grid always have different cars. Rivals vary in how hard they accelerate, how late they brake and how much speed they carry through a bend. A quicker driver can start behind a more cautious one and challenge for the lead.
 
 Choose **Time trial** to drive two laps alone. Timing starts when you cross the line. Your fastest lap becomes a blue ghost on the next lap, including on future runs. The ghost fades as you approach it and has no collisions. The gap on the windshield and map display compares elapsed time at the same point on the circuit. Negative means you're ahead. Best runs are saved locally for each circuit, car, weather setting and difficulty.
+
+On the final crossing, a checkered flag sweeps across the screen and a short fanfare plays. The camera circles your car from above as confetti falls. The result shows your position and race time or your best lap in a time trial. Choose **Retry** to line up again or **Garage** to change cars.
+
+| Crossing the line | Finish view |
+| --- | --- |
+| ![Checkered squares sweeping across the cockpit](docs/cockpit/finish-flag.jpg) | ![Confetti above the Porsche on Alpine Crest](docs/cockpit/finish-orbit.jpg) |
+
+For a stationary finish view, turn off **Motion effects** in the headset or **Boost streaks, body motion and finish orbit** on Web. **Particles** controls confetti. The sound toggle also mutes the fanfare.
 
 ![All seven in-game cars from the front quarter, side and rear quarter](docs/lineup.jpg)
 
@@ -179,6 +187,7 @@ The 120 Hz physics simulation models combined tire forces, load transfer, assist
 - `npm run build` creates the static build in `dist/`.
 - `npm start` serves the build locally.
 - `node tools/ambience.mjs` regenerates the seven original sound loops in `public/assets/ambience.wav`.
+- `node tools/victory.mjs` regenerates the finish fanfare in `public/assets/victory.wav`.
 - `npm test` runs the simulation, gesture, rendering and audio checks.
 
 See [asset credits and licenses](public/licenses/assets.md).

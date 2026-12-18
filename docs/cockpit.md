@@ -20,7 +20,9 @@ Sit back and choose **Recenter seat**. On the right, point at the orange slider 
 
 Open **Driver** and tap **Laser moves dash** to change it to **Laser moves eyes**. This saves the opposite direction for both controllers. With tracked hands, lift the slider or the orange handle beside your left hip to raise your eyes. The laser setting leaves these hand controls unchanged.
 
-**Seat Fit**, the pit menu and the finish menu sit about 75 cm away over the passenger seat, clear of the dashboard and mirrors. Both seat controls change and save the height immediately in 1 cm steps. The panel moves with the seat so you can keep pointing at the slider.
+**Seat Fit** and the pit menu sit about 75 cm away over the passenger seat, clear of the dashboard and mirrors. Both seat controls change and save the height immediately in 1 cm steps. The panel moves with the seat so you can keep pointing at the slider.
+
+When the checkered flag clears, look ahead for your result above the car. Look right for the **Finish** menu. Choose **Walk** to inspect the car, **Retry** to race again or **Garage** to leave. To stop the camera rotating, open **Settings** and turn off **Motion effects**.
 
 | Seat fit | Left seat handle |
 | --- | --- |
