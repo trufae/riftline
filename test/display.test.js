@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { closestRate, VideoSettings } from '../src/display.js'
+import { Vector4 } from 'three'
+import { StereoBuffer } from '../src/stereo.js'
+import { closestRate, VideoSettings, pixelSize } from '../src/display.js'
 
 function setup() {
   const values = new Map(),
@@ -11,10 +13,12 @@ function setup() {
     getItem: (key) => values.get(key),
     setItem: (key, v) => values.set(key, v),
   }
+  const cameras = [0, 1].map((i) => ({ viewport: new Vector4(i * 2064, 0, 2064, 2208) }))
   const xr = {
+    getReferenceSpace: () => ({}),
     setFramebufferScaleFactor: (scale) => scales.push(scale),
     setFoveation: (value) => detail.push(value),
-    getCamera: () => ({ cameras: [{ viewport: { z: 2064, w: 2208 } }] }),
+    getCamera: () => ({ cameras }),
   }
   const session = {
     frameRate: 90,
@@ -24,7 +28,7 @@ function setup() {
   return { scales, detail, rates, session, video: new VideoSettings(xr, storage), xr, storage }
 }
 
-test('headset requests 90 Hz by default, changes refresh and edge detail live and defers resolution', async () => {
+test('headset requests 90 Hz by default, changes refresh, detail and resolution live', async () => {
   const { video, scales, detail, rates, session, storage, xr } = setup()
   video.prepare()
   await video.start(session)
@@ -32,17 +36,25 @@ test('headset requests 90 Hz by default, changes refresh and edge detail live an
   assert.deepEqual(rates, [90])
   assert.ok(detail[0] < 0.65)
   await video.choose('refresh', 120)
-  video.choose('resolution', 130)
+  video.choose('resolution', 1280)
   video.choose('detail', 'Full')
   assert.deepEqual(scales, [1])
   assert.equal(detail.at(-1), 0)
   assert.equal(rates.at(-1), 120)
-  assert.equal(video.activeScale, 100)
+  const frame = { getViewerPose: () => ({ views: [{}, {}] }) }
+  video.updateViews(frame)
+  assert.equal(video.bufferSize.width, 1280)
+  assert.match(video.stats, /1280 × 1369 per eye/)
   video.stop()
   const restarted = new VideoSettings(xr, storage)
   restarted.prepare()
   await restarted.start(session)
-  assert.equal(scales.at(-1), 1.3)
+  restarted.updateViews(frame)
+  assert.equal(scales.at(-1), 1)
+  assert.equal(restarted.bufferSize.width, 1280)
+  restarted.choose('resolution', 'Native')
+  restarted.updateViews(frame)
+  assert.equal(restarted.bufferSize, null)
   assert.equal(rates.at(-1), 120)
   assert.equal(detail.at(-1), 0)
 })
@@ -75,7 +87,7 @@ test('invalid saved or requested settings cannot create a zero-size buffer or sk
   const video = new VideoSettings(xr, storage)
   video.choose('resolution', -1)
   video.choose('refresh', 0)
-  assert.deepEqual(video.selected, { resolution: 100, refresh: 90, detail: 'Balanced' })
+  assert.deepEqual(video.selected, { resolution: 'Native', refresh: 90, detail: 'Balanced' })
   for (const [hz, expected] of [
     [60, 60],
     [120, 90],
@@ -104,4 +116,102 @@ test('FPS meter reports measured cadence separately from refresh and backs off a
   assert.equal(video.busy, false)
   video.stop()
   assert.equal(video.drivingFPS, 0)
+})
+
+test('pixel presets preserve aspect ratio and fit one or both views inside hardware limits', () => {
+  assert.deepEqual(pixelSize(1024, 1920, 1080), { width: 1024, height: 576 })
+  assert.deepEqual(pixelSize(1920, 900, 1600), { width: 1920, height: 3413 })
+  assert.deepEqual(pixelSize(2304, 1920, 2160, 4096, 2), { width: 2048, height: 2304 })
+  const { storage, xr } = setup()
+  storage.setItem('rl-resolution', '130')
+  assert.equal(new VideoSettings(xr, storage).selected.resolution, 'Native')
+})
+
+test('request scale once for both eyes, resolve ignored requests and return to direct drawing', async () => {
+  const { video, session, xr } = setup()
+  const scales = []
+  const views = [0, 1].map(() => ({ requestViewportScale: (v) => scales.push(v) }))
+  const frame = { getViewerPose: () => ({ views }) }
+  await video.start(session)
+  video.updateViews(frame)
+  assert.equal(video.bufferSize, null)
+  video.choose('resolution', 1024)
+  video.updateViews(frame)
+  assert.deepEqual(scales, [1024 / 2064, 1024 / 2064])
+  assert.equal(video.bufferSize, null)
+  video.updateViews(frame)
+  assert.equal(video.bufferSize.width, 1024)
+  for (const eye of xr.getCamera().cameras) eye.viewport.set(0, 0, 1024, 1096)
+  video.updateViews(frame)
+  assert.equal(video.bufferSize, null)
+  assert.equal(scales.length, 2)
+  video.choose('resolution', 2304)
+  video.updateViews(frame)
+  assert.deepEqual(scales.slice(-2), [1, 1])
+  video.updateViews(frame)
+  assert.equal(video.bufferSize.width, 2304)
+  video.stop()
+  assert.equal(video.native, null)
+  assert.equal(video.bufferSize, null)
+})
+
+test('a runtime that rejects viewport scaling can still change size within the session', () => {
+  const { video } = setup()
+  video.choose('resolution', 1536)
+  video.updateViews({
+    getViewerPose: () => ({
+      views: [
+        {
+          requestViewportScale() {
+            throw Error()
+          },
+        },
+      ],
+    }),
+  })
+  assert.equal(video.bufferSize.width, 1536)
+})
+
+test('stereo resolve restores viewports, target and XR state even after a failed draw', () => {
+  const { xr } = setup()
+  const stereo = new StereoBuffer()
+  const eyes = xr.getCamera().cameras
+  const ports = () => eyes.map((e) => e.viewport.toArray())
+  const original = ports()
+  xr.enabled = true
+  let target = 'compositor',
+    blits = 0
+  const renderer = {
+    xr,
+    getRenderTarget: () => target,
+    setRenderTarget: (t) => (target = t),
+    render() {
+      assert.equal(target, 'compositor')
+      assert.equal(xr.enabled, false)
+      assert.deepEqual(ports(), original)
+      blits++
+    },
+  }
+  const size = { width: 1024, height: 1096 }
+  stereo.render(renderer, size, () => {
+    assert.deepEqual(ports(), [
+      [0, 0, 1024, 1096],
+      [1024, 0, 1024, 1096],
+    ])
+    assert.equal(target.width, 2048)
+    assert.equal(target.height, 1096)
+  })
+  assert.equal(blits, 1)
+  assert.equal(xr.enabled, true)
+  assert.throws(
+    () =>
+      stereo.render(renderer, size, () => {
+        throw Error('draw')
+      }),
+    /draw/,
+  )
+  assert.equal(blits, 1)
+  assert.equal(target, 'compositor')
+  assert.deepEqual(ports(), original)
+  stereo.dispose()
 })

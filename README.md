@@ -157,7 +157,7 @@ Open **Display** in the headset garage, Seat Fit or the pit menu. On Web, open *
 
 | Setting | How it works |
 | --- | --- |
-| Resolution | 80%, 100% (default), 115%, 130% or 150% per dimension. Web scales the browser's device pixels immediately. The headset scales its recommended eye buffer when you reenter VR or XR, or relaunch the APK. The runtime can limit the result. |
+| Resolution | **Native** (default) uses the window’s device pixels or the headset’s recommended eye size. Choose a width of 1024, 1280, 1536, 1920 or 2304 pixels. Each button shows the matching height for your display. Changes apply live, per eye in VR and XR. Sizes above native are downsampled and cost more GPU time. |
 | Frame rate target | 72, 80, 90 (default) or 120 fps. Web caps rendering at this rate. In a headset the game requests the closest supported refresh rate. The runtime decides the actual rate. |
 | Edge detail | **Full** uses full detail across the view. **Balanced** (default) and **Performance** progressively reduce work near the edges on headsets that support fixed foveation. |
 

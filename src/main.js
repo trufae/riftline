@@ -7,7 +7,8 @@ import { buildWorld } from './world.js'
 import { cockpit, makeHands } from './cockpit.js'
 import { vrMenu, walkHint } from './vr-menu.js'
 import { CircuitWalk, outsideSeat } from './walk.js'
-import { VideoSettings, displayChoices } from './display.js'
+import { VideoSettings, displayChoices, pixelSize, dimensions } from './display.js'
+import { StereoBuffer } from './stereo.js'
 import { vehicle, ghostCar } from './cars.js'
 import { climate, windshield, Sound } from './weather.js'
 import { group } from './mesh.js'
@@ -37,7 +38,8 @@ let storage
 try {
   storage = window.localStorage
 } catch {}
-const video = new VideoSettings(renderer.xr, storage)
+const video = new VideoSettings(renderer.xr, storage, renderer.capabilities.maxTextureSize)
+let stereo
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(73, 1, 0.038, 920)
 const entry = new CockpitFade(scene)
@@ -299,12 +301,15 @@ function updatePanel() {
 }
 function resize() {
   if (xr()) return
-  const w = innerWidth,
-    h = innerHeight
-  const scale = (window.devicePixelRatio || 1) * video.selected.resolution / 100
-  renderer.setPixelRatio(Math.min(scale, renderer.capabilities.maxTextureSize / Math.max(w, h)))
-  renderer.setSize(w, h, false)
-  el('pixels').textContent = renderer.domElement.width + ' × ' + renderer.domElement.height
+  const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight)
+  const dpr = window.devicePixelRatio || 1
+  const size = (choice) => pixelSize(choice, w * dpr, h * dpr, video.maxSize)
+  const selected = size(video.selected.resolution)
+  renderer.setSize(selected.width, selected.height, false)
+  for (const option of el('resolution').options) {
+    const native = option.value === 'Native'
+    option.textContent = (native ? 'Native · ' : '') + dimensions(size(native ? 'Native' : Number(option.value)))
+  }
   camera.aspect = w / h
   camera.updateProjectionMatrix()
 }
@@ -318,7 +323,7 @@ for (const [key, choices] of Object.entries(displayChoices)) {
   for (const choice of choices) {
     const option = document.createElement('option')
     option.value = String(choice)
-    option.textContent = choice + (key === 'resolution' ? '%' : key === 'refresh' ? ' fps' : '')
+    option.textContent = choice + (key === 'refresh' ? ' fps' : '')
     select.append(option)
   }
   select.value = String(video.selected[key])
@@ -667,6 +672,8 @@ updateModeUI()
 renderer.xr.addEventListener('sessionend', () => {
   entry.reset()
   video.stop()
+  stereo?.dispose()
+  stereo = null
   if (walk.active) endWalk()
   display = 'Web'
   settings.room = false
@@ -978,9 +985,11 @@ function gameplay(frame, dt) {
   }
 }
 
+const drawScene = () => entry.render(renderer, scene, camera)
 renderer.setAnimationLoop((now, frame) => {
   if (xr() && (!frame || display === 'Web')) return
   if (!xr() && !video.due(now)) return
+  if (xr()) video.updateViews(frame)
   video.sample(now, phase === 'race')
   settings.reduceCaptures = xr() && video.busy
   const dt = last ? clamp((now - last) / 1000, 0, 0.066) : 0
@@ -1008,7 +1017,16 @@ renderer.setAnimationLoop((now, frame) => {
   const parked = phase === 'garage' || walk.active ? showroom.root : null
   renderer.shadowMap.needsUpdate =
     world.root.visible && world.shadows(walk.active ? walk.position : parked?.position ?? rig.position, parked)
-  entry.render(renderer, scene, camera)
+  if (video.bufferSize) {
+    stereo ??= new StereoBuffer()
+    stereo.render(renderer, video.bufferSize, drawScene)
+  } else {
+    if (stereo) {
+      stereo.dispose()
+      stereo = null
+    }
+    drawScene()
+  }
 })
 
 // The standalone headset runtime only displays immersive frames.

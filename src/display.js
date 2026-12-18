@@ -1,11 +1,23 @@
 // Display choices are shared by the browser settings and the headset panel.
 export const displayChoices = {
-  resolution: [80, 100, 115, 130, 150],
+  resolution: ['Native', 1024, 1280, 1536, 1920, 2304],
   refresh: [72, 80, 90, 120],
   detail: ['Performance', 'Balanced', 'Full'],
 }
-const defaults = { resolution: 100, refresh: 90, detail: 'Balanced' }
+const defaults = { resolution: 'Native', refresh: 90, detail: 'Balanced' }
 const foveation = { Performance: 0.85, Balanced: 0.45, Full: 0 }
+
+// Keep the window or headset projection's aspect ratio. A stereo render
+// target has to fit both eyes side by side within the texture limit.
+export function pixelSize(choice, width, height, limit = Infinity, views = 1) {
+  const scale = Math.min(
+    (choice === 'Native' ? width : choice) / width,
+    Math.floor(limit / views) / width,
+    limit / height,
+  )
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
+}
+export const dimensions = ({ width, height }) => width + ' × ' + height
 
 export function closestRate(rates, requested) {
   const available = Array.from(rates ?? []).filter((rate) => Number.isFinite(rate) && rate > 0)
@@ -15,9 +27,10 @@ export function closestRate(rates, requested) {
 
 export class VideoSettings {
   selected = { ...defaults }
-  constructor(xr, storage) {
+  constructor(xr, storage, maxSize = Infinity) {
     this.xr = xr
     this.storage = storage
+    this.maxSize = maxSize
     for (const [key, choices] of Object.entries(displayChoices)) {
       try {
         const saved = storage?.getItem('rl-' + key)
@@ -38,11 +51,10 @@ export class VideoSettings {
       if (this.session) return this.requestRate()
     }
   }
-  // Three creates the headset layer during setSession. Changing an active
-  // layer's framebuffer scale would require destroying its current session.
+  // Keep the compositor layer at the runtime's recommended resolution.
+  // Only the scene render size changes when the user selects a preset.
   prepare() {
-    this.activeScale = this.selected.resolution
-    this.xr.setFramebufferScaleFactor(this.activeScale / 100)
+    this.xr.setFramebufferScaleFactor(1)
     this.xr.setFoveation(foveation[this.selected.detail])
   }
   start(session) {
@@ -54,9 +66,56 @@ export class VideoSettings {
     this.session = null
     this.rateStatus = ''
     this.requested = null
-    this.activeScale = null
+    this.native = this.target = this.bufferSize = null
+    this.applied = null
     this.next = 0
     this.resetMeter()
+  }
+  eyeSize(choice) {
+    const { width, height, views } = this.native
+    return pixelSize(choice, width, height, this.maxSize, views)
+  }
+  updateViews(frame) {
+    const eyes = this.xr.getCamera().cameras
+    const vp = eyes[0]?.viewport
+    if (!vp?.z || !vp.w || eyes.length > 2) {
+      this.bufferSize = null
+      return
+    }
+    if (!this.native || eyes.length !== this.native.views) {
+      this.native = { width: vp.z, height: vp.w, views: eyes.length }
+      this.applied = null
+    }
+    const choice = this.selected.resolution
+    if (this.applied !== choice) {
+      this.target = this.eyeSize(choice)
+      const ratio = Math.min(1, this.target.width / this.native.width)
+      if (ratio < 1 || (this.applied != null && this.applied !== 'Native')) {
+        // Three has already obtained this frame's viewports. Give a
+        // supported runtime one frame to apply the request before falling
+        // back to a scaled render target if it ignored or clamped it.
+        const views = frame.getViewerPose(this.xr.getReferenceSpace())?.views
+        if (!views?.length) return
+        if (typeof views[0].requestViewportScale === 'function') {
+          try {
+            for (const view of views) view.requestViewportScale(ratio)
+            this.applied = choice
+            return
+          } catch {
+            // Some runtimes expose the method without implementing it.
+          }
+        }
+      }
+      this.applied = choice
+    }
+    this.bufferSize = null
+    for (const eye of eyes) {
+      const { z, w } = eye.viewport
+      if (Math.abs(z - this.target.width) > 2 || Math.abs(w - this.target.height) > 2) {
+        this.bufferSize = this.target
+        break
+      }
+    }
   }
   async requestRate() {
     const session = this.session
@@ -112,7 +171,8 @@ export class VideoSettings {
   get stats() {
     const vp = this.xr.getCamera().cameras[0]?.viewport
     const parts = []
-    if (vp?.z && vp.w) parts.push(vp.z + ' × ' + vp.w + ' per eye')
+    if (this.bufferSize) parts.push(dimensions(this.bufferSize) + ' per eye')
+    else if (vp?.z && vp.w) parts.push(vp.z + ' × ' + vp.w + ' per eye')
     if (this.session?.frameRate) parts.push(this.session.frameRate + ' Hz')
     if (this.fps) parts.push(this.fps + ' fps')
     if (this.drivingFPS) parts.push('Driving ' + this.drivingFPS + ' fps')

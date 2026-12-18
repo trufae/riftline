@@ -5,7 +5,7 @@ import { fleet } from './fleet.js'
 import { setupChoices, suggestedTires, surfaces, tires } from './setup.js'
 import { SEAT_MIN, SEAT_MAX } from './controls.js'
 import { clamp } from './track.js'
-import { displayChoices } from './display.js'
+import { displayChoices, dimensions } from './display.js'
 
 const el = (id) => document.getElementById(id)
 const accent = '#ff682c',
@@ -261,8 +261,7 @@ export function vrMenu(api) {
     label(40, 722, 'Saved for ' + fleet[api.selection()].name, 26, muted)
   }
   function displayPage() {
-    const { selected, stats, activeScale, rateStatus } = api.video
-    const next = activeScale !== selected.resolution
+    const { selected, stats, native, rateStatus } = api.video
     function row(key, y, title, note, unit = '') {
       label(40, y, title, 30, muted)
       label(1160, y, note, 29, pale, 'right', 745)
@@ -274,21 +273,20 @@ export function vrMenu(api) {
           y + 30,
           span - 12,
           78,
-          value + unit,
+          key === 'resolution' && value !== 'Native'
+            ? native ? dimensions(api.video.eyeSize(value)).replaceAll(' ', '') : value + ' px'
+            : value + unit,
           () => api.setVideo(key, value),
           selected[key] === value,
-          36,
+          key === 'resolution' ? 29 : 36,
         ),
       )
     }
     row(
       'resolution',
       247,
-      'RESOLUTION',
-      next
-        ? 'Now ' + activeScale + '% · Reenter VR or restart the app'
-        : 'Applied when the headset session starts',
-      '%',
+      'PIXELS PER EYE',
+      native ? 'Live · Native ' + dimensions(native) : 'Measuring eye size…',
     )
     row('refresh', 397, 'FRAME RATE TARGET', rateStatus || 'Limited by headset and scene complexity', ' fps')
     row('detail', 547, 'EDGE DETAIL', 'Full keeps the edges sharpest')

@@ -40,7 +40,9 @@ The grid waits until you select **Start**. Test the pedals and steering, or get 
 | --- | --- |
 | ![Walk controls and the parked car on Alpine Crest](cockpit/walk.jpg) | ![Full-size car from beside the front wheel](cockpit/walk-close.jpg) |
 
-These are browser renders using simulated headset positions. On your headset, **Display** shows the eye resolution and measured frame rate. A new render scale takes effect the next time you enter VR or XR, or restart the standalone app.
+These are browser renders using simulated headset positions. On your headset, **Display** shows the eye resolution and measured frame rate. Choose a pixel size to apply it immediately in VR or XR, including in the standalone app. **Native** uses the recommended eye size.
+
+![Live resolution choices for a simulated 2064 × 2208 headset viewport](cockpit/display.jpg)
 
 ## Adjust the mirrors
 
