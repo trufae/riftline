@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { mesh, texture, V } from './mesh.js'
 import { random } from './track.js'
+import { mountains } from './alpine.js'
 
 // Decode before handing the 4K image to WebGL. Uploading an undecoded JPEG
 // can otherwise block the first frame of the new circuit.
@@ -162,6 +163,7 @@ export function daylight(root, track, scene) {
     frost: { value: 0 },
     skyReady: { value: 0 },
     cloudReady: { value: 0 },
+    alpineDay: { value: 0 },
     tint: { value: V(1, 1, 1) },
     balance: { value: V(1, 1, 1) },
     sunlight: { value: 1 },
@@ -175,12 +177,12 @@ export function daylight(root, track, scene) {
     vertexShader: `varying vec3 d;
     void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `uniform sampler2D sky,storm;
-    uniform float cover,wind,night,frost,candy,sunlight,skyReady,cloudReady;uniform vec3 tint,sunDir,balance;varying vec3 d;
+    uniform float cover,wind,night,frost,candy,sunlight,skyReady,cloudReady,alpineDay;uniform vec3 tint,sunDir,balance;varying vec3 d;
     void main(){
       vec3 v=normalize(d);
       vec2 uv=vec2(atan(v.z,v.x)/6.2831853+.5,asin(v.y)/3.14159265+.5);
-      vec3 horizon=mix(vec3(.74,.82,.95),vec3(.12,.34,.65),smoothstep(0.,.62,v.y));
-      vec3 base=mix(horizon*(1.-.94*night),texture2D(sky,uv).rgb,skyReady)*tint;
+      vec3 horizon=mix(vec3(.61,.76,.95),vec3(.053,.21,.53),smoothstep(-.08,.88,v.y));
+      vec3 base=mix(horizon*(1.-.94*night),texture2D(sky,uv).rgb,skyReady*(1.-alpineDay))*tint;
       vec3 cloud=texture2D(storm,vec2(uv.x+wind,max(.502,uv.y))).rgb;
       float sun=max(0.,dot(v,sunDir));
       vec3 disk=vec3(1.,.79,.52)*(pow(sun,60.)*.58+pow(sun,550.)*.64+smoothstep(.99972,.99987,sun)*2.5);
@@ -194,6 +196,7 @@ export function daylight(root, track, scene) {
   const sky = mesh(root, new T.SphereGeometry(805, 56, 36), skyMat)
   sky.renderOrder = -2
   sky.frustumCulled = false
+  const range = track.sky === 'alps_field' ? mountains(sky, panorama(track.sky)) : null
   const wetFog = new T.Color(),
     balance = new T.Color(),
     dryFog = new T.Color()
@@ -210,6 +213,7 @@ export function daylight(root, track, scene) {
       if (period !== previous) {
         previous = period
         uniforms.sky.value = circuitSky(track, period)
+        uniforms.alpineDay.value = Number(!!range && period === 'Day')
         // A lower sun on forest routes casts the roadside crowns across the
         // racing line. The sky disk, lighting and depth camera share this vector.
         const forest = track.id === 0 || track.id === 4
@@ -236,6 +240,7 @@ export function daylight(root, track, scene) {
       uniforms.frost.value = snow
       wetFog.setHex(night ? 0x263552 : snow > 0.1 ? 0xcad4df : 0x8997a2)
       fog.color.copy(dryFog).lerp(wetFog, cover).multiply(balance)
+      range?.(center, fog.color)
       fog.density = (night ? 0.004 : 0.0021) + mist * 0.012 + rain * 0.0054 + snow * 0.0046
       const clear = night ? 0 : (1 - cover) * Math.min(1, sunlight)
       ambient.intensity = (light.fill - 0.18 * cover) * (1 - 0.14 * clear)
