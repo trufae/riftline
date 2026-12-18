@@ -53,3 +53,35 @@ export function treadLoss(tire, speed, wet, snow, ice) {
   const exposed = (1 - snow) * (1 - ice) * (tire.name === 'Wet' ? 1 - wet : 1)
   return tire.loss * exposed * (1 + (speed / 24) ** 2)
 }
+
+// Spring frequency in radians/s, damping ratio, usable wheel travel in metres.
+// Matched front/rear presets avoid a separate setup screen for each axle.
+export const suspensions = [
+  {
+    name: 'Soft',
+    rate: 10,
+    damping: 0.46,
+    travel: 0.104,
+    lean: 0.005,
+    rough: 0.07,
+    hint: 'More roll and travel. Best grip on rough ground.',
+  },
+  {
+    name: 'Balanced',
+    rate: 14,
+    damping: 0.63,
+    travel: 0.078,
+    lean: 0.003,
+    rough: 0,
+    hint: 'Moderate roll and rebound for mixed surfaces.',
+  },
+  {
+    name: 'Firm',
+    rate: 20,
+    damping: 0.77,
+    travel: 0.051,
+    lean: 0.00155,
+    rough: -0.11,
+    hint: 'Flatter turns. Less grip on bumps and hard landings.',
+  },
+]

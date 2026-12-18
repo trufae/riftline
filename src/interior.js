@@ -68,7 +68,7 @@ export function switches(consoleGroup) {
   }
 }
 
-// The two damped suspension axes also drive the anchor of the little fox.
+// The fox swings from the same sprung body that carries the driver.
 export function suspension(mirror) {
   const arm = group(mirror, 0.048, -0.045, 0)
   cyl(arm, 0x483326, 0, -0.047, 0, 0.0013, 0.0013, 0.094, 6)
@@ -93,11 +93,8 @@ export function suspension(mirror) {
   torus(toy, 0x149e93, 0, -0.011, 0, 0.018, 0.003, 18).rotation.x = Math.PI / 2
   bake(arm)
   const axis = () => ({ x: 0, v: 0 })
-  const roll = axis(),
-    dive = axis(),
-    sway = axis(),
-    swing = axis(),
-    heave = axis()
+  const sway = axis(),
+    swing = axis()
   function spring(a, target, stiffness, drag, dt) {
     a.v += ((target - a.x) * stiffness - a.v * drag) * dt
     a.x += a.v * dt
@@ -105,20 +102,18 @@ export function suspension(mirror) {
   let last = 0
   return (rig, c, dt, settings) => {
     arm.visible = settings.toy
+    const { roll, pitch, heave } = c.ride
     const jolt = Math.max(0, c.hit - last)
     last = c.hit
     sway.v -= c.impactSide * jolt * 7
     swing.v += jolt * 4
     for (let i = 0; i < 4; i++) {
       const d = dt / 4
-      spring(roll, clamp(c.ay * 0.003, -0.06, 0.06), 102, 13, d)
-      spring(dive, clamp(c.ax * 0.0018, -0.036, 0.036), 97, 11, d)
-      spring(heave, -0.043 * c.landing, 230, 13, d)
       spring(sway, clamp(-Math.atan2(c.ay, 10) * 0.67 - 1.6 * roll.x, -0.89, 0.89), 68, 3.8, d)
-      spring(swing, clamp(-Math.atan2(c.ax, 11) * 0.57 + dive.v - heave.v, -0.86, 0.86), 76, 4.1, d)
+      spring(swing, clamp(-Math.atan2(c.ax, 11) * 0.57 + pitch.v - heave.v, -0.86, 0.86), 76, 4.1, d)
     }
     const scale = settings.motion ? 1 : 0.28
-    rig.rotateX(dive.x * scale)
+    rig.rotateX(pitch.x * scale)
     rig.rotateZ(roll.x * scale)
     rig.translateY(heave.x * scale)
     arm.rotation.set(swing.x, 0.07 + sway.x * 0.34, sway.x, 'ZXY')

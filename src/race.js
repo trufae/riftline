@@ -1,5 +1,6 @@
 import { fleet } from './fleet.js'
-import { tires, tireGrip, treadLoss } from './setup.js'
+import { tires, tireGrip, treadLoss, suspensions } from './setup.js'
+import { Suspension } from './suspension.js'
 import { TimeTrial } from './time-trial.js'
 import { resetStunts, stuntStep } from './stunts.js'
 import { clamp, damp, mod, wrap, strike, shoulder, dirtAt } from './track.js'
@@ -18,10 +19,27 @@ const rpmAt = (speed, gear, model) =>
 export const idle = () => ({ steer: 0, gas: 0, brake: 0, hand: 0, shift: 0, pull: 0, stop: 0, stick: 0 })
 const cross = (x, z, a, b) => x * b - z * a
 
+// Excess body roll costs contact area at the loaded outside wheels.
+const rollGrip = (angle) => 1 - 0.12 * Math.min(1, (angle / 0.08) ** 2)
+
+// Estimate the steady-state lean for the braking guide and the driving
+// assists. They have to plan the bend before the suspension has loaded up.
+function cornerGrip(c, wet, snow, ice) {
+  const traction = tireGrip(c.tires, wet, snow, ice) / tires[0].dry
+  const lean = 12 * traction * c.model.dynamics.cgHeight / 0.5 * c.suspension.lean
+  return traction * rollGrip(lean)
+}
+
+function surfaceGrip(c, dirt, snow, ice, gravelLoss) {
+  const gravel = dirt * (1 - snow) * (1 - ice)
+  return (1 - gravelLoss * gravel) * (1 + c.suspension.rough * (gravel + 0.42 * snow))
+}
+
 export class Car {
   constructor(track, id, model) {
     this.model = model
     this.tires = tires[0]
+    this.suspension = suspensions[1]
     const { chassis, dynamics } = model
     this.wheelbase = chassis.axles[1] - chassis.axles[0]
     this.rear = this.wheelbase * dynamics.frontWeight
@@ -46,6 +64,7 @@ export class Car {
   }
   place(track, s, offset) {
     resetStunts(this)
+    this.ride = new Suspension()
     const p = track.at(s, offset)
     this.s = s
     this.dirt = dirtAt(track, s)
@@ -165,17 +184,20 @@ export class Car {
     const grade = G * (slope * along + this.road.bank * across)
     const gravity = G * (slope * across - this.road.bank * along)
     const rain = Math.max(0, wet - 0.6 * snow)
+    const roughness = this.dirt * (1 - snow) * (1 - ice) + 0.42 * snow
+    this.ride.step(this, dt, roughness)
     const mu =
       this.model.grip *
       tireGrip(this.tires, wet, snow, ice) *
-      (1 - 0.18 * this.dirt * (1 - snow) * (1 - ice)) *
+      rollGrip(this.ride.roll.x) *
+      surfaceGrip(this, this.dirt, snow, ice, 0.18) *
       (Math.abs(this.road.offset) > this.trackWidth - 0.5 ? 0.72 : 1)
     // At speed, winding on more lock can just scrub the fronts. Keep small
     // corrections direct, then roll off the rack near the usable slip angle.
     const lock = 0.062 + (1.55 * this.wheelbase * mu * G) / Math.max(1, u * u)
     const turn = rack / (1 + (rack / lock) ** 4) ** 0.25
     const delta = (this.steerAngle = turn + (rack - turn - this.driftSide * counter * 0.29) * this.drift)
-    const weight = mass * G + downforce * u * u
+    const weight = (mass * G + downforce * u * u) * this.ride.load
     const frontLoad = clamp(
       weight * frontWeight - (mass * cgHeight * this.tireAx) / this.wheelbase,
       0.14 * weight,
@@ -454,8 +476,8 @@ export function slipstream(c, field) {
 // fluctuate as the car moves. Allow room to react before the braking zone.
 export function cornerAdvice(c, track, wet, snow = 0, ice = 0) {
   if (c.speed < 12 || c.airborne || c.loopPitch || Math.cos(c.h - c.road.h) < 0.6) return null
-  const grip = c.model.grip * tireGrip(c.tires, wet, snow, ice) / tires[0].dry
-  const decel = 9.5 * grip * (1 - 0.18 * c.dirt * (1 - snow) * (1 - ice))
+  const grip = c.model.grip * cornerGrip(c, wet, snow, ice)
+  const decel = 9.5 * grip * surfaceGrip(c, c.dirt, snow, ice, 0.18)
   const horizon = clamp(c.speed * 1.7 + c.speed ** 2 / (2 * decel), 60, 350)
   let urgent = Infinity,
     entry,
@@ -465,7 +487,7 @@ export function cornerAdvice(c, track, wet, snow = 0, ice = 0) {
     const { curve } = track.nodes[mod(i, track.count)]
     if (Math.abs(curve) < 0.003) continue
     const distance = i * track.step - c.s
-    const surface = 1 - 0.18 * dirtAt(track, i * track.step) * (1 - snow) * (1 - ice)
+    const surface = surfaceGrip(c, dirtAt(track, i * track.step), snow, ice, 0.18)
     const target = (10.4 * grip * surface) / Math.abs(curve)
     if (target >= (c.speed - 1) ** 2) continue
     const margin = distance - (c.speed ** 2 - target) / (2 * decel)
@@ -480,7 +502,7 @@ export function cornerAdvice(c, track, wet, snow = 0, ice = 0) {
 }
 
 function cornerSpeed(c, track, wet, snow, ice, pace, driver) {
-  const traction = tireGrip(c.tires, wet, snow, ice) / tires[0].dry
+  const traction = cornerGrip(c, wet, snow, ice)
   const grip = c.model.grip * traction
   const lateral = (driver?.lateral ?? 9.6) * pace ** 2 * grip
   const decel = (driver?.decel ?? 9.2) * traction
@@ -493,7 +515,7 @@ function cornerSpeed(c, track, wet, snow, ice, pace, driver) {
   for (let i = start; i * track.step < c.s + 265; i += 3) {
     const bend = Math.abs(track.nodes[mod(i, track.count)].curve)
     if (bend < 0.001) continue
-    const surface = 1 - 0.14 * dirtAt(track, i * track.step) * (1 - snow) * (1 - ice)
+    const surface = surfaceGrip(c, dirtAt(track, i * track.step), snow, ice, 0.14)
     const distance = Math.max(0, i * track.step - c.s - margin)
     target = Math.min(target, (lateral * surface) / bend + 2 * decel * distance)
   }

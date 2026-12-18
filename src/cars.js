@@ -524,10 +524,12 @@ export function vehicle(scene, id, hero = false) {
     update(c, dt, weather, track) {
       track.pose(c, root)
       shade.visible = !c.airborne
-      body.rotation.x = c.ax * 0.003
-      body.rotation.z = c.ay * 0.004
+      body.rotation.x = c.ride.pitch.x
+      body.rotation.z = c.ride.roll.x
+      body.position.y = c.ride.heave.x
       damage.update(c.dents)
       for (const w of wheels) {
+        w.position.y = chassis.radius + c.ride.wheelOffset(w.position.x, w.position.z, c)
         w.rotation.order = 'YXZ'
         const front = w.position.z < 0
         const spin = front ? c.frontSpin : c.rearSpin
