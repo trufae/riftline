@@ -155,13 +155,43 @@ function materials() {
   })
 }
 
+// A single shared rotor face replaces the individual cylinders that used
+// to draw each drilled hole. Its UVs turn with the hub, independently of
+// the upright and brake pads.
+let rotorFace
+function rotorFinish() {
+  if (rotorFace) return rotorFace
+  const map = texture(512, 512, (c) => {
+    c.translate(256, 256)
+    c.fillStyle = '#aaa9a5'
+    c.fillRect(-256, -256, 512, 512)
+    for (let r = 95; r <= 256; r++) {
+      c.strokeStyle = r % 7 === 0 ? '#40403f66' : r % 3 ? '#ffffff33' : '#52505330'
+      c.beginPath()
+      c.arc(0, 0, r, 0, 2 * Math.PI)
+      c.stroke()
+    }
+    for (let i = 0; i < 18; i++) {
+      c.rotate(Math.PI / 9)
+      for (let j = 0; j < 4; j++) {
+        c.fillStyle = '#222329'
+        c.beginPath()
+        c.arc(156 + j * 26, j * 10, 4.5, 0, 2 * Math.PI)
+        c.fill()
+      }
+    }
+  })
+  return (rotorFace = new T.MeshStandardMaterial({ name: 'Rotor', map, roughness: 0.41, metalness: 0.54 }))
+}
+
 function tire(parent, x, z, hero, chassis) {
   const { radius: r, spokes, style, metal, disc } = chassis
   const steering = group(parent, x, r, z)
   const rolling = group(steering)
   const tire = group(rolling)
   tire.rotation.z = (-Math.sign(x) * Math.PI) / 2
-  tire.scale.setScalar(r / 0.343)
+  // Both the fixed and spinning parts use the same normalized hub space.
+  steering.scale.setScalar(r / 0.343)
   const race = chassis.race
   const lip = style === 'classic' ? 0.212 : style === 'rally' ? 0.231 : 0.256
   const width = 0.136,
@@ -182,7 +212,7 @@ function tire(parent, x, z, hero, chassis) {
     [lip, 0.127],
   ]
   const rubberSkin = new T.LatheGeometry(
-    contour.map(([x, y]) => new T.Vector2(x, y)),
+    contour.reverse().map(([x, y]) => new T.Vector2(x, y)),
     ring,
   )
   // Map the tread across the contact width, independently of how many
@@ -194,9 +224,17 @@ function tire(parent, x, z, hero, chassis) {
     const wall = mesh(tire, new T.RingGeometry(lip + 0.003, 0.333, ring), tireFinish('Road').wall, 0, 0.141, 0)
     wall.rotation.x = -Math.PI / 2
   }
-  cyl(tire, black, 0, 0.043, 0, lip, lip, 0.106, ring)
-  cyl(tire, disc, 0, 0.098, 0, lip * 0.802, lip * 0.798, 0.012, ring)
-  cyl(tire, trim, 0, 0.108, 0, 0.09, 0.09, 0.016, ring)
+  // Local Y points out of the wheel. The rotor occupies 24–46 mm,
+  // leaving room for both pads behind the 117 mm back of the spokes.
+  const radius = lip * 0.8
+  cyl(tire, black, 0, -0.07, 0, lip, lip, 0.108, ring)
+  cyl(tire, disc, 0, 0.035, 0, radius, radius, 0.022, ring)
+  if (hero) {
+    const face = mesh(tire, new T.RingGeometry(0.088, radius, ring), rotorFinish(), 0, 0.0465, 0)
+    face.rotation.x = -Math.PI / 2
+  }
+  cyl(tire, trim, 0, 0.06, 0, 0.082, 0.09, 0.033, ring)
+  cyl(tire, black, 0, 0.098, 0, 0.058, 0.064, 0.048, ring)
   const hub = group(tire)
   const spokesMat = hero
     ? new T.MeshStandardMaterial({ color: metal, metalness: 0.67, roughness: 0.288 })
@@ -225,7 +263,7 @@ function tire(parent, x, z, hero, chassis) {
           [u, h - 0.006, v + w],
           [u, 0.117, v + w],
           [u, 0.117, v - w],
-        ]),
+        ].reverse()),
       )
     }
     if (style === 'turbine') blade(0.04, lip, -0.007, 0.069, 0.013, 0.024)
@@ -245,12 +283,6 @@ function tire(parent, x, z, hero, chassis) {
         style === 'rally' ? 0.011 : 0.022,
         style === 'race' ? 0.011 : 0.015,
       )
-    if (hero) {
-      for (let j = 0; j < 4; j++) {
-        const a = j * 0.112
-        cyl(spoke, black, lip * 0.644 * Math.cos(a), 0.106, lip * 0.644 * Math.sin(a), 0.004, 0.004, 0.003, 6)
-      }
-    }
   }
   cyl(hub, dark, 0, 0.138, 0, 0.061, 0.071, 0.037, 32)
   cyl(hub, race ? 0xd89843 : alloys, 0, 0.163, 0, 0.027, 0.027, 0.019, race ? 6 : 20)
@@ -261,18 +293,18 @@ function tire(parent, x, z, hero, chassis) {
     }
   bake(rolling)
   // The upright turns with steering. The brake caliper stays fixed to it.
-  const caliper = box(
-    steering,
-    chassis.caliper,
-    Math.sign(x) * 0.119,
-    0.002,
-    (z < 0 ? 1 : -1) * lip * 0.615,
-    0.019,
-    0.158,
-    0.061,
-    hero ? 0.009 : 0,
-  )
-  caliper.rotation.x = z < 0 ? 0.08 : -0.08
+  const caliper = group(steering)
+  const side = Math.sign(x), end = z < 0 ? 1 : -1
+  const pad = (depth, width, offset, height, thickness) =>
+    box(caliper, chassis.caliper, side * depth, 0, end * offset, width, height, thickness, hero ? 0.012 : 0)
+  pad(0.069, 0.038, radius * 0.865, lip * 0.66, lip * 0.27)
+  if (hero) {
+    pad(0.006, 0.032, radius * 0.865, lip * 0.64, lip * 0.27)
+    pad(0.035, 0.076, radius + 0.012, lip * 0.48, 0.022)
+    pad(0.088, 0.012, radius * 0.83, lip * 0.4, lip * 0.14)
+    bake(caliper)
+  }
+  steering.userData.caliper = caliper
   steering.userData.spin = rolling
   return steering
 }
