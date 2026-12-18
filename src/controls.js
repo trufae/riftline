@@ -11,7 +11,7 @@ export const STICK = new Vector3(0.302, -0.389, -0.312)
 export const LEVER = new Vector3(0.215, -0.422, -0.166)
 export const SEAT_MIN = -16,
   SEAT_MAX = 14
-export const seatHandle = (cm) => new Vector3(-0.312, -0.456 + cm / 100, -0.183)
+export const seatHandle = (cm) => new Vector3(-0.379, -0.35 + cm / 100, -0.223)
 const point = (p) => new Vector3(p.x, p.y, p.z)
 const distance = (a, b) => a.distanceTo(b)
 const dead = (v, limit) => Math.sign(v) * Math.max(0, Math.abs(v) - limit)
@@ -45,7 +45,8 @@ const newHand = () => ({ target: '', hover: '', lost: 0, anchor: 0, closed: fals
 
 // Seat coordinates have the eyes at (0,0,0) and the windscreen along -Z.
 export class Gestures {
-  constructor() {
+  constructor(height = -4) {
+    this.height = height
     this.hands = [newHand(), newHand()]
     this.angle = 0
     this.travel = 0
@@ -110,6 +111,7 @@ export class Gestures {
       if (!sample) {
         hand.lost += dt
         if (hand.lost > 0.115) {
+          if (hand.target === 'seat') this.seatHeight = null
           hand.target = ''
           hand.closed = false
           hand.hover = ''
@@ -248,7 +250,7 @@ export class Tracking {
       const saved = localStorage.getItem('rl-seat-height')
       if (saved !== null && Number.isFinite(+saved)) this.height = clamp(+saved, SEAT_MIN, SEAT_MAX)
     } catch {}
-    this.gestures = new Gestures()
+    this.gestures = new Gestures(this.height)
   }
   begin() {
     this.origin = this.xr.getReferenceSpace()
@@ -259,10 +261,11 @@ export class Tracking {
     this.turn = turn
     this.base = null
     this.body.reset()
-    this.gestures = new Gestures()
+    this.gestures = new Gestures(this.height)
   }
   setHeight(cm) {
     this.height = clamp(Math.round(cm), SEAT_MIN, SEAT_MAX)
+    this.gestures.height = this.height
     try {
       localStorage.setItem('rl-seat-height', String(this.height))
     } catch {}
@@ -281,7 +284,9 @@ export class Tracking {
   seatBar(s) {
     const g = this.gestures
     const hand = g.hands[0]
-    if (!s || !s.joints || s.touching) {
+    // Let Gestures apply the same brief tracking grace as the handbrake.
+    if (!s) return
+    if (!s.joints || s.touching) {
       g.seatHeight = null
       return
     }
@@ -316,7 +321,7 @@ export class Tracking {
     if (!viewer) {
       this.body.legs.fill(null)
       this.mirrors?.(samples, this.gestures)
-      this.gestures = new Gestures()
+      this.gestures = new Gestures(this.height)
       return this.gestures.update(dt, samples)
     }
     this.pose.position.copy(viewer.transform.position)
@@ -390,9 +395,8 @@ export class Tracking {
       }
     }
     const controller = this.touchDrive && pads.some(Boolean)
-    if (!!this.gestures.controller !== controller) this.gestures = new Gestures()
+    if (!!this.gestures.controller !== controller) this.gestures = new Gestures(this.height)
     const g = this.gestures
-    g.height = this.height
     if (controller) {
       g.controller = true
       g.pads = pads

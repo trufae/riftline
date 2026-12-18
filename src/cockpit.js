@@ -610,7 +610,9 @@ export function cockpit(rig) {
   }
   const seats = group(eye),
     decks = group(rig)
-  const rail = group(eye, -0.344, -0.466, -0.183)
+  const rail = group(eye)
+  rail.position.copy(seatHandle(-1))
+  rail.position.x -= 0.032
   box(rail, black, 0, 0, 0, 0.028, 0.356, 0.075, 0.012)
   box(rail, silver, 0.015, 0, 0, 0.004, 0.31, 0.006)
   for (let i = -3; i <= 3; i++) box(rail, white, 0.015, i * 0.05, 0.015, 0.004, 0.003, 0.015)

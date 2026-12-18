@@ -273,7 +273,8 @@ export function torso(parent, faceMap = null) {
         glove.position.add(right.set(0, -0.248, travel))
         wrist.copy(glove.position).add(right.set(s * 0.017, -0.021, 0.046))
       } else {
-        glove.position.set(s * 0.133, -0.37, -0.115)
+        // Rest untracked hands over the thighs, clear of the seat rail.
+        glove.position.set(s * 0.099, -0.394, -0.212)
         glove.rotation.set(-1.22, 0, -s * 0.17)
         wrist.copy(glove.position).add(right.set(s * 0.013, 0.014, 0.052))
       }
