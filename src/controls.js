@@ -315,7 +315,7 @@ export class Tracking {
     }
   }
   read(frame, dt, automatic, phase = 'race', speed = 0) {
-    const garage = phase === 'garage'
+    const garage = phase === 'garage' || phase === 'walk'
     if (!this.base) {
       const pose = this.origin && frame.getViewerPose(this.origin)
       if (!pose) return idle()

@@ -88,7 +88,7 @@ export function vrMenu(api) {
     // At this distance the console and hanging charm cross the panel.
     panel.material.depthTest = garage
     width = garage ? 0.588 : 0.418
-    panel.rotation.set(garage ? -0.17 : -0.30, garage ? 0.14 : -0.70, 0, 'YXZ')
+    panel.rotation.set(garage ? -0.17 : -0.3, garage ? 0.14 : -0.7, 0, 'YXZ')
     positionPanel()
   }
   // The seat carries both the viewer and the panel. Keep its hit plane
@@ -270,11 +270,12 @@ export function vrMenu(api) {
         api.real(),
         35,
       )
-      button(40, 568, 431, 125, 'Garage', api.garage, false, 47)
+      button(40, 568, 276, 125, 'Garage', api.garage, false, 43)
+      button(334, 568, 304, 125, 'Walk', api.walk, false, 45)
       button(
-        493,
+        656,
         568,
-        667,
+        504,
         125,
         mode === 'ready' ? 'Start' : mode === 'finish' ? 'Retry' : 'Resume',
         api.run,
@@ -286,11 +287,13 @@ export function vrMenu(api) {
         750,
         gripOnly
           ? 'Pointing through a button · Hold grip to drag the mirror'
-          : api.tracking.gestures.controller
-            ? 'Aim at any mirror · Hold trigger or grip and drag'
-            : el('stickThrottle').checked
-              ? 'Left hand on wheel · Right hand on stick'
-              : 'Point and pinch to select a button',
+          : mode === 'ready'
+            ? 'Stand up to explore  ·  Select Start to race'
+            : api.tracking.gestures.controller
+              ? 'Aim at any mirror · Hold trigger or grip and drag'
+              : el('stickThrottle').checked
+                ? 'Left hand on wheel · Right hand on stick'
+                : 'Point and pinch to select a button',
         38,
         pale,
         'center',
@@ -299,7 +302,7 @@ export function vrMenu(api) {
         600,
         806,
         api.tracking.gestures.controller
-          ? 'A handbrake   ·   Grips shift   ·   X center   ·   Y recover   ·   B menu'
+          ? 'Walk   /   Left stick moves   ·   Right turns   ·   B returns to seat'
           : 'X recenters    /    B opens this menu',
         31,
         muted,
@@ -602,4 +605,32 @@ export function vrMenu(api) {
       if (dirty && mode) draw()
     },
   }
+}
+
+export function walkHint(camera) {
+  const map = texture(1024, 116, (ctx, w, h) => {
+    ctx.fillStyle = '#0c121deb'
+    ctx.beginPath()
+    ctx.roundRect(0, 0, w, h, 22)
+    ctx.fill()
+    ctx.textAlign = 'center'
+    ctx.font = 'bold 39px Barlow,sans-serif'
+    ctx.fillStyle = '#ffffff'
+    ctx.fillText('Left stick to walk    ·    Right stick to turn', w / 2, 48, 990)
+    ctx.font = 'bold 32px Barlow,sans-serif'
+    ctx.fillStyle = '#ff9966'
+    ctx.fillText('Back to seat    /    Press B or hold both pinches', w / 2, 93, 990)
+  })
+  const hint = plane(
+    camera,
+    picture(map, { transparent: true, depthTest: false, depthWrite: false, fog: false }),
+    0,
+    -0.55,
+    -1.65,
+    1.17,
+    (1.17 * 116) / 1024,
+  )
+  hint.renderOrder = 8
+  hint.visible = false
+  return hint
 }

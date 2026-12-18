@@ -5,7 +5,8 @@ import { Race, STEP } from './race.js'
 import { Tracking, Keyboard } from './controls.js'
 import { buildWorld } from './world.js'
 import { cockpit, makeHands } from './cockpit.js'
-import { vrMenu } from './vr-menu.js'
+import { vrMenu, walkHint } from './vr-menu.js'
+import { CircuitWalk, outsideSeat } from './walk.js'
 import { vehicle, ghostCar } from './cars.js'
 import { climate, windshield, Sound } from './weather.js'
 import { group } from './mesh.js'
@@ -36,6 +37,9 @@ renderer.xr.setFoveation(0.65)
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(73, 1, 0.038, 920)
 const entry = new CockpitFade(scene)
+const walk = new CircuitWalk()
+scene.add(walk.root)
+const hint = walkHint(camera)
 const rig = group(scene),
   cabin = cockpit(rig),
   rain = windshield(cabin.eye)
@@ -245,6 +249,7 @@ const panel = vrMenu({
   applyPaint,
   select,
   drive: grid,
+  walk: () => startWalk(false),
   run: () => action(phase === 'ready' ? 'start' : 'resume'),
   transmission: () => action('gearMode'),
   garage,
@@ -282,7 +287,7 @@ function updateModeUI() {
   el('start').classList.toggle('secondary', supports.VR)
 }
 function updatePanel() {
-  const show = xr() && phase !== 'race'
+  const show = xr() && phase !== 'race' && !walk.active
   panel.show(show ? phase : '', phase === 'garage' ? stage : cabin.eye)
   updateModeUI()
 }
@@ -426,6 +431,7 @@ function notice(message) {
   notice.timer = setTimeout(() => (el('notice').hidden = true), 7000)
 }
 function garage() {
+  if (walk.active) endWalk()
   ghost.hide()
   fx(0, null, 0, false)
   phase = 'garage'
@@ -507,6 +513,10 @@ function enterCockpit(inVR) {
 }
 function action(key) {
   if (entry.active && key !== 'audio') return
+  if (walk.active) {
+    if (key === 'menu' || key === 'center') endWalk(true)
+    return
+  }
   if (el('guide').open || (el('settings').open && key !== 'gearMode')) return
   if (key === 'audio') {
     audio.enabled = !audio.enabled
@@ -629,6 +639,7 @@ for (const key of ['VR', 'XR'])
 updateModeUI()
 renderer.xr.addEventListener('sessionend', () => {
   entry.reset()
+  if (walk.active) endWalk()
   display = 'Web'
   settings.room = false
   stage.visible = false
@@ -744,11 +755,63 @@ function immersiveGarage(frame, dt) {
 }
 const neck = new T.Vector3(0, -0.105, 0.108),
   look = new T.Euler()
+function startWalk(physical) {
+  if (entry.active || !tracking.base || phase === 'race' || phase === 'garage') return
+  walk.begin(track, race.player, tracking.seat, tracking.pose, physical)
+  walk.root.add(camera)
+  cabin.room(false, false)
+  rig.visible = false
+  ghost.hide()
+  showroom.root.scale.setScalar(1)
+  showroom.root.visible = true
+  showroom.update(race.player, 0, setupWeather(), track)
+  updatePanel()
+}
+function endWalk(recenter = false) {
+  walk.active = hint.visible = false
+  showroom.root.visible = false
+  rig.visible = true
+  tracking.mount(cabin.eye, camera)
+  tracking.touch.turn = 0
+  if (recenter) tracking.center()
+  updatePanel()
+}
+function rivals(center, dt, weather) {
+  cars.forEach((v, i) => {
+    const other = race.cars[i + 1]
+    const p = track.frames ? track.surface(other.s, other.road.offset) : other
+    const d = (p.x - center.x) ** 2 + (p.z - center.z) ** 2
+    v.root.visible = d < 225 ** 2
+    if (v.root.visible) v.update(other, dt, weather, track)
+  })
+}
+function walkView(frame, dt, g) {
+  walk.pinch = g.hands.every(h => h.raw?.pinched) ? walk.pinch + dt : 0
+  if (walk.pinch > 0.8 || g.action === 'menu' || g.action === 'center')
+    return endWalk(g.action === 'center' || outsideSeat(walk.head))
+  if (walk.update(dt, frame.session.inputSources, tracking.pose, tracking.seat.position.y, [showroom, ...cars]))
+    return endWalk()
+  const weather = setupWeather()
+  world.update(walk.s, walk.position, time, weather, race, settings)
+  rivals(walk.position, 0, weather)
+  audio.ambience?.(track.id, weather, 0, audio.enabled)
+  audio.update(race, weather, false)
+  hint.visible = false
+  reflected.update(renderer, scene, rig, world, cars, race, settings, weather.wet, frameCount, showroom.root)
+  hint.visible = !walk.physical && walk.time < 6
+}
 function gameplay(frame, dt) {
   const vr = xr() && frame
   const input = vr
-    ? tracking.read(frame, dt, race.auto, phase, race.player.speed)
+    ? tracking.read(frame, dt, race.auto, walk.active ? 'walk' : phase, race.player.speed)
     : keyboard.read(dt, race.player.speed)
+  if (walk.active && (!vr || !tracking.base)) return
+  if (vr && phase !== 'race' && !entry.active && tracking.base) {
+    const viewer = frame.getViewerPose(tracking.base)
+    if (!viewer) return
+    if (!walk.active && outsideSeat(viewer.transform.position)) startWalk(true)
+    if (walk.active) return walkView(frame, dt, tracking.gestures)
+  }
   if (vr) {
     const keys = keyboard.read(dt, race.player.speed)
     if (keys.gas || keys.brake) {
@@ -835,12 +898,7 @@ function gameplay(frame, dt) {
   const distance = mod(c.s, track.length)
   world.update(distance, rig.position, time, weather, race, settings)
   fx(phase === 'race' ? dt : 0, race, weather, settings.particles)
-  cars.forEach((v, i) => {
-    const other = race.cars[i + 1]
-    const d = (other.x - c.x) ** 2 + (other.z - c.z) ** 2
-    v.root.visible = d < 225 ** 2
-    if (v.root.visible) v.update(other, phase === 'race' ? dt : 0, weather, track)
-  })
+  rivals(rig.position, phase === 'race' ? dt : 0, weather)
   rain(dt, time, weather.rain, c.speed, settings.particles)
   audio.v8 = settings.v8
   audio.ambience?.(track.id, weather, c.speed, audio.enabled && (phase === 'race' || phase === 'ready'))
@@ -879,9 +937,9 @@ renderer.setAnimationLoop((now, frame) => {
   else if (phase === 'garage') preview()
   else gameplay(frame, dt)
   // Capture after mirrors and reflections, with the full scene visible.
-  const parked = phase === 'garage' ? showroom.root : null
+  const parked = phase === 'garage' || walk.active ? showroom.root : null
   renderer.shadowMap.needsUpdate =
-    world.root.visible && world.shadows(parked?.position ?? rig.position, parked)
+    world.root.visible && world.shadows(walk.active ? walk.position : parked?.position ?? rig.position, parked)
   entry.render(renderer, scene, camera)
 })
 
