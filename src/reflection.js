@@ -254,6 +254,7 @@ export function reflections() {
       const scale = sky.scale.x
       try {
         renderer.xr.enabled = false
+        world.capture(true)
         rig.visible = false
         if (hero) hero.visible = false
         sky.scale.setScalar(0.36)
@@ -270,6 +271,7 @@ export function reflections() {
         }
       } finally {
         renderer.setRenderTarget(prev)
+        world.capture(false)
         sky.scale.setScalar(scale)
         rig.visible = showRig
         if (hero) hero.visible = true

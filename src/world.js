@@ -24,18 +24,21 @@ import { conifers } from './conifers.js'
 import { details, harbor, meadow, roughWood } from './scenery.js'
 import { daylight, snowfall } from './light.js'
 import { reflective } from './reflection.js'
+import { roadRange } from './road-range.js'
 import { festival } from './festival.js'
 import { roadside } from './roadside.js'
 import { neon } from './neon.js'
 import { illuminate } from './effects.js'
 import { random, mix, shoulder, dirtAt } from './track.js'
 
-function ribbon(parent, track, mat, left, right, period = 4, repeat = 1, step = 1, railSide = 0) {
+function ribbon(parent, track, mat, left, right, period = 4, repeat = 1, railSide = 0) {
+  const offsets = new Uint32Array(track.count + 1)
   const pos = [],
     uv = [],
     indices = [],
     colors = []
-  for (let i = 0; i <= track.count; i += step) {
+  for (let i = 0; i <= track.count; i++) {
+    if (i) offsets[i - 1] = indices.length
     for (const edge of [left, right]) {
       const [x, y, tint = 1] = typeof edge === 'function' ? edge(i % track.count) : edge
       const p = track.surface(i * track.step, x, y)
@@ -50,6 +53,8 @@ function ribbon(parent, track, mat, left, right, period = 4, repeat = 1, step = 
       indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
   }
   const strip = mesh(parent, geometry(pos, uv, indices, mat.vertexColors ? colors : null), mat)
+  offsets[track.count] = indices.length
+  strip.geometry.userData.offsets = offsets
   strip.receiveShadow = !mat.isMeshBasicMaterial
   strip.castShadow = !!railSide && strip.receiveShadow
   return strip
@@ -190,7 +195,7 @@ function* pavement(parent, track) {
     ribbon(parent, track, edge, [A, 0.009], [B, 0.084], 5)
     yield
     const guard = (m, left, right, period = 4, repeat = 1) =>
-      ribbon(parent, track, m, left, right, period, repeat, 1, sign)
+      ribbon(parent, track, m, left, right, period, repeat, sign)
     guard(stone, [sign * (w - 0.19), -0.11], [sign * w, 0.27], 3, 0.18)
     if (track.stunt) {
       const neon = glow(track.stunt.colors[sign === 1 ? 1 : 0])
@@ -533,12 +538,23 @@ export function* buildWorld(scene, track) {
   floor.rotation.x = -Math.PI * 0.5
   floor.receiveShadow = true
   const tide = track.id === 1 || track.id === 2 ? harbor(root, light.sky) : null
-  const { road, soil, rock, groundMap } = yield* pavement(root, track)
+  const strips = group(root)
+  const { road, soil, rock, groundMap } = yield* pavement(strips, track)
+  const drawRoad = roadRange(strips, track)
   const lights = illuminate(road, track)
   reflective(road, 0.62, 'road')
   const halos = neon(root, track)
   yield
   const { chunks, animate, roadsideProps, tree, grass } = yield* scenery(root, track, halos, rock, light.sky)
+  // These meshes are baked in world coordinates. Their wind, snow and
+  // lighting animate via uniforms, so repeated camera passes can reuse
+  // the same transforms. Breakable roadside objects remain dynamic.
+  for (const { part } of chunks) {
+    part.updateWorldMatrix(true, true)
+    part.traverse((object) => {
+      object.matrixAutoUpdate = object.matrixWorldAutoUpdate = false
+    })
+  }
   yield
   const glowLights = halos.finish()
   let winter = false, shadowsDirty = false
@@ -557,6 +573,7 @@ export function* buildWorld(scene, track) {
       return refresh
     },
     objects: roadsideProps.objects,
+    capture: tree.capture,
     update(s, center, time, weather, race, settings) {
       const { wet, rain, snow, night, ice } = weather
       const c = race?.player
@@ -573,17 +590,18 @@ export function* buildWorld(scene, track) {
         if (track.id === 0) soil.color.setRGB(...(winter ? [1, 1, 1] : [1.05, 1.48, 0.81]))
         if (groundMap) soil.bumpMap = soil.map = winter ? photo('snow_02_diff') : groundMap
       }
-      tree.update(center, snow)
       road.roughness = ice ? 0.19 : mix(0.96, 0.35, wet)
       road.metalness = ice ? 0.24 : mix(0.04, 0.27, wet)
       road.color.setScalar(track.id === 5 ? 3.5 : 1.04 - 0.36 * wet)
       const limit = settings.distance ? (track.id === 0 ? 398 : 328) : 197
+      drawRoad(s, limit + 180)
       for (const { part, s: mid } of chunks) {
         const d = Math.abs(mid - s)
         part.visible =
           Math.min(d, track.length - d) < limit ||
           (track.loop && s < track.loop.end + 100 && mid < track.loop.end + 121)
       }
+      tree.update(center, snow)
     },
   }
 }

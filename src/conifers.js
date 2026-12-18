@@ -193,6 +193,7 @@ export function conifers() {
   }
   const batch = [],
     stands = []
+  const last = new T.Vector3(Infinity, Infinity, Infinity)
   const temp = new T.Object3D()
   return {
     plant(parent, rng, height) {
@@ -206,7 +207,7 @@ export function conifers() {
     },
     flush(part) {
       if (!batch.length) return
-      const trees = new T.InstancedMesh(near, material, batch.length)
+      const trees = new T.InstancedMesh(far, material, batch.length)
       trees.castShadow = trees.receiveShadow = true
       trees.customDepthMaterial = depth
       const rng = random(batch.length * 137)
@@ -217,9 +218,19 @@ export function conifers() {
           new T.Color().setRGB(0.74 + rng() * 0.34, 0.77 + rng() * 0.35, 0.7 + rng() * 0.44),
         )
       })
-      trees.computeBoundingSphere()
-      part.add(trees)
-      stands.push(trees)
+      const close = new T.InstancedMesh(near, material, batch.length)
+      close.castShadow = close.receiveShadow = true
+      close.customDepthMaterial = depth
+      close.instanceColor = trees.instanceColor.clone()
+      close.count = 0
+      close.visible = false
+      part.add(trees, close)
+      stands.push({
+        trees,
+        close,
+        matrices: trees.instanceMatrix.array.slice(),
+        colors: trees.instanceColor.array.slice(),
+      })
       batch.length = 0
     },
     falling(parent, height) {
@@ -232,10 +243,45 @@ export function conifers() {
     },
     update(center, amount) {
       snow.value = amount
-      for (const trees of stands) {
-        const d = trees.boundingSphere.center.distanceTo(center) - trees.boundingSphere.radius
-        trees.geometry = d < (trees.geometry === near ? 106 : 91) ? near : far
+      if (last.distanceToSquared(center) < 25) return
+      last.copy(center)
+      // One close trunk used to promote an entire 112 m stand to full
+      // detail. Partition matrices only when the viewer has moved 5 m.
+      for (const { trees, close, matrices, colors } of stands) {
+        if (!trees.parent.visible) continue
+        let changed = false,
+          nearCount = 0,
+          farCount = 0
+        for (let i = 0, j = 0; i < matrices.length; i += 16, j += 3) {
+          const dx = matrices[i + 12] - center.x,
+            dz = matrices[i + 14] - center.z
+          const detailed = dx * dx + dz * dz < 68 * 68
+          const part = detailed ? close : trees
+          const index = detailed ? nearCount++ : farCount++
+          const dest = part.instanceMatrix.array
+          if (
+            dest[index * 16] === matrices[i] &&
+            dest[index * 16 + 12] === matrices[i + 12] &&
+            dest[index * 16 + 14] === matrices[i + 14]
+          )
+            continue
+          dest.set(matrices.subarray(i, i + 16), index * 16)
+          part.instanceColor.array.set(colors.subarray(j, j + 3), index * 3)
+          changed = true
+        }
+        if (!changed && close.count === nearCount) continue
+        close.count = nearCount
+        trees.count = farCount
+        for (const part of [close, trees]) {
+          part.visible = part.count > 0
+          if (!part.visible) continue
+          part.instanceMatrix.needsUpdate = part.instanceColor.needsUpdate = true
+          part.computeBoundingSphere()
+        }
       }
+    },
+    capture(active) {
+      for (const { close } of stands) close.geometry = active ? far : near
     },
     dispose() {
       near.dispose()

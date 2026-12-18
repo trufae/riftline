@@ -1,0 +1,71 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Group, Mesh, Vector3 } from 'three'
+import { roadRange } from '../src/road-range.js'
+import { conifers } from '../src/conifers.js'
+
+test('road and discontinuous rails wrap the start line in one draw per material', () => {
+  const group = new Group()
+  const road = new Mesh(),
+    rail = new Mesh()
+  group.add(road, rail)
+  const indices = Array.from({ length: 20 }, (_, i) => [i, i, i])
+  road.geometry.setIndex(indices.flat())
+  rail.geometry.setIndex(indices.filter((_, i) => i !== 19 && i !== 2).flat())
+  rail.geometry.userData.offsets = Array.from({ length: 21 }, (_, i) => 3 * (i - (i > 2) - (i > 19)))
+  const read = ({ geometry }) => {
+    const { start, count } = geometry.drawRange
+    return Array.from(geometry.index.array.slice(start, start + count)).filter((_, i) => i % 3 === 0)
+  }
+  const draw = roadRange(group, { count: 20, step: 100 })
+  draw(0, 200)
+  assert.deepEqual(read(road), [18, 19, 0, 1])
+  assert.deepEqual(read(rail), [18, 0, 1])
+  draw(2100, 300)
+  assert.deepEqual(read(rail), [18, 0, 1, 3])
+  draw(500, 300)
+  assert.deepEqual(read(road), [2, 3, 4, 5, 6, 7])
+  assert.deepEqual(read(rail), [3, 4, 5, 6, 7])
+})
+
+test('trees switch detail individually and retain transforms and tints across reflection passes', (t) => {
+  const document = globalThis.document
+  t.after(() => {
+    globalThis.document = document
+  })
+  const ctx = new Proxy({}, { get: () => () => {} })
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) }
+  const forest = conifers(),
+    part = new Group(),
+    parent = new Group()
+  for (const x of [0, 50, 100]) {
+    parent.position.x = x
+    forest.plant(parent, () => 0.3, 12)
+  }
+  forest.flush(part)
+  const [far, near] = part.children
+  const read = () =>
+    part.children
+      .flatMap((m) =>
+        Array.from({ length: m.count }, (_, i) => [
+          m.instanceMatrix.array[i * 16 + 12],
+          m.instanceColor.getX(i),
+        ]),
+      )
+      .sort(([a], [b]) => a - b)
+  const initial = read()
+  forest.update(new Vector3(), 0)
+  assert.equal(near.count, 2)
+  assert.equal(far.count, 1)
+  assert.deepEqual(read(), initial)
+  const full = near.geometry
+  forest.capture(true)
+  assert.equal(near.geometry, far.geometry)
+  forest.capture(false)
+  assert.equal(near.geometry, full)
+  forest.update(new Vector3(140, 0, 0), 0)
+  assert.equal(near.count, 1)
+  assert.equal(far.count, 2)
+  assert.deepEqual(read(), initial)
+  forest.dispose()
+})

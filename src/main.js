@@ -960,10 +960,15 @@ function gameplay(frame, dt) {
   audio.ambience?.(track.id, weather, c.speed, audio.enabled && (phase === 'race' || phase === 'ready'))
   audio.update(race, weather, phase === 'race')
   reflected.update(renderer, scene, rig, world, cars, race, settings, weather.wet, frameCount)
-  cabin.reflect(
-    renderer, scene, world.sky, settings.mirrors, vr ? tracking.pose : camera, vr ? tracking.height / 100 : 0,
-    !settings.reduceCaptures || frameCount % 2 === 1,
-  )
+  world.capture(true)
+  try {
+    cabin.reflect(
+      renderer, scene, world.sky, settings.mirrors, vr ? tracking.pose : camera, vr ? tracking.height / 100 : 0,
+      !settings.reduceCaptures || frameCount % 2 === 1,
+    )
+  } finally {
+    world.capture(false)
+  }
   if (vr) {
     cabin.room(settings.room, settings.roomBody)
     panel.update(g, dt, !entry.active)
