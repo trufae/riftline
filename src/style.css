@@ -561,6 +561,22 @@ footer label {
   width: 44px;
   padding: 0;
 }
+#displaySettings output {
+  color: #b8c5d5;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9em;
+}
+#displaySettings label {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#displaySettings select {
+  font-size: 17px;
+  margin: 0;
+  color: #ff9966;
+}
+#displaySettings label,
 #lighting label,
 #driving label,
 #visuals label {

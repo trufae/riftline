@@ -2,6 +2,7 @@
   "native": {
     "packageId": "com.riftline.vrcar",
     "appName": "Riftline",
+    "frameRate": 90,
     "features": {
       "handTracking": true,
       "passthrough": true

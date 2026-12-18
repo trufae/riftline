@@ -242,7 +242,7 @@ export function reflections() {
         return
       }
       uniforms.rlLive.value = frames > 0 ? 1 : 0
-      if (frame % 3 !== 0) return
+      if (frame % (settings.reduceCaptures ? 6 : 3) !== 0) return
       const wasXR = renderer.xr.enabled,
         prev = renderer.getRenderTarget()
       if (cube.coordinateSystem !== renderer.coordinateSystem) {

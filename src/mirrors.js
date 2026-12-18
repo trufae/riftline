@@ -264,7 +264,11 @@ export function mirrors(eye, rearObstructions = []) {
     },
     mirror,
     paint,
-    reflect(renderer, scene, sky, enabled, pose, height = 0) {
+    reflect(renderer, scene, sky, enabled, pose, height = 0, refresh = true) {
+      // Reproject the last capture for both eyes even on a busy frame.
+      // Mirror drags and seat changes always get an immediate refresh.
+      if (enabled && !refresh && height === seatHeight && !holds.some(Boolean) && views.every(v => v.ready))
+        return
       // Never sample the current framebuffer or draw a mirror inside itself.
       for (const v of views) v.face.visible = false
       if (!enabled) return

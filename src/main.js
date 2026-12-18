@@ -7,6 +7,7 @@ import { buildWorld } from './world.js'
 import { cockpit, makeHands } from './cockpit.js'
 import { vrMenu, walkHint } from './vr-menu.js'
 import { CircuitWalk, outsideSeat } from './walk.js'
+import { VideoSettings, displayChoices } from './display.js'
 import { vehicle, ghostCar } from './cars.js'
 import { climate, windshield, Sound } from './weather.js'
 import { group } from './mesh.js'
@@ -32,8 +33,11 @@ renderer.shadowMap.type = T.PCFSoftShadowMap
 renderer.shadowMap.autoUpdate = false
 renderer.xr.enabled = true
 renderer.xr.setReferenceSpaceType('local')
-renderer.xr.setFramebufferScaleFactor(0.94)
-renderer.xr.setFoveation(0.65)
+let storage
+try {
+  storage = window.localStorage
+} catch {}
+const video = new VideoSettings(renderer.xr, storage)
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(73, 1, 0.038, 920)
 const entry = new CockpitFade(scene)
@@ -234,6 +238,8 @@ const roomLight = new T.HemisphereLight(0xfffaff, 0x646079, 2.4)
 stage.add(roomLight)
 const panel = vrMenu({
   tracking,
+  video,
+  setVideo,
   audio,
   tracks,
   mode: () => display,
@@ -295,10 +301,28 @@ function resize() {
   if (xr()) return
   const w = innerWidth,
     h = innerHeight
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.55, Math.sqrt(3340000 / (w * h))))
+  const scale = (window.devicePixelRatio || 1) * video.selected.resolution / 100
+  renderer.setPixelRatio(Math.min(scale, renderer.capabilities.maxTextureSize / Math.max(w, h)))
   renderer.setSize(w, h, false)
+  el('pixels').textContent = renderer.domElement.width + ' × ' + renderer.domElement.height
   camera.aspect = w / h
   camera.updateProjectionMatrix()
+}
+function setVideo(key, value) {
+  video.choose(key, value)
+  el(key).value = String(value)
+  if (key === 'resolution') resize()
+}
+for (const [key, choices] of Object.entries(displayChoices)) {
+  const select = el(key)
+  for (const choice of choices) {
+    const option = document.createElement('option')
+    option.value = String(choice)
+    option.textContent = choice + (key === 'resolution' ? '%' : key === 'refresh' ? ' fps' : '')
+    select.append(option)
+  }
+  select.value = String(video.selected[key])
+  select.onchange = () => setVideo(key, choices[select.selectedIndex])
 }
 resize()
 window.addEventListener('resize', resize)
@@ -598,7 +622,9 @@ async function switchMode(key) {
     session.addEventListener('visibilitychange', () => {
       if (session.visibilityState !== 'visible' && phase === 'race') action('pause')
     })
+    video.prepare()
     await renderer.xr.setSession(session)
+    video.start(session)
     display = key
     settings.room = key === 'XR'
     tracking.begin()
@@ -639,6 +665,7 @@ for (const key of ['VR', 'XR'])
 updateModeUI()
 renderer.xr.addEventListener('sessionend', () => {
   entry.reset()
+  video.stop()
   if (walk.active) endWalk()
   display = 'Web'
   settings.room = false
@@ -906,6 +933,7 @@ function gameplay(frame, dt) {
   reflected.update(renderer, scene, rig, world, cars, race, settings, weather.wet, frameCount)
   cabin.reflect(
     renderer, scene, world.sky, settings.mirrors, vr ? tracking.pose : camera, vr ? tracking.height / 100 : 0,
+    !settings.reduceCaptures || frameCount % 2 === 1,
   )
   if (vr) {
     cabin.room(settings.room, settings.roomBody)
@@ -914,6 +942,10 @@ function gameplay(frame, dt) {
 }
 
 renderer.setAnimationLoop((now, frame) => {
+  if (xr() && (!frame || display === 'Web')) return
+  if (!xr() && !video.due(now)) return
+  video.sample(now, phase === 'race')
+  settings.reduceCaptures = xr() && video.busy
   const dt = last ? clamp((now - last) / 1000, 0, 0.066) : 0
   last = now
   time += dt
@@ -921,7 +953,6 @@ renderer.setAnimationLoop((now, frame) => {
   tracking.useBody = settings.bodyPose
   tracking.stickThrottle = settings.stickThrottle
   tracking.touchDrive = settings.touchDrive
-  if (xr() && (!frame || display === 'Web')) return
   if (pending) prepareCircuit()
   if (entry.active) {
     const seated = !xr() || seatViewsReady(frame, renderer.xr, tracking.base)

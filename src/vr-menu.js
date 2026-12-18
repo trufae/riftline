@@ -5,13 +5,14 @@ import { fleet } from './fleet.js'
 import { setupChoices, suggestedTires, surfaces, tires } from './setup.js'
 import { SEAT_MIN, SEAT_MAX } from './controls.js'
 import { clamp } from './track.js'
+import { displayChoices } from './display.js'
 
 const el = (id) => document.getElementById(id)
 const accent = '#ff682c',
   pale = '#f6f7fa',
   muted = '#b8c5d5'
 const modes = ['Web', 'VR', 'XR']
-const pages = ['Race', 'Settings', 'Driver', 'Setup']
+const pages = ['Race', 'Settings', 'Driver', 'Setup', 'Display']
 const W = 1200,
   H = 864
 const hit = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
@@ -173,7 +174,29 @@ export function vrMenu(api) {
     rect(266, knob - 19, 106, 38, drag ? '#54f1b3' : accent, null, 12)
     rect(295, knob - 3, 48, 6, '#182233', null, 3)
     zones.push({ id: 'seat', x: 40, y, w: 356, h, top, travel })
-    button(419, y, 741, page ? 108 : 112, 'Recenter seat', () => api.tracking.center(false), false, 39)
+    button(
+      419,
+      y,
+      page ? 741 : 490,
+      page ? 108 : 112,
+      'Recenter seat',
+      () => api.tracking.center(false),
+      false,
+      39,
+    )
+    if (!page)
+      button(
+        921,
+        y,
+        239,
+        112,
+        'Display',
+        () => {
+          page = 4
+        },
+        false,
+        38,
+      )
   }
   function moveSlider(y) {
     // Measure up from the bottom in panel metres. Canvas Y runs down.
@@ -220,6 +243,41 @@ export function vrMenu(api) {
     label(40, 677, selected.suspension.hint, 31)
     label(40, 722, 'Saved for ' + fleet[api.selection()].name, 26, muted)
   }
+  function displayPage() {
+    const { selected, stats, activeScale, rateStatus } = api.video
+    const next = activeScale !== selected.resolution
+    function row(key, y, title, note, unit = '') {
+      label(40, y, title, 30, muted)
+      label(1160, y, note, 29, pale, 'right', 745)
+      const options = displayChoices[key]
+      const span = 1132 / options.length
+      options.forEach((value, i) =>
+        button(
+          40 + i * span,
+          y + 30,
+          span - 12,
+          78,
+          value + unit,
+          () => api.setVideo(key, value),
+          selected[key] === value,
+          36,
+        ),
+      )
+    }
+    row(
+      'resolution',
+      247,
+      'RESOLUTION',
+      next
+        ? 'Now ' + activeScale + '% · Reenter VR or restart the app'
+        : 'Applied when the headset session starts',
+      '%',
+    )
+    row('refresh', 397, 'FRAME RATE TARGET', rateStatus || 'Limited by headset and scene complexity', ' fps')
+    row('detail', 547, 'EDGE DETAIL', 'Full keeps the edges sharpest')
+    rect(40, 679, 1120, 62, '#142935')
+    label(600, 710, stats || 'Measuring frame rate…', 30, '#78ebc6', 'center')
+  }
   function draw() {
     zones = []
     ctx.clearRect(0, 0, W, H)
@@ -238,7 +296,7 @@ export function vrMenu(api) {
     modeButtons(609, 28, 551, 80)
     if (!garage && page === 0) {
       seat(151, 249)
-      pages.slice(1).forEach((title, i) => {
+      pages.slice(1, 4).forEach((title, i) => {
         button(
           419 + 251 * i,
           291,
@@ -311,9 +369,9 @@ export function vrMenu(api) {
     } else {
       pages.forEach((title, i) =>
         button(
-          40 + i * 283,
+          40 + i * 226,
           129,
-          271,
+          216,
           75,
           !garage && i === 0 ? 'Pit menu' : title,
           () => {
@@ -422,6 +480,8 @@ export function vrMenu(api) {
             84,
           )
         })
+      } else if (page === 4) {
+        displayPage()
       } else if (page === 3) {
         setupPage()
       } else {
@@ -543,7 +603,8 @@ export function vrMenu(api) {
         api.loading() +
         api.tracking.height +
         !!g.controller +
-        gripOnly
+        gripOnly +
+        (page === 4 ? api.video.stats + api.video.rateStatus : '')
       if (info !== status) {
         status = info
         positionPanel()
