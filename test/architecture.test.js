@@ -2,10 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, MeshLambertMaterial, NoColorSpace, SRGBColorSpace, Texture, TextureLoader } from 'three'
 import { chaletRoof, clayTiles, facadeBlock } from '../src/architecture.js'
-import { bake } from '../src/mesh.js'
+import { bake, box, rod, V } from '../src/mesh.js'
 import { harborGlass } from '../src/harbor-windows.js'
 import { casement, chaletGlass } from '../src/chalet.js'
 import { roadside } from '../src/roadside.js'
+import { grain, roughWood } from '../src/scenery.js'
 
 test('both chalet slopes share one tile batch with the height map running uphill', (t) => {
   t.mock.method(TextureLoader.prototype, 'load', (url) => {
@@ -88,4 +89,22 @@ test('chalet panes keep the four room images separate when baked into one draw',
   for (let i = 0; i < uv.count; i++) {
     assert.equal(Math.floor(uv.getY(i) * 2) * 2 + Math.floor(uv.getX(i) * 2), Math.floor(i / 4))
   }
+})
+
+test('wood normal and colour maps run along the rails without mutating other box UVs', (t) => {
+  t.mock.method(TextureLoader.prototype, 'load', () => new Texture())
+  const wood = roughWood()
+  assert.equal(wood.map.colorSpace, SRGBColorSpace)
+  assert.equal(wood.normalMap.colorSpace, NoColorSpace)
+  const root = new Group()
+  const ref = box(null, wood, 0, 0, 0, 1, 1, 1).geometry.attributes.uv
+  const original = ref.array.slice()
+  grain(box(root, wood, 0, 0, 0, 0.19, 1.2, 0.19), 0.25, 1.07, 0.36)
+  const rail = grain(rod(root, wood, V(), V(4, 0, 0), 0.086), 1, 2.44, 0.53)
+  assert.deepEqual(ref.array, original)
+  const v = rail.geometry.attributes.uv
+  assert.ok(Math.abs(v.getY(0) - v.getY(9)) > 2)
+  bake(root, true)
+  assert.equal(root.children.length, 1)
+  assert.ok(root.children[0].castShadow)
 })

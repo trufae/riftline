@@ -134,6 +134,23 @@ export function geometry(pos, uv, index, colors) {
 // Bake static groups by material. Flat paints share vertex colour buffers.
 const bakedLit = new T.MeshLambertMaterial({ vertexColors: true })
 const bakedFlat = new T.MeshBasicMaterial({ vertexColors: true })
+// Subtle grain on painted scenery. Reuse the plaster already loaded for
+// roadside buildings. Project in metres so large walls don't stretch it.
+export function sceneryPaint() {
+  const paint = new T.MeshLambertMaterial({ vertexColors: true, map: photo('white_plaster_02_diff') })
+  paint.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <uv_vertex>',
+      `#include <uv_vertex>
+      vMapUv = vec2(position.x + position.z*.71, position.y + position.z*.83) * .53;`,
+    )
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      'diffuseColor.rgb *= clamp(.71 + texture2D(map,vMapUv).g * 1.18, .63, 1.22);',
+    )
+  }
+  return paint
+}
 // Cached paints, cube geometry and photographs also belong to the live scene.
 export function disposeScenery(root) {
   const shared = new Set([bakedLit, bakedFlat, ...paints.values()])
@@ -150,7 +167,7 @@ export function disposeScenery(root) {
   for (const resource of release) resource.dispose()
 }
 
-export function bake(root, shadows = false) {
+export function bake(root, shadows = false, finish = bakedLit) {
   const buckets = new Map()
   root.updateWorldMatrix(true, true)
   const inv = root.matrixWorld.clone().invert()
@@ -164,7 +181,7 @@ export function bake(root, shadows = false) {
       !src.envMap &&
       src.side === T.FrontSide &&
       (src.isMeshLambertMaterial || src.isMeshBasicMaterial)
-    const m = tint ? (src.isMeshLambertMaterial ? bakedLit : bakedFlat) : src
+    const m = tint ? (src.isMeshLambertMaterial ? finish : bakedFlat) : src
     const g = o.geometry.clone()
     g.applyMatrix4(new T.Matrix4().multiplyMatrices(inv, o.matrixWorld))
     if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i))

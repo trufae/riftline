@@ -15,12 +15,13 @@ import {
   photo,
   bake,
   disposeScenery,
+  sceneryPaint,
 } from './mesh.js'
 import { clayTiles, frontage, skyline, village } from './architecture.js'
 import { harborGlass } from './harbor-windows.js'
 import { chaletGlass } from './chalet.js'
 import { conifers } from './conifers.js'
-import { details, harbor, meadow } from './scenery.js'
+import { details, harbor, meadow, roughWood } from './scenery.js'
 import { daylight, snowfall } from './light.js'
 import { reflective } from './reflection.js'
 import { festival } from './festival.js'
@@ -381,6 +382,8 @@ function* scenery(scene, track, halos, rock, sky) {
   const plaster = photo('white_plaster_02_diff')
   const tiles = track.id === 2 ? photo('clay_roof_tiles_diff') : null
   const materials = {
+    finish: sceneryPaint(),
+    wood: track.id === 0 ? roughWood() : null,
     rooms: track.id === 0 ? chaletGlass(sky) : null,
     windows: track.id === 1 ? harborGlass(photo('harbor_offices')) : city || town ? frontage(city) : null,
     alternate: !track.stunt && (city || town) ? facade(city, rng) : null,
@@ -490,7 +493,7 @@ function* scenery(scene, track, halos, rock, sky) {
       }
     }
     halos.collect(part)
-    bake(part, true)
+    bake(part, true, materials.finish)
     tree.flush(part)
     if (!track.loop || start > track.loop.end || end < track.loop.start)
       grass?.plant(part, track, start, end)
@@ -512,8 +515,8 @@ function* scenery(scene, track, halos, rock, sky) {
         p.bank
     }
   halos.collect(gate)
-  bake(gate, true)
-  const animate = track.stunt ? yield* festival(scene, track, chunks, tree, halos, rock) : null
+  bake(gate, true, materials.finish)
+  const animate = track.stunt ? yield* festival(scene, track, chunks, tree, halos, rock, materials.finish) : null
   const roadsideProps = yield* roadside(scene, track, materials, tree)
   return { chunks, animate, roadsideProps, tree, grass }
 }

@@ -115,9 +115,9 @@ export function* roadside(root, track, materials, tree) {
       }
     }
     g.remove(front)
-    bake(g, true)
+    bake(g, true, materials.finish)
     if (treeHeight) tree.falling(front, treeHeight)
-    else bake(front, true)
+    else bake(front, true, materials.finish)
     g.add(front)
     objects.push({ b, g, front, tint, pos: V(p.x, p.y, p.z), fall: 0 })
     yield

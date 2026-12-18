@@ -12,6 +12,7 @@ The panoramas and material maps listed in the next two tables are [CC0 assets fr
 | [Asphalt 02](https://polyhaven.com/a/asphalt_02), [Leather White](https://polyhaven.com/a/leather_white), [White Plaster 02](https://polyhaven.com/a/white_plaster_02) | Rob Tuytel |
 | [Grass Ground](https://polyhaven.com/a/grass_ground) | Charlotte Baglioni |
 | [Rock Face](https://polyhaven.com/a/rock_face) | Greg Zaal and Dario Barresi |
+| [Rough Wood](https://polyhaven.com/a/rough_wood) (color and normal) | Rob Tuytel |
 | [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004) | Dario Barresi and Charlotte Baglioni |
 | [Clay Roof Tiles](https://polyhaven.com/a/clay_roof_tiles) (color and displacement) | Amal Kumar |
 

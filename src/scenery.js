@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { box, cyl, geometry, glow, group, mesh, plane, rod, V } from './mesh.js'
+import { box, cyl, geometry, glow, group, mesh, photo, plane, rod, V } from './mesh.js'
 import { random, shoulder } from './track.js'
 import { chaletRoof } from './architecture.js'
 import { casement } from './chalet.js'
@@ -101,7 +101,28 @@ function festa(g, width) {
   }
 }
 
-function chalet(g, winter, tall, { roof, rooms }, seed) {
+export function roughWood() {
+  return new T.MeshLambertMaterial({
+    map: photo('rough_wood_diff'),
+    normalMap: photo('rough_wood_nor_gl', false),
+    normalScale: new T.Vector2(.72,.72),
+    color: new T.Color(1.33,.89,.58),
+  })
+}
+
+// V follows the timber's long axis. Vary the cut along each section,
+// keeping colour and relief locked to the same grain.
+export function grain(part, across, along, offset, horizontal = false) {
+  if (part.geometry instanceof T.BoxGeometry) part.geometry = part.geometry.clone()
+  const uv = part.geometry.attributes.uv
+  for (let i = 0; i < uv.count; i++) {
+    const u = uv.getX(i), v = uv.getY(i)
+    uv.setXY(i, (horizontal ? v : u) * across + offset, (horizontal ? u : v) * along + offset * .43)
+  }
+  return part
+}
+
+function chalet(g, winter, tall, { roof, rooms, wood }, seed) {
   const timber = winter ? 0x9d3326 : 0x68412a
   const trim = winter ? 0xfff6df : 0x442f29
   const eave = tall ? 5.95 : 3.65
@@ -120,7 +141,8 @@ function chalet(g, winter, tall, { roof, rooms }, seed) {
     box(wall, trim, x, y, 0.23, 0.085, 1.4, 0.09)
     box(wall, trim, x, y - 0.8, 0.24, 2, 0.16, 0.37)
   }
-  box(g, timber, 0, eave / 2 - 0.4, 0, 7.8, eave + 0.8, 5.6)
+  const siding = box(g, wood || timber, 0, eave / 2 - 0.4, 0, 7.8, eave + 0.8, 5.6)
+  if (wood) grain(siding, eave*1.14, 3.2, pick(), true)
   // Siding, stone base and recessed loft under the overhanging pitched roof.
   box(g, winter ? 0xb7af9c : 0xede2bc, 0, 0.47, 0, 7.92, 1.8, 5.73)
   for (let i = -10; i <= 10; i++) {
@@ -177,17 +199,21 @@ function chalet(g, winter, tall, { roof, rooms }, seed) {
   box(g, 0x363539, -2.4, eave + 2.69, -0.9, 0.92, 0.26, 0.9)
 }
 
-function fence(track, start, end, side, anchor) {
+function fence(track, start, end, side, anchor, wood) {
   let prev
   for (let s = start; s <= end; s += 4) {
     // Follow the outer edge of the run-off, clear of breakable trees.
     const inset = track.width + shoulder(track, s, side) + 1.8
     const g = anchor(s, inset)
     const h = 1.1 + 0.07 * Math.cos(s * 0.43)
-    box(g, 0x604635, 0, h / 2 - 0.16, 0, 0.17, h + 0.39, 0.19)
+    const post = box(g, wood, 0, h / 2 - 0.16, 0, 0.17, h + 0.39, 0.19)
+    grain(post, .26, (h+.39)*.84, (s*.19)%1)
     if (prev) {
-      for (const y of [0.44, 0.92])
-        rod(g.parent, 0x9b7450, prev.position.clone().add(V(0,y,0)), g.position.clone().add(V(0,y,0)), 0.086, 6)
+      for (const y of [0.44, 0.92]) {
+        const rail = rod(g.parent, wood, prev.position.clone().add(V(0,y,0)), g.position.clone().add(V(0,y,0)), 0.086, 8)
+        grain(rail, 1, rail.geometry.parameters.height*.61, (s*.27+y)%1)
+        cyl(g, 0x463d34, -side*.092, y, 0, .027, .027, .023, 6).rotation.z = Math.PI/2
+      }
     }
     prev = g
   }
@@ -351,7 +377,7 @@ export function details(track, start, end, side, anchor, stone, materials) {
       }
     }
     if (!winter && (start % 336 === 0 || track.gravel.some(([a,b]) => a < end && b > start)))
-      fence(track, start, end, side, anchor)
+      fence(track, start, end, side, anchor, materials.wood)
     if (winter) {
       for (let d = start + 7; d < end; d += 16) {
         if (!near(d)) continue

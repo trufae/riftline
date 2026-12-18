@@ -430,7 +430,7 @@ function forest(g, rng, tree, stone) {
   }
 }
 
-export function* festival(root, track, chunks, tree, halos, stone) {
+export function* festival(root, track, chunks, tree, halos, stone, finish) {
   const rng = random(track.seed * 41),
     w = track.width
   const cyber = track.id === 3,
@@ -511,7 +511,7 @@ export function* festival(root, track, chunks, tree, halos, stone) {
       }
     }
     halos.collect(props)
-    bake(props, true)
+    bake(props, true, finish)
     tree.flush(part)
     yield
   }
