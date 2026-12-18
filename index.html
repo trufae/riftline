@@ -99,6 +99,12 @@
         <button id="prev" aria-label="Previous car">‹</button>
         <img id="carPhoto" alt="" hidden />
         <div><strong id="model"></strong><small id="spec"></small></div>
+        <button id="tune" aria-label="Car setup">
+          <svg viewBox="0 0 24 24">
+            <path d="M5 3h8v4H5zm2 4v3l-2 2 5 2-5 2 5 2-2 2v1M17 3v8l-1 1v6h3v-6l-1-1V3m-2 18h3" />
+          </svg>
+          Setup
+        </button>
         <label class="paintChip" title="Custom paint">
           <input type="color" id="paint" aria-label="Car color" />
           Paint
@@ -165,6 +171,16 @@
     <dialog id="settings">
       <button class="dismiss" aria-label="Close settings">×</button>
       <h2>Settings</h2>
+      <section id="carSetup">
+        <div class="setupHeader"><strong id="setupCar"></strong><span id="setupWeather"></span></div>
+        <h3 id="tireTitle">Tires</h3>
+        <div class="choices" id="tires" role="group" aria-labelledby="tireTitle"></div>
+        <p id="tiresHint" aria-live="polite"></p>
+        <div id="gripLevels" aria-label="Tire grip by surface"></div>
+        <h3 id="suspensionTitle">Suspension</h3>
+        <div class="choices" id="suspension" role="group" aria-labelledby="suspensionTitle"></div>
+        <p id="suspensionHint" aria-live="polite"></p>
+      </section>
       <h3>Car paint</h3>
       <section id="paintTools">
         <label class="paintChip"

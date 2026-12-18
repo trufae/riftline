@@ -694,6 +694,9 @@ footer label {
   }
 }
 @media (max-width: 660px) and (orientation: portrait) {
+  .event {
+    top: 12%;
+  }
   #tracks {
     width: auto;
     bottom: 22.3vh;
@@ -995,4 +998,111 @@ footer label {
 @media (prefers-reduced-motion: reduce) {
   #circuitWipe { display: none }
   .switching h1, .switching .chosen::after { animation: none }
+}
+
+.carname #tune {
+  width: 52px;
+  height: 46px;
+  font: 700 11px Barlow, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  flex-direction: column;
+  gap: 3px;
+  color: #ff9165;
+  background: #ff5a201a;
+  border: 1px solid #ff794666;
+}
+.carname #tune:hover {
+  background: #ff5a2038;
+}
+#carSetup {
+  margin-top: 16px;
+  border-block: 1px solid #ffffff24;
+  padding: 14px 0;
+}
+.setupHeader,
+.choices,
+#gripLevels {
+  display: flex;
+  gap: 8px;
+}
+.setupHeader {
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+#setupWeather {
+  color: #78ebc6;
+  font-size: 15px;
+}
+#carSetup h3 {
+  margin: 18px 0 9px;
+}
+#carSetup p {
+  margin: 8px 0;
+  font-size: 15px;
+}
+.choices button {
+  flex: 1;
+  border-radius: 7px;
+  border: 1px solid #46515e;
+  min-height: 44px;
+  font-weight: 700;
+}
+.choices button[aria-pressed='true'] {
+  background: #48281e;
+  border-color: var(--accent);
+  color: #ff9369;
+}
+#gripLevels label {
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  font-size: 13px;
+  color: #b7c8d6;
+}
+#gripLevels meter {
+  width: 100%;
+  height: 14px;
+}
+#gripLevels meter::-webkit-meter-bar {
+  background: #36444f;
+  border: none;
+}
+#gripLevels meter::-webkit-meter-optimum-value {
+  background: #70dcbb;
+}
+@media (max-width: 760px), (max-height: 600px) {
+  .carname #tune {
+    width: 42px;
+    height: 35px;
+    font-size: 9px;
+    gap: 1px;
+  }
+  #tune svg {
+    height: 17px;
+  }
+  .carname div {
+    min-width: 0;
+  }
+}
+@media (max-width: 480px) {
+  .carname {
+    left: var(--pad);
+    justify-content: space-between;
+  }
+  .carname button {
+    flex-shrink: 0;
+    width: 25px;
+  }
+  .carname small {
+    display: none;
+  }
+  #settings {
+    padding: 18px;
+  }
+  .choices {
+    gap: 4px;
+    font-size: 14px;
+  }
 }

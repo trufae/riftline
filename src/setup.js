@@ -85,3 +85,10 @@ export const suspensions = [
     hint: 'Flatter turns. Less grip on bumps and hard landings.',
   },
 ]
+
+export const setupChoices = { tires, suspension: suspensions }
+export const surfaces = { dry: 'Dry', wet: 'Rain', snow: 'Snow', ice: 'Ice' }
+
+export function suggestedTires({ wet, snow, ice }) {
+  return tires.reduce((best, t) => (tireGrip(t, wet, snow, ice) > tireGrip(best, wet, snow, ice) ? t : best))
+}

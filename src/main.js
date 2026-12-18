@@ -12,6 +12,8 @@ import { group } from './mesh.js'
 import { headlamps, circuitSky } from './light.js'
 import { reflections } from './reflection.js'
 import { fleet } from './fleet.js'
+import { carSetup } from './tuning.js'
+import { suggestedTires } from './setup.js'
 import { Pedals } from './pedals.js'
 import { effects, rush } from './effects.js'
 import { standalone } from './platform.js'
@@ -91,6 +93,12 @@ for (const [i, hex] of paintColors.entries()) {
 }
 el('factory').onclick = () => applyPaint(null)
 el('paint').oninput = el('pitPaint').oninput = (e) => applyPaint(e.target.value)
+const setup = carSetup((selected) => {
+  if (phase !== 'garage') {
+    Object.assign(race.player, selected)
+    race.nextAdvice = 0
+  }
+})
 function chooseCar(index) {
   showroom.root.visible = false
   showroom.damage.update([])
@@ -107,6 +115,7 @@ function chooseCar(index) {
   } catch {}
   applyPaint(saved, false)
   const info = fleet[selection]
+  setup.load(info)
   orbit = Math.PI - 1.41
   const photo = el('carPhoto')
   photo.hidden = !info.photo
@@ -166,8 +175,10 @@ for (const option of document.querySelectorAll('#visuals input, #stickThrottle, 
   }
 }
 el('trace').disabled = !settings.reflections
-el('options').onclick = el('pitSettings').onclick = () => {
+el('tune').onclick = el('options').onclick = el('pitSettings').onclick = () => {
   if (phase === 'race') action('pause')
+  const weather = setupWeather()
+  el('setupWeather').textContent = weather.label + ' · Try ' + suggestedTires(weather).name
   el('automatic').checked = el('gearing').value === 'Automatic'
   el('settings').showModal()
   el('settings').scrollTop = 0
@@ -184,6 +195,7 @@ el('period').onchange = () => {
 }
 const weatherAt = (t) =>
   climate(phase === 'garage' ? el('weather').value : mode, t, track.id, el('period').value)
+const setupWeather = () => weatherAt(phase === 'garage' ? 0 : Math.max(0, race.time))
 const opponents = new Map()
 let cars = []
 const tracks = courses.map((_, i) => new Track(i))
@@ -446,6 +458,9 @@ function enterCockpit(inVR) {
   ghost.hide()
   mode = el('weather').value
   race = new Race(track, el('gearing').value === 'Automatic', selection, el('difficulty').value, solo())
+  Object.assign(race.player, setup.selected)
+  const startingTires = suggestedTires(weatherAt(0))
+  for (const other of race.cars) if (other !== race.player) other.tires = startingTires
   const recordType = race.trial ? 'riftline-trial-v1-' + mode : 'riftline-best'
   race.recordKey = [recordType, track.id, selection, race.difficulty].join('-')
   try {
