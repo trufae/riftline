@@ -139,7 +139,7 @@ Tan sections of the map mark dirt on Alpine Crest and Frostwood Run. Loose grave
 
 The Vector and Vela drive all four wheels. The other cars drive the rear wheels. Each uses its own weight distribution, center of gravity, tire radius, wheelbase, aerodynamic drag and downforce. The brakes shift effort toward the loaded axle. Acceleration and braking share grip with steering, so easing off the pedals can help you turn. Mass and yaw inertia also affect how far a hit pushes or spins the car. These settings are tuned for gameplay.
 
-**Crash damage.** Impacts dent the metal and scrape the paint where you hit. A hard blow can crack the windshield, rear glass or either side window in several places. Pause and choose **Walk** to check the car where it stopped. Recovery keeps the damage. Changing cars or starting a new race repairs it.
+**Crash damage.** Bumpers absorb light knocks. Stronger impacts dent the metal and scrape the paint where you hit. A hard blow can reduce engine power and crack the windshield, rear glass or either side window in several places. Pause and choose **Walk** to check the car where it stopped. Recovery keeps the damage. Changing cars or starting a new race repairs it.
 
 **Drifting.** Turn into a bend and tap the handbrake (**A** on Touch or **Space** on desktop). Release it, keep some throttle on and steer gently against the slide. More throttle holds a wider angle. Lift and unwind the steering to regain grip. On dry asphalt, smoke trails the slipping wheels. Check the mirrors to see it from the cockpit.
 

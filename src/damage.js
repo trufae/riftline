@@ -96,15 +96,15 @@ function drawDamage(map, dents) {
       c.beginPath()
       c.rect(3, 3, width - 6, row - 6)
       c.clip()
-      c.globalAlpha = Math.min(1, 0.51 + 1.7 * depth)
+      c.globalAlpha = Math.min(1, 0.16 + 3 * depth)
       draw()
       c.restore()
     }
-    strip(n, () => {
+    if (depth > 0.1) strip(n, () => {
       const x = width * (0.5 + at * 0.34 + (rng() - 0.5) * 0.09)
       const y = row * (0.28 + rng() * 0.47)
       scratches(c, rng, x, y, 80 + 143 * depth, 16, true)
-      if (depth > 0.12) fracture(c, rng, x, y, 43 + 121 * depth)
+      if (depth > 0.2) fracture(c, rng, x, y, 43 + 121 * depth)
       // Satellite chips spread away from the contact, across the pane.
       for (let j = 0; j < Math.floor(depth * 4); j++) {
         const u = x + (x > width / 2 ? -1 : 1) * (133 + j * 108 + rng() * 58)

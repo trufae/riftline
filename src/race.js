@@ -320,14 +320,19 @@ export class Car {
     this.impactX = clamp(x, -halfWidth, halfWidth)
     this.impactZ = clamp(z, -halfLength, halfLength)
     this.impactSide = Math.sign(x)
-    this.damage = clamp(this.damage + Math.max(0, dv - 3) * 0.008 * this.damageRate, 0, 1)
     this.hit = Math.max(this.hit, Math.min(1, dv * 0.075))
-    if (dv <= 2) return
+    // Bumpers absorb the first 4 m/s of velocity change. Scale with the
+    // remaining impact energy, softening to linear for high-speed crashes.
+    const excess = dv - 4
+    if (excess <= 0) return
+    const severity = excess * Math.min(1, excess / 24) * this.damageRate
+    this.damage = Math.min(1, this.damage + severity * 0.004)
     const across = this.impactX / halfWidth, along = this.impactZ / halfLength
     const mark = (panel, at) => {
       const prev = this.dents.find((d) => d.panel === panel && Math.abs(d.at - at) < 0.42)
-      if (prev?.depth === 1) return
-      const depth = Math.min(1, (prev?.depth ?? 0) + (dv - 2) * 0.026 * this.damageRate)
+      const old = prev?.depth ?? 0
+      const depth = Math.min(1, old + (1 - old) * severity * 0.016)
+      if (depth === old) return
       const dent = { panel, at: prev?.at ?? at, depth }
       this.dents = prev ? this.dents.map((d) => d === prev ? dent : d) : [...this.dents, dent]
     }

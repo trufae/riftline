@@ -5,6 +5,23 @@ import { Race, STEP, idle } from '../src/race.js'
 import { Track, strike } from '../src/track.js'
 import { bodyDamage, windowUV } from '../src/damage.js'
 
+test('bumper taps still give feedback and only hard impacts crumple the car', () => {
+  const c = new Race(new Track(0)).player
+  for (let i = 0; i < 30; i++) c.impact(4, 0, -2)
+  assert.ok(c.hit > 0)
+  assert.equal(c.damage, 0)
+  assert.deepEqual(c.dents, [])
+  c.impact(12, 0, -2)
+  const shallow = c.dents[0].depth
+  assert.ok(shallow > 0 && shallow < 0.05)
+  assert.ok(c.damage > 0 && c.damage < 0.02)
+  c.impact(12, 0, -2)
+  assert.ok(c.dents[0].depth > shallow && c.dents[0].depth < 2 * shallow)
+  c.impact(32, 0, -2)
+  assert.ok(c.dents[0].depth > 0.4 && c.dents[0].depth < 0.6)
+  assert.ok(c.damage > 0.1 && c.damage < 0.2)
+})
+
 test('rear-ending a rival dents opposite ends, recovery keeps the damage and a new grid clears it', () => {
   const track = new Track(1)
   const race = new Race(track)
@@ -76,7 +93,8 @@ test('corner damage spreads to an adjacent door, deepens locally and stays bound
 })
 
 test('paint buckles only near the contact and all four glass textures use separate strips', (t) => {
-  const ctx = new Proxy({}, { get: (o, k) => o[k] ?? (() => {}) })
+  let chips = 0
+  const ctx = new Proxy({ fillRect: () => chips++ }, { get: (o, k) => o[k] ?? (() => {}) })
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) }
   t.after(() => delete globalThis.document)
   const body = new Group(),
@@ -95,7 +113,10 @@ test('paint buckles only near the contact and all four glass textures use separa
   const p = geo.attributes.position,
     original = p.array.slice()
   const dents = [{ panel: 'left', at: 0, depth: 0.7 }]
+  damage.update([{ ...dents[0], depth: 0.15 }])
+  assert.equal(chips, 0)
   damage.update(dents)
+  assert.ok(chips > 0)
   assert.equal(damage.cracks.visible, true)
   assert.ok(p.array.some((v, i) => original[i] === -1 && i % 3 === 0 && v > -0.95))
   for (let i = 0; i < p.count; i++) if (original[3 * i] === 1) assert.equal(p.getX(i), 1)
