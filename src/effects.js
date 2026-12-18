@@ -313,10 +313,10 @@ export function illuminate(road, track) {
           float tread=1.-smoothstep(.06,.32,abs(lane-.86));
           float dirtLine=1.-smoothstep(.13,.5,abs(lane-.86));
           earthMask=smoothstep(.04,.96,soil+(grain.r-.21)*1.3+shoulder*.18);
-          vec3 terra=grain*vec3(1.05,.86,.75)*(.74+variation*1.26);
+          vec3 terra=grain*vec3(1.08,1.02,.96)*(.81+variation*1.16);
           float bed=texture2D(grooves,vec2(across,along*.5)/4.16).r-.5;
           relief=mix(relief,bed*.067,earthMask);
-          terra*=1.+.24*bed;
+          terra*=1.+.32*bed;
           terra*=1.-dirtLine*.28-tread*.17;
           diffuseColor.rgb=mix(diffuseColor.rgb,terra,earthMask);
           packedTread=mix(packedTread,tread,earthMask);
@@ -329,7 +329,7 @@ export function illuminate(road, track) {
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
            roughnessFactor*=1.+(.68*chips*detail-.12*packedTread)*(1.-frost);
-           roughnessFactor=mix(roughnessFactor,roughness*(1.-.19*packedTread),earthMask*(1.-frost));`,
+           roughnessFactor=mix(roughnessFactor,roughness*(1.-.12*packedTread),earthMask*(1.-frost));`,
         )
         .replace(
           '#include <normal_fragment_maps>',

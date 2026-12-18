@@ -98,21 +98,61 @@ function festa(g, width) {
   }
 }
 
-function chalet(g, winter) {
-  const timber = 0x633f2e
-  box(g, timber, 0, 1.45, 0, 7.8, 4.5, 5.6)
-  for (const side of [-1, 1]) {
-    box(g, 0x482d25, side * 3.74, 1.81, 2.83, 0.28, 3.8, 0.31)
-    box(g, glow(0xffbd66), side * 2.1, 1.9, 2.82, 1.57, 1.39, 0.09)
-    box(g, timber, side * 2.1, 1.9, 2.9, 1.62, 0.082, 0.1)
-    box(g, timber, side * 2.1, 1.9, 2.9, 0.085, 1.42, 0.1)
-    box(g, 0x482d25, side * 2.1, 1.13, 2.92, 1.87, 0.17, 0.37)
-    const roof = box(g, winter ? 0xd9e8f4 : 0x823e2b, 0, 4.08, side * 1.77, 9.1, 0.45, 4.05)
-    roof.rotation.x = side * 0.49
+function chalet(g, winter, tall) {
+  const timber = winter ? 0x9d3326 : 0x68412a
+  const trim = winter ? 0xfff6df : 0x442f29
+  const eave = tall ? 5.95 : 3.65
+  box(g, timber, 0, eave / 2 - 0.4, 0, 7.8, eave + 0.8, 5.6)
+  // Siding, stone base and recessed loft under the overhanging pitched roof.
+  box(g, winter ? 0xb7af9c : 0xede2bc, 0, 0.47, 0, 7.92, 1.8, 5.73)
+  for (let i = -10; i <= 10; i++) {
+    if (winter) box(g, 0x72241a, i * 0.37, eave / 2, 0, 0.043, eave, 5.69)
+    else box(g, 0x492c1b, 0, 1.42 + (i + 10) * (eave - 1.42) / 20, 0, 7.87, 0.026, 5.67)
   }
-  box(g, 0x392c28, 0, 1.2, 2.86, 1.49, 2.64, 0.18)
-  box(g, 0x635754, -2.4, 5.2, -0.9, 0.73, 2.35, 0.71)
-  box(g, 0x363539, -2.4, 6.37, -0.9, 0.92, 0.26, 0.9)
+  for (const s of [-1, 1]) {
+    const end = group(g, 0, eave, s * 2.8)
+    end.rotation.y = s === 1 ? 0 : Math.PI
+    mesh(end, geometry([-3.9,0,0, 3.9,0,0, 0,2.4,0], [0,0,1,0,0.5,1], [0,1,2]), timber)
+    box(end, trim, 0, 0.69, 0.04, 1.22, 1.1, 0.12)
+    box(end, 0x343338, 0, 0.69, 0.115, 0.98, 0.87, 0.04)
+    const roof = box(g, winter ? 0xe9f3ff : 0x8e4632, s * 2.24, eave + 1.08, 0, 5.48, 0.34, 7.3)
+    roof.rotation.z = -s * 0.55
+    box(g, trim, s * 2.24, eave + 1.02, 3.65, 5.48, 0.24, 0.21).rotation.z = roof.rotation.z
+    box(g, trim, s * 3.82, eave / 2, 0, 0.25, eave + 0.22, 5.89)
+    for (const y of tall ? [1.84, 4.52] : [1.84]) {
+      const x = s * 2.22
+      box(g, trim, x, y, 2.88, 1.84, 1.68, 0.16)
+      box(g, glow(winter ? 0xffcf78 : 0x664a32), x, y, 2.97, 1.53, 1.4, 0.08)
+      box(g, trim, x, y, 3.03, 1.58, 0.085, 0.09)
+      box(g, trim, x, y, 3.03, 0.085, 1.4, 0.09)
+      box(g, trim, x, y - 0.8, 3.04, 2, 0.16, 0.37)
+    }
+  }
+  if (tall) {
+    box(g, trim, 0, 3.1, 3.36, 8.3, 0.18, 1.29)
+    box(g, timber, 0, 4.1, 3.91, 8.3, 0.15, 0.17)
+    for (let j = -11; j <= 11; j++) box(g, timber, j * 0.36, 3.6, 3.91, 0.16, 1, 0.13)
+  }
+  box(g, trim, 0, 1.2, 2.95, 1.63, 2.75, 0.18)
+  box(g, 0x392c28, 0, 1.2, 3.06, 1.35, 2.5, 0.12)
+  box(g, 0x635754, -2.4, eave + 1.18, -0.9, 0.73, 2.95, 0.71)
+  box(g, 0x363539, -2.4, eave + 2.69, -0.9, 0.92, 0.26, 0.9)
+}
+
+function fence(track, start, end, side, anchor) {
+  let prev
+  for (let s = start; s <= end; s += 4) {
+    // Follow the outer edge of the run-off, clear of breakable trees.
+    const inset = track.width + shoulder(track, s, side) + 1.8
+    const g = anchor(s, inset)
+    const h = 1.1 + 0.07 * Math.cos(s * 0.43)
+    box(g, 0x604635, 0, h / 2 - 0.16, 0, 0.17, h + 0.39, 0.19)
+    if (prev) {
+      for (const y of [0.44, 0.92])
+        rod(g.parent, 0x9b7450, prev.position.clone().add(V(0,y,0)), g.position.clone().add(V(0,y,0)), 0.086, 6)
+    }
+    prev = g
+  }
 }
 
 function beacon(g, hue) {
@@ -252,11 +292,22 @@ export function details(track, start, end, side, anchor, stone) {
         rock.rotation.y = rng() * Math.PI * 2
       }
     }
+    const winter = track.id === 4
+    if (!winter && (start % 336 === 0 || track.gravel.some(([a,b]) => a < end && b > start)))
+      fence(track, start, end, side, anchor)
+    if (winter) {
+      for (let d = start + 7; d < end; d += 16) {
+        if (!near(d)) continue
+        const pole = anchor(d, w + 0.85)
+        cyl(pole, 0xda341d, 0, 1.04, 0, 0.037, 0.055, 2.4, 6)
+        cyl(pole, 0xfffce5, 0, 1.94, 0, 0.046, 0.05, 0.24, 6)
+      }
+    }
     const s = start + (side > 0 ? 93 : 18)
-    if (s < end && start % 336 === 0 && near(s)) {
-      const g = anchor(s, w + 6.6, -0.2)
-      g.rotateY((-side * Math.PI) / 2)
-      chalet(g, track.id === 4)
+    if (s < end && (start % 224 === 0 || winter && side < 0) && near(s)) {
+      const g = anchor(s, w + 8.2, -0.23)
+      g.rotateY(-side * 1.08)
+      chalet(g, winter, (start % 448 === 0) === (side > 0))
     }
   } else if (track.id === 1 && side === 1 && start % 560 === 0 && end - start > 70) {
     crane(anchor(start + 24, w + 26))

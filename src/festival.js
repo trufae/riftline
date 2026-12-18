@@ -344,7 +344,8 @@ export function* festival(root, track, chunks, tree, halos, stone) {
       for (const sign of [-1, 1]) {
         const dist = (clear ? 52 : w + 3) + rng() * 5
         if (woods) {
-          for (let k = 0; k < 4; k++) {
+          const clearing = Math.abs(i * 8 - (sign > 0 ? 93 : 18)) < 12
+          for (let k = clearing ? 2 : 0; k < 4; k++) {
             const g = anchor(s + rng() * 8, sign * (dist + k * 6), -1.6)
             forest(g, rng, tree, stone)
           }

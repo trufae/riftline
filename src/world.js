@@ -40,6 +40,7 @@ function ribbon(parent, track, mat, left, right, period = 4, repeat = 1, step = 
       colors.push(tint, tint, tint)
     }
     const a = pos.length / 3 - 4
+    if (railSide && mat.userData.bank && i * track.step > track.loop.start && i * track.step < track.loop.end) continue
     if (mat.userData.roadMark && dirtAt(track, (i - 0.5) * track.step) > 0.32) continue
     if (a >= 0 && (!railSide || !shoulder(track, (i - 0.5) * track.step, railSide)))
       indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
@@ -167,6 +168,7 @@ function* pavement(parent, track) {
     vertexColors: true,
   })
   if (cyber) stone.map = photo('blue_metal_plate_diff')
+  if (uid === 0) soil.color.setRGB(1.05, 1.48, 0.81)
   if (uid === 2) soil.color.setHex(0xe6c79c)
   if (candy) {
     soil.map = null
@@ -196,6 +198,18 @@ function* pavement(parent, track) {
       ribbon(parent, track, stone, [sign * (w + 0.08), -0.57], [sign * (w + 0.08), 0.018], 4, 0.31)
       const ground = ribbon(parent, track, soil, [sign * (w - 0.26), -0.1], [sign * (w + 38), -1.6], 6, 6)
       yield
+      if (woods) {
+        soil.userData.bank = true
+        // Scalloped plough banks use the same snow/earth transition as the ground.
+        const ridge = (i) => {
+          const s = i * track.step
+          const gap = shoulder(track, s, sign)
+          const h = gap ? -0.36 : 1.18 + 0.28 * Math.sin(s * 0.4) + 0.22 * Math.cos(s * 0.96)
+          return [sign * (w + 1.64 + 0.24 * Math.sin(s)), h, 0.95]
+        }
+        guard(soil, [sign * (w + 0.13), 0.33, 0.51], ridge, 3.7, 0.6)
+        guard(soil, ridge, [sign * (w + 4.7), -0.44, 0.68], 3.7, 1)
+      }
       const bottom = ribbon(parent, track, stone, [sign * (w + 38), -1.6], [sign * (w + 47), -32], 6, 5)
       const { start, end } = track.loop
       for (const m of [ground, bottom]) {
@@ -486,6 +500,7 @@ function* scenery(scene, track, halos, rock) {
       }
       if (track.id === 0 && side === 1 && (start === 0 || end > track.length - 70)) {
         for (let i = 0; i < 34; i++) {
+          if (start === 0 && i > 24) continue
           if (i % 5 === 2) {
             const verge = anchor(start + i * 3.1, w + 3.6 + rng() * 1.8, -0.37)
             tree.plant(verge, rng, 8.5 + rng() * 3)
@@ -501,6 +516,7 @@ function* scenery(scene, track, halos, rock) {
         const dist = city || town ? w + 0.97 + rng() * 2.5 : w + 2 + rng() * 32
         if (
           (shoulder(track, s, side) > 0 && dist < w + 10) ||
+          (track.id === 0 && dist < w + 14 && Math.abs(s - start - (side > 0 ? 93 : 18)) < 8) ||
           track.at(s).curve * side * dist > 0.68 ||
           (track.id === 0 && side === 1 && (s < 119 || s > track.length - 65))
         )
@@ -600,6 +616,7 @@ export function* buildWorld(scene, track) {
       shadowsDirty = roadsideProps.update(s, time, race, settings.particles)
       if (winter !== snow > 0.16) {
         winter = snow > 0.16
+        if (track.id === 0) soil.color.setRGB(...(winter ? [1, 1, 1] : [1.05, 1.48, 0.81]))
         if (groundMap) soil.bumpMap = soil.map = winter ? photo('snow_02_diff') : groundMap
       }
       tree.update(center, snow)
