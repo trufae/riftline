@@ -181,14 +181,22 @@ async function ambience(ctx) {
 
 // Engine firing harmonics, intake, slip, rain and impact transients. No streamed audio.
 export class Sound {
-  enabled = true
+  _enabled = true
+  get enabled() {
+    return this._enabled
+  }
+  set enabled(value) {
+    this._enabled = value
+    // The garage can play before the engine or even a race exists.
+    const song = this.song
+    song?.volume?.gain.setTargetAtTime(value ? song.level : 0, this.ctx.currentTime, 0.04)
+  }
   constructor() {
-    // Opening the browser audio device can block the first circuit click.
-    // Do it during initial setup and keep playback suspended until a gesture.
+    // Where autoplay is blocked, the first gesture resumes this context.
     if (!standalone && typeof AudioContext !== 'undefined') {
       try {
         this.ctx = new AudioContext()
-        this.ctx.suspend()
+        if (this.ctx.state === 'running') this.listen()
       } catch {
         // Some browsers require creation itself to happen inside the gesture.
       }
@@ -285,17 +293,31 @@ export class Sound {
     this.count = 0
     this.shift = 0
   }
-  async finish() {
-    if (!this.fanfare || this.song) return
-    const song = (this.song = {})
-    const buffer = await this.fanfare
+  garage(active) {
+    if (!active) {
+      if (this.song?.loop) this.stopMusic()
+      return
+    }
+    if (!this.listening || !this.enabled || this.song) return
+    this.theme ??= sample(this.ctx, 'garage').catch((error) => console.warn('Garage music unavailable', error))
+    return this.playMusic(this.theme, 0.22, true)
+  }
+  finish() {
+    return this.playMusic(this.fanfare, 0.4, false)
+  }
+  async playMusic(track, level, loop) {
+    if (!track || this.song) return
+    const song = (this.song = { level, loop })
+    const buffer = await track
     // A quick retry or return to the garage can beat a slow decode.
     if (!buffer || this.song !== song) return
     const ctx = this.ctx
     song.source = ctx.createBufferSource()
     song.volume = ctx.createGain()
-    song.volume.gain.value = this.enabled ? 0.4 : 0
+    song.volume.gain.value = 0
+    song.volume.gain.setTargetAtTime(this.enabled ? level : 0, ctx.currentTime, loop ? 0.16 : 0.01)
     song.source.buffer = buffer
+    song.source.loop = loop
     song.source.connect(song.volume).connect(ctx.destination)
     song.source.start()
   }
@@ -304,8 +326,8 @@ export class Sound {
     this.song = null
     if (!song?.source) return
     const t = this.ctx.currentTime
-    song.volume.gain.setTargetAtTime(0, t, 0.025)
-    song.source.stop(t + 0.15)
+    song.volume.gain.setTargetAtTime(0, t, 0.055)
+    song.source.stop(t + 0.35)
   }
   update(race, weather, active) {
     if (!this.out) return
@@ -314,7 +336,6 @@ export class Sound {
       car = race.player
     const set = (v, x, k = 0.046) => v.setTargetAtTime(x, t, k)
     set(this.out.gain, this.enabled && active ? 0.47 : 0)
-    if (this.song?.volume) set(this.song.volume.gain, this.enabled ? 0.4 : 0)
     if (!active) return
     const key = this.v8 ? 'bison' : car.model.chassis.body
     this.samples?.(car, key)

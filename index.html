@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="color-scheme" content="dark" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#101218" />
     <title>Riftline — Circuit racing</title>
@@ -51,8 +52,7 @@
       <button id="backGarage">Garage</button>
     </div>
     <div id="notice" role="status" hidden></div>
-    <main id="garage">
-      <div id="circuitWipe" aria-hidden="true"></div>
+    <main id="garage" hidden>
       <header>
         <div class="brand">
           <svg viewBox="0 0 62 34" aria-hidden="true">
@@ -73,7 +73,7 @@
               <circle cx="9" cy="18" r="2" />
             </svg>
           </button>
-          <button id="audio" aria-label="Toggle sound" title="Toggle sound">
+          <button id="audio" aria-label="Toggle sound" title="Toggle sound" aria-pressed="true">
             <svg><use href="#sound" /></svg>
           </button>
           <button id="how">

@@ -46,6 +46,7 @@ let stereo
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(73, 1, 0.038, 920)
 const entry = new CockpitFade(scene)
+const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
 const walk = new CircuitWalk()
 scene.add(walk.root)
 const hint = walkHint(camera)
@@ -267,7 +268,7 @@ const panel = vrMenu({
   applyPaint,
   select,
   drive: grid,
-  walk: () => phase === 'garage' ? startGarageWalk('button') : startWalk(false),
+  walk: () => toggleWalk(),
   run: () => action(phase === 'ready' ? 'start' : 'resume'),
   transmission: () => action('gearMode'),
   garage,
@@ -294,6 +295,18 @@ function toggleSetting(id) {
 }
 tracking.mirrors = (samples, g) => cabin.grabMirrors(samples, g, settings.mirrors && cabin.eye.visible, panel.blocks)
 tracking.nearPanel = (s) => panel.near(s) || (phase === 'race' && cabin.eye.visible && cabin.nearControls(s))
+function fadeControls() {
+  for (const id of ['garage', 'playModes']) {
+    const controls = el(id)
+    controls.style.opacity = entry.active ? String(1 - entry.opacity) : ''
+    controls.inert = entry.blocking || entry.opacity === 1
+  }
+}
+function transition(kind) {
+  entry.start(kind)
+  drag = null
+  fadeControls()
+}
 function updateModeUI() {
   el('garage').hidden = xr() || phase !== 'garage'
   el('playModes').hidden = xr() || phase === 'garage'
@@ -425,14 +438,16 @@ function mount(next) {
   park()
 }
 function select(i) {
-  if (entry.active || phase !== 'garage' || i === (pending?.id ?? track.id)) return
+  if (entry.blocking || phase !== 'garage' || i === (pending?.id ?? track.id)) return
   pending?.builder?.return()
+  pending?.ready?.dispose()
   pending = queuedRace = null
   showCircuit(i)
   if (track.id !== i) {
     const cached = previousWorld?.track.id === i
     pending = {
       id: i,
+      prepared: false,
       builder: cached ? null : buildWorld(scene, tracks[i]),
       sky: circuitSky(tracks[i], periodFor(i)),
       start: performance.now(),
@@ -466,14 +481,10 @@ function prepareCircuit() {
       return
     }
   }
-  if (job.builder || performance.now() - job.start < 145) return
-  mount(job.ready ?? previousWorld)
-  pending = null
-  loading(false)
-  if (queuedRace) {
-    queuedRace = false
-    grid()
-  }
+  // Give the panorama time to decode, with a fallback for missing assets.
+  if (job.builder || (job.sky && performance.now() - job.start < 1500)) return
+  job.prepared = true
+  if (!entry.active) transition(queuedRace ? 'seat' : 'circuit')
 }
 function park() {
   // Park beyond the line, with the panoramic view open above the bonnet.
@@ -497,6 +508,8 @@ function firstWorld() {
 }
 mount(firstWorld())
 showCircuit(0)
+const firstSky = circuitSky(track, el('period').value)
+const firstSkyDeadline = performance.now() + 1500
 
 function notice(message) {
   el('notice').hidden = false
@@ -505,10 +518,15 @@ function notice(message) {
   notice.timer = setTimeout(() => (el('notice').hidden = true), 7000)
 }
 function garage() {
+  if (entry.active || phase === 'garage') return
   audio.stopMusic()
+  transition('garage')
+}
+function enterGarage() {
   if (walk.active) endWalk()
   ghost.hide()
   fx(0, null, 0, false)
+  reflected.reset()
   phase = 'garage'
   showroom.root.visible = true
   park()
@@ -525,15 +543,15 @@ function garage() {
   updatePanel()
 }
 function grid() {
-  if (entry.active || walk.active) return
-  if (pending) {
+  if (entry.blocking || walk.active) return
+  if (pending || entry.active) {
     queuedRace = true
-    el('circuitStatus').textContent = 'Starting on ' + tracks[pending.id].name
+    if (pending) el('circuitStatus').textContent = 'Starting on ' + tracks[pending.id].name
     return
   }
+  queuedRace = false
   audio.stopMusic()
-  entry.start()
-  drag = null
+  transition('seat')
 }
 function enterCockpit(inVR) {
   stage.visible = false
@@ -591,9 +609,9 @@ function enterCockpit(inVR) {
   camera.updateProjectionMatrix()
 }
 function action(key) {
-  if (entry.active && key !== 'audio') return
+  if (entry.blocking && key !== 'audio') return
   if (walk.active) {
-    if (key === 'menu' || key === 'center') endWalk(true)
+    if (key === 'menu' || key === 'center') toggleWalk(true)
     return
   }
   if (el('guide').open || (el('settings').open && key !== 'gearMode')) return
@@ -643,12 +661,13 @@ function action(key) {
   updatePanel()
 }
 el('audio').onclick = () => action('audio')
-// A gesture unlocks the browser's audio context for garage previews.
+// The car and empty parts of the menu pass pointer events through to the
+// canvas. A gesture on either surface can unlock browser audio.
 function previewAudio() {
+  if (phase !== 'garage') return
   if (audio.enabled && (!audio.listening || audio.ctx.state === 'suspended')) audio.listen()
 }
-el('garage').addEventListener('pointerdown', previewAudio)
-el('garage').addEventListener('click', previewAudio)
+for (const event of ['pointerdown', 'click', 'keydown']) window.addEventListener(event, previewAudio)
 el('how').onclick = () => el('guide').showModal()
 el('close').onclick = el('ok').onclick = () => el('guide').close()
 el('start').onclick = () => {
@@ -688,6 +707,8 @@ async function switchMode(key) {
     meter.reset()
     display = key
     settings.room = key === 'XR'
+    entry.reveal()
+    fadeControls()
     tracking.begin()
     el('notice').hidden = true
     document.activeElement?.blur()
@@ -725,7 +746,8 @@ for (const key of ['VR', 'XR'])
     })
 updateModeUI()
 renderer.xr.addEventListener('sessionend', () => {
-  entry.reset()
+  entry.reveal()
+  fadeControls()
   video.stop()
   meter.reset()
   stereo?.dispose()
@@ -737,7 +759,7 @@ renderer.xr.addEventListener('sessionend', () => {
   world.root.visible = true
   cabin.room(false, false)
   tracking.center()
-  if (phase === 'garage') garage()
+  if (phase === 'garage') enterGarage()
   else {
     phase = race.flagReady ? 'finish' : 'pause'
     yaw = pitch = 0
@@ -854,19 +876,25 @@ function immersiveGarage(frame, dt) {
   if (race) audio.update(race, weather, false)
   garageHands(g)
   pedals.update(null, panel.calibrating)
-  panel.update(g, dt, !entry.active)
+  panel.update(g, dt, !entry.blocking && entry.opacity < 1)
 }
 const neck = new T.Vector3(0, -0.105, 0.108),
   look = new T.Euler()
+// Cover button-driven jumps. Physical steps keep the same tracked pose.
+function toggleWalk(recenter = false) {
+  if (entry.active || pending || !tracking.base) return
+  walk.recenter = recenter
+  transition('walk')
+}
 function startGarageWalk(intent) {
-  if (display !== 'VR' || entry.active || pending || !tracking.base) return
+  if (display !== 'VR' || pending || !tracking.base) return
   walk.beginGarage(track, tracking.seat, tracking.pose, showroom.root.position, intent)
   walk.root.add(camera)
   stage.visible = false
   updatePanel()
 }
 function startWalk(physical) {
-  if (entry.active || !tracking.base || phase === 'race' || phase === 'garage') return
+  if (!tracking.base || phase === 'race' || phase === 'garage') return
   // Physical walks start at the driver's seat, even during the aerial shot.
   if (phase === 'finish') tracking.mount(cabin.eye, camera)
   walk.begin(track, race.player, tracking.seat, tracking.pose, physical)
@@ -904,12 +932,13 @@ function rivals(center, dt, weather) {
 }
 function walkView(frame, dt, g) {
   const garage = phase === 'garage'
-  walk.pinch = g.hands.every((h) => h.raw?.pinched) ? walk.pinch + dt : 0
+  walk.pinch = !entry.active && g.hands.every((h) => h.raw?.pinched) ? walk.pinch + dt : 0
   if (walk.pinch > 0.8 || g.action === 'menu' || g.action === 'center')
-    return endWalk(garage || g.action === 'center' || outsideSeat(walk.head))
+    toggleWalk(garage || g.action === 'center' || outsideSeat(walk.head))
   const vehicles = garage ? [] : cars
-  if (walk.update(dt, frame.session.inputSources, tracking.pose, tracking.seat.position.y, [showroom, ...vehicles]))
-    return endWalk()
+  const sources = entry.active ? [] : frame.session.inputSources
+  const returned = walk.update(dt, sources, tracking.pose, tracking.seat.position.y, [showroom, ...vehicles])
+  if (returned && !entry.active) return endWalk()
   const weather = garage ? weatherAt(time * 0.22) : setupWeather()
   const event = garage ? null : race
   world.update(walk.s, walk.position, time, weather, event, settings)
@@ -927,10 +956,10 @@ function gameplay(frame, dt) {
     ? tracking.read(frame, dt, race.auto, walk.active ? 'walk' : phase, race.player.speed)
     : keyboard.read(dt, race.player.speed)
   if (walk.active && (!vr || !tracking.base)) return
-  if (vr && phase !== 'race' && !entry.active && tracking.base) {
+  if (vr && phase !== 'race' && tracking.base) {
     const viewer = frame.getViewerPose(tracking.base)
     if (!viewer) return
-    if (!walk.active && outsideSeat(viewer.transform.position)) startWalk(true)
+    if (!entry.active && !walk.active && outsideSeat(viewer.transform.position)) startWalk(true)
     if (walk.active) return walkView(frame, dt, tracking.gestures)
   }
   if (vr) {
@@ -991,16 +1020,14 @@ function gameplay(frame, dt) {
       } catch {}
     }
     if (race.flagReady) {
-      entry.start('finish')
-      if (!vr) el('playModes').inert = true
+      transition('finish')
       audio.finish()
-      drag = null
     }
   }
   const c = race.player
   const chase = cabin.chase.visible
   const finished = phase === 'finish'
-  const driving = phase === 'race' && !race.flagReady
+  const driving = phase === 'race' && !entry.active
   confetti(dt, finished, settings.particles)
   if (chase || finished) showroom.update(c, driving ? dt : 0, weather, track)
   else showroom.damage.update(c.dents)
@@ -1062,7 +1089,31 @@ function gameplay(frame, dt) {
   }
 }
 
-const drawScene = () => entry.render(renderer, scene, camera)
+function changeScene() {
+  if (entry.kind === 'walk') {
+    if (walk.active) return endWalk(walk.recenter)
+    if (phase === 'garage') return startGarageWalk('button')
+    return startWalk(false)
+  }
+  if (entry.flag) {
+    phase = 'finish'
+    updatePanel()
+    return
+  }
+  if (entry.kind === 'garage') return enterGarage()
+  if (pending) {
+    mount(pending.ready ?? previousWorld)
+    pending = null
+    loading(false)
+  }
+  // Start pressed during a circuit wipe goes straight to the new grid.
+  if (queuedRace) {
+    queuedRace = false
+    entry.kind = 'seat'
+  }
+  if (entry.kind === 'seat') enterCockpit(xr())
+}
+const drawScene = () => entry.render(renderer, scene, camera, settings.motion && !reducedMotion?.matches && !xr())
 renderer.setAnimationLoop((now, frame) => {
   if (xr() && (!frame || display === 'Web')) return
   if (!xr() && !video.due(now)) return
@@ -1082,21 +1133,15 @@ renderer.setAnimationLoop((now, frame) => {
   tracking.stickThrottle = settings.stickThrottle
   tracking.touchDrive = settings.touchDrive
   if (pending) prepareCircuit()
+  else if (queuedRace && !entry.active) grid()
   if (entry.active) {
     const seated = !xr() || seatViewsReady(frame, renderer.xr, tracking.base)
-    if (entry.step(dt, seated)) {
-      if (entry.flag) {
-        phase = 'finish'
-        updatePanel()
-      } else enterCockpit(xr())
-    }
-    if (!xr()) {
-      for (const id of ['garage', 'playModes']) {
-        el(id).style.opacity = entry.active ? String(1 - entry.opacity) : ''
-        el(id).inert = entry.active
-      }
-    }
+    const lit = entry.kind !== 'intro' || firstSky.image || performance.now() >= firstSkyDeadline
+    const ready = entry.kind === 'walk' ? seated : !pending || pending.prepared
+    if (entry.step(dt, seated && lit, ready)) changeScene()
+    if (!xr()) fadeControls()
   }
+  audio.garage(phase === 'garage' && !walk.active && entry.kind !== 'seat')
   if (phase === 'garage' && xr()) immersiveGarage(frame, dt)
   else if (phase === 'garage') preview()
   else gameplay(frame, dt)
@@ -1117,5 +1162,7 @@ renderer.setAnimationLoop((now, frame) => {
   meter.end()
 })
 
+entry.reveal()
+fadeControls()
 // The standalone headset runtime only displays immersive frames.
 if (standalone) switchMode('VR')

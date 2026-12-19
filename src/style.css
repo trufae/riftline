@@ -974,24 +974,9 @@ footer label {
   }
 }
 
-/* An angled sweep across the preview leaves the garage controls live. */
 #garage {
   isolation: isolate;
   overflow: hidden;
-}
-#circuitWipe {
-  position: absolute;
-  inset: 0 -25%;
-  z-index: -1;
-  background: linear-gradient(90deg, #0b1019bd 45%, #101a28a8 83%, #0c172078 95%,
-    var(--accent) 95% 95.35%, transparent 95.35% 96%, #ff793fc9 96% 96.6%,
-    transparent 96.6% 97.25%, #ff9a6866 97.25% 98%);
-  transform: translateX(100%) skewX(-23deg);
-  transition: transform 340ms cubic-bezier(.15,.74,.27,1);
-}
-.switching #circuitWipe {
-  transform: translateX(-8%) skewX(-23deg);
-  animation: sweep-in 180ms ease-out;
 }
 #circuitStatus {
   position: absolute;
@@ -1017,9 +1002,6 @@ footer label {
 .switching h1 {
   animation: title-in 200ms ease-out;
 }
-@keyframes sweep-in {
-  from { transform: translateX(-100%) skewX(-23deg) }
-}
 @keyframes title-in {
   from { opacity: 0.5; transform: translateX(-0.2em) }
 }
@@ -1027,7 +1009,6 @@ footer label {
   to { background-position: 53px 0 }
 }
 @media (prefers-reduced-motion: reduce) {
-  #circuitWipe { display: none }
   .switching h1, .switching .chosen::after { animation: none }
 }
 

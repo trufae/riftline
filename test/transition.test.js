@@ -3,6 +3,45 @@ import assert from 'node:assert/strict'
 import { Scene } from 'three'
 import { CockpitFade, seatViewsReady } from '../src/transition.js'
 
+test('a fresh display starts covered and discards an interrupted flag or seat change', () => {
+  const fade = new CockpitFade(new Scene())
+  fade.start('finish')
+  fade.step(0.03, true)
+  fade.reveal()
+  assert.ok(fade.blocking && !fade.flag)
+  for (let i = 0; i < 50; i++) {
+    assert.ok(!fade.step(0.03, false))
+    assert.equal(fade.opacity, 1)
+  }
+  for (let i = 0; i < 50; i++) assert.ok(!fade.step(0.03, true))
+  assert.ok(!fade.active && !fade.blocking)
+  assert.equal(fade.opacity, 0)
+})
+
+test('garage, circuit and walk changes hold full cover until ready, then reveal only once', () => {
+  const fade = new CockpitFade(new Scene())
+  const { sweep, reveal } = fade.cover.material.uniforms
+  for (const kind of ['garage', 'circuit', 'walk']) {
+    fade.start(kind)
+    assert.equal(fade.blocking, kind !== 'circuit')
+    for (let i = 0; i < 30; i++) assert.ok(!fade.step(1 / 60, true, false))
+    assert.equal(fade.opacity, 1)
+    fade.render({ render() {} })
+    assert.equal(sweep.value, kind === 'circuit')
+    assert.ok(!reveal.value)
+    assert.ok(fade.step(2, true, true))
+    assert.equal(fade.opacity, 1)
+    fade.render({ render() {} }, null, null, false)
+    assert.ok(reveal.value && !sweep.value)
+    for (let i = 0; i < 45; i++) {
+      const previous = fade.opacity
+      assert.ok(!fade.step(1 / 60, true))
+      assert.ok(fade.opacity <= previous)
+    }
+    assert.ok(!fade.active)
+  }
+})
+
 test('the flag covers the camera cut once, reveals without recentering and clears before retry', () => {
   const fade = new CockpitFade(new Scene())
   const { flag, reveal } = fade.cover.material.uniforms

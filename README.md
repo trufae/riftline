@@ -138,7 +138,9 @@ The Bison GT is selected by default. Each car has its own set of [recorded engin
 
 See [all six circuits before and after the scenery update](docs/circuits.md) for matching views from the road and the real-world photo references.
 
-Select a circuit to preview it. You can change your selection while scenery loads, or press Start to join the grid as soon as the selected circuit is ready. In the browser, click or tap the garage to enable sound. The ambience crossfades when you change circuits, softens at speed and fades out on pause. Snow brings stronger gusts to any circuit.
+Select a circuit to preview it. You can change your selection while scenery loads, or press Start to join the grid as soon as the selected circuit is ready. The garage theme keeps playing across circuit changes and fades out when you enter the cockpit or go for a walk. If the browser starts silently, click or tap anywhere in the garage to enable sound. The sound toggle controls both music and effects.
+
+The ambience crossfades when you change circuits, softens at speed and fades out on pause. Snow brings stronger gusts to any circuit.
 
 Each of the last three circuits has four blue turbo pads, two full-width launch ramps and a vertical loop. Aim for the chevrons. Chaining boosts can carry you past 400 km/h, so start braking early after the loop. The loop has magnetic assistance at low speeds. Openings in the guardrails lead to breakable shop fronts, trees or candy props. Structural walls and distant set dressing stay in place.
 
@@ -187,6 +189,7 @@ The 120 Hz physics simulation models combined tire forces, load transfer, assist
 - `npm run build` creates the static build in `dist/`.
 - `npm start` serves the build locally.
 - `node tools/ambience.mjs` regenerates the seven original sound loops in `public/assets/ambience.wav`.
+- `node tools/garage.mjs` regenerates the 150 BPM garage theme in `public/assets/garage.wav`.
 - `node tools/victory.mjs` regenerates the finish fanfare in `public/assets/victory.wav`.
 - `npm test` runs the simulation, gesture, rendering and audio checks.
 
