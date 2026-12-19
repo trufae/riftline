@@ -87,6 +87,9 @@ function drivingCue({ c, map, screen }, message, ink, turn) {
   c.fillText(message, turn ? 299 : 256, 69, turn ? 380 : 470)
   map.needsUpdate = true
 }
+function lapClock({ player, time, lastLap }) {
+  return clock(player.finished ? lastLap : player.lap ? time - player.split : 0)
+}
 function chaseInstruments({ c, map }, race) {
   const car = race.player
   c.clearRect(0, 0, 896, 120)
@@ -101,7 +104,7 @@ function chaseInstruments({ c, map }, race) {
   text(c, 281, 92, car.reverse ? 'R' : car.gear, 77, '#ff864f')
   text(c, 407, 82, race.trial ? 'TRIAL' : 'P' + race.rank + ' / ' + race.cars.length, 45)
   text(c, 554, 82, 'L' + Math.max(1, car.lap) + ' / ' + LAPS, 45)
-  text(c, 865, 82, clock(car.lap ? race.time - car.split : 0), 50, '#a7ecd9', 'right')
+  text(c, 865, 82, lapClock(race), 50, '#a7ecd9', 'right')
   map.needsUpdate = true
 }
 function instruments(panel, race, weather, fps) {
@@ -182,15 +185,7 @@ function instruments(panel, race, weather, fps) {
   text(c, 936, 257, race.auto ? 'AT' : 'MT', 35, '#ff6926')
   c.fillStyle = '#263544'
   c.fillRect(20, 299, 984, 3)
-  text(
-    c,
-    30,
-    364,
-    clock(car.finished ? race.lastLap : car.lap ? race.time - car.split : 0),
-    50,
-    '#ffffff',
-    'left',
-  )
+  text(c, 30, 364, lapClock(race), 50, '#ffffff', 'left')
   text(c, 990, 364, weather.label.toUpperCase(), 38, '#ccdae6', 'right')
   text(
     c,
@@ -782,7 +777,7 @@ export function cockpit(rig) {
       race.track.pose(c, rig)
       this.updateCues(race, weather, input, g, phase, settings)
       if (finish.visible) {
-        // Orbit the frozen crossing pose. Only the mount moves, so both
+        // Orbit the stationary car. Only the mount moves, so both
         // headset eyes keep their tracked offsets and can still look around.
         const vr = !!g
         if (settings.motion) angle += dt * (vr ? 0.19 : 0.39)

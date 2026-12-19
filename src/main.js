@@ -739,7 +739,7 @@ renderer.xr.addEventListener('sessionend', () => {
   tracking.center()
   if (phase === 'garage') garage()
   else {
-    phase = race.player.finished ? 'finish' : 'pause'
+    phase = race.flagReady ? 'finish' : 'pause'
     yaw = pitch = 0
     raceView().add(camera)
     camera.position.set(0, 0, 0)
@@ -970,6 +970,7 @@ function gameplay(frame, dt) {
   const weather = weatherAt(Math.max(0, race.time))
   if (phase === 'race' && !entry.active) {
     acc += dt
+    const wasFinished = race.player.finished
     const previousTrace = race.trial?.trace
     if (input.shift) queuedShift = input.shift
     while (acc >= STEP) {
@@ -983,23 +984,23 @@ function gameplay(frame, dt) {
         localStorage.setItem(race.recordKey, JSON.stringify(race.trial.trace))
       } catch {}
     }
-    if (race.player.finished) {
+    if (!race.trial && !wasFinished && race.player.finished) {
+      try {
+        const previous = Number(localStorage.getItem(race.recordKey)) || Infinity
+        if (race.player.best < previous) localStorage.setItem(race.recordKey, String(race.player.best))
+      } catch {}
+    }
+    if (race.flagReady) {
       entry.start('finish')
       if (!vr) el('playModes').inert = true
       audio.finish()
       drag = null
-      if (!race.trial) {
-        try {
-          const previous = Number(localStorage.getItem(race.recordKey)) || Infinity
-          if (race.player.best < previous) localStorage.setItem(race.recordKey, String(race.player.best))
-        } catch {}
-      }
     }
   }
   const c = race.player
   const chase = cabin.chase.visible
   const finished = phase === 'finish'
-  const driving = phase === 'race' && !c.finished
+  const driving = phase === 'race' && !race.flagReady
   confetti(dt, finished, settings.particles)
   if (chase || finished) showroom.update(c, driving ? dt : 0, weather, track)
   else showroom.damage.update(c.dents)
@@ -1028,7 +1029,7 @@ function gameplay(frame, dt) {
   const distance = mod(c.s, track.length)
   world.update(distance, rig.position, time, weather, race, settings, finished)
   if (!finished) {
-    speedFX(time, c, settings.motion && !c.finished)
+    speedFX(time, c, settings.motion && !race.flagReady)
     fx(driving ? dt : 0, race, weather, settings.particles)
     rain(dt, time, weather.rain, c.speed, settings.particles)
   }

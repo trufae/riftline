@@ -4,7 +4,7 @@ import { Race, STEP, idle } from '../src/race.js'
 import { TimeTrial } from '../src/time-trial.js'
 import { Track } from '../src/track.js'
 
-test('two timed runs on the starting straight record the faster lap and freeze at finish', () => {
+test('two timed runs record the faster lap and freeze the clock and ghost while coasting', () => {
   const track = new Track(1)
   track.length = 75
   const race = new Race(track, true, 1, 'Sport', true)
@@ -32,9 +32,11 @@ test('two timed runs on the starting straight record the faster lap and freeze a
   assert.ok(car.finished && car.best > 0 && race.lastLap === car.best)
   assert.notEqual(first, race.trial.trace)
   assert.equal(race.trial.best, car.best)
-  const time = race.time
-  race.tick(STEP, gas, 0)
-  assert.equal(race.time, time)
+  const { trace, delta } = race.trial
+  runTo(165)
+  assert.equal(race.time, car.finished)
+  assert.equal(race.trial.trace, trace)
+  assert.equal(race.trial.delta, delta)
   const next = new TimeTrial(track.length)
   next.load(JSON.parse(JSON.stringify(race.trial.trace)))
   assert.ok(Math.abs(next.best - car.best) < 0.001)

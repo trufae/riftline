@@ -101,7 +101,7 @@ Choose **Race** beside the lap count on Web or under **Event** in the headset to
 
 Choose **Time trial** to drive two laps alone. Timing starts when you cross the line. Your fastest lap becomes a blue ghost on the next lap, including on future runs. The ghost fades as you approach it and has no collisions. The gap on the windshield and map display compares elapsed time at the same point on the circuit. Negative means you're ahead. Best runs are saved locally for each circuit, car, weather setting and difficulty.
 
-On the final crossing, a checkered flag sweeps across the screen and a short fanfare plays. The camera circles your car from above as confetti falls. The result shows your position and race time or your best lap in a time trial. Choose **Retry** to line up again or **Garage** to change cars.
+Your time and position lock in as you cross the finish line. The car coasts for up to 40 metres before a checkered flag sweeps across the screen and a short fanfare plays. The camera circles your car from above as confetti falls. The result shows your position and race time or your best lap in a time trial. Choose **Retry** to line up again or **Garage** to change cars.
 
 | Crossing the line | Finish view |
 | --- | --- |

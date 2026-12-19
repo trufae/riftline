@@ -4,7 +4,7 @@ import { Vector3 } from 'three'
 import { Gestures, WHEEL, STICK, RADIUS } from '../src/controls.js'
 import { Track, dirtAt } from '../src/track.js'
 import { fleet } from '../src/fleet.js'
-import { Race, STEP, idle } from '../src/race.js'
+import { Race, LAPS, STEP, idle } from '../src/race.js'
 
 test('wheel, one-handed shifts, lift brake and tracking loss', () => {
   const gestures = new Gestures()
@@ -120,6 +120,54 @@ test('ramp takeoff, turbo, inversion, landing and loop exit on all three stunt t
     assert.ok(inverted && !c.airborne && c.s > t.loop.end + 251)
     assert.equal(jumps, 2)
   }
+})
+
+test('the car follows the road past the line and a late pass cannot change the result', () => {
+  const track = new Track(2)
+  const race = new Race(track)
+  const line = track.length * LAPS
+  const [car, rival] = race.cars
+  race.time = 150
+  car.place(track, line - 0.1, -track.width + 1.25)
+  rival.place(track, line - 5, 2)
+  car.lap = rival.lap = LAPS
+  car.split = 80
+  car.vz = -65
+  rival.vz = -80
+  race.tick(STEP, idle(), 0)
+  const crossing = car.finished
+  assert.ok(crossing > 150 && crossing < 150 + STEP)
+  assert.equal(race.rank, 1)
+  assert.equal(race.flagReady, false)
+
+  const held = { ...idle(), hand: 1, brake: 1, steer: -1 }
+  for (let i = 0; i < 120 && !race.flagReady; i++) {
+    race.tick(STEP, held, 0)
+    assert.equal(car.hit, 0)
+  }
+  assert.ok(race.flagReady && car.s >= line + 40 && car.s < line + 41)
+  assert.ok(rival.s > car.s)
+  assert.equal(race.rank, 1)
+  assert.equal(race.time, crossing)
+  assert.equal(race.lastLap, crossing - 80)
+  const parked = car.s
+  race.tick(STEP, held, 0)
+  assert.equal(car.s, parked)
+})
+
+test('a slow finish still triggers the flag after two seconds', () => {
+  const track = new Track(0)
+  const race = new Race(track)
+  const car = race.player
+  race.time = 180
+  car.place(track, track.length * LAPS - 0.01, 0)
+  car.lap = LAPS
+  car.vz = -3
+  race.tick(STEP, idle(), 0)
+  assert.ok(car.finished && !race.flagReady)
+  for (let i = 0; i < 2 / STEP; i++) race.tick(STEP, idle(), 0)
+  assert.ok(car.s < track.length * LAPS + 40)
+  assert.ok(race.flagReady)
 })
 
 test('difficulty changes actual racing and collision penalties', () => {

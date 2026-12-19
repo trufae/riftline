@@ -7,6 +7,7 @@ import { clamp, damp, mod, wrap, strike, shoulder, dirtAt } from './track.js'
 
 export const LAPS = 2
 export const STEP = 1 / 120
+const FINISH_COAST = 40 // Metres, short of the first turbo pad at 47 m.
 const G = 9.81
 // The pilot inverts the same progressive rack that the tires receive.
 const rackCenter = 0.305,
@@ -535,9 +536,14 @@ function tightTurn(c, input) {
 }
 
 function pilot(c, field, track, wet, dt, snow, ice, pace) {
-  const driver = drivers[c.id - 1]
   const v = Math.max(0, c.speed),
     lead = 9 + v * 0.47
+  // Lift off after the finish and aim close enough to steer clear of the rails.
+  if (c.id === 0) {
+    const steer = laneSteering(c, track, Math.min(lead, FINISH_COAST / 2), field, dt)
+    return { ...idle(), steer }
+  }
+  const driver = drivers[c.id - 1]
   const apex = clamp(track.at(c.s + lead).curve * 58, -1.6, 1.6)
   let lane = Math.sign(c.lane) * 1.8 + apex
   let target = Math.min(driver.speed * pace, cornerSpeed(c, track, wet, snow, ice, pace, driver))
@@ -556,14 +562,23 @@ function pilot(c, field, track, wet, dt, snow, ice, pace) {
       target = Math.min(target, Math.max(3, other.speed + (ahead - 7) * 1.6))
   }
   c.lane = damp(c.lane, lane, 2.2, dt)
+  return {
+    steer: laneSteering(c, track, lead, field, dt),
+    gas: clamp((target - v) * 0.6, 0, 1) * driver.throttle * Math.min(1, pace),
+    brake: clamp((v - target) * 0.29, 0, 1),
+    hand: 0,
+  }
+}
+
+function laneSteering(c, track, lead, field, dt) {
   const aim = track.at(c.s + lead, c.lane)
   const turn = wrap(Math.atan2(aim.x - c.x, c.z - aim.z) - c.h)
   const angle = Math.atan((2 * c.wheelbase * Math.sin(turn)) / lead) + turn * 0.095 - c.yaw * 0.027
-  const demand = angle / rackRatio(c.model, v)
+  const demand = angle / rackRatio(c.model, Math.max(0, c.speed))
   let steer = clamp(demand / rackCenter, -1, 1)
   for (let i = 0; i < 3; i++)
     steer -= (rackTravel(steer) - demand) / (rackCenter + 3 * rackOuter * steer ** 2)
-  if (Math.abs(turn) > 1.65 || (Math.abs(c.road.offset) > track.width - 1.1 && v < 1)) {
+  if (Math.abs(turn) > 1.65 || (Math.abs(c.road.offset) > track.width - 1.1 && c.speed < 1)) {
     c.stuck = (c.stuck || 0) + dt
     if (
       c.stuck > 2.5 &&
@@ -573,12 +588,7 @@ function pilot(c, field, track, wet, dt, snow, ice, pace) {
       c.stuck = 0
     }
   } else c.stuck = 0
-  return {
-    steer: clamp(steer, -1, 1),
-    gas: clamp((target - v) * 0.6, 0, 1) * driver.throttle * Math.min(1, pace),
-    brake: clamp((v - target) * 0.29, 0, 1),
-    hand: 0,
-  }
+  return clamp(steer, -1, 1)
 }
 
 export class Race {
@@ -599,6 +609,7 @@ export class Race {
     if (solo) this.player.place(track, -34, 0)
     this.player.damageRate = this.level.damage
     this.time = -3
+    this.coastTime = 0
     this.rank = this.cars.length
     this.lastLap = 0
     this.advice = null
@@ -606,6 +617,7 @@ export class Race {
   }
   recover() {
     const car = this.player
+    if (car.finished) return
     let s = car.s
     while (
       this.cars.some(
@@ -618,18 +630,24 @@ export class Race {
     car.place(this.track, s, 0)
     this.advice = null
   }
+  get flagReady() {
+    // A slow or blocked car must still reach the results screen.
+    return !!this.player.finished && (this.player.s >= this.track.length * LAPS + FINISH_COAST || this.coastTime >= 2)
+  }
   tick(dt, input, wet, snow = 0, ice = 0) {
-    if (this.player.finished) return
-    this.time += dt
+    if (this.flagReady) return
+    const coasting = !!this.player.finished
+    if (coasting) this.coastTime += dt
+    else this.time += dt
     if (this.time < 0) return
     const len = this.track.length
-    if (this.time >= this.nextAdvice) {
+    if (!coasting && this.time >= this.nextAdvice) {
       this.advice = cornerAdvice(this.player, this.track, wet, snow, ice)
       this.nextAdvice = this.time + 0.1
     }
     for (const c of this.cars) c.draft = slipstream(c, this.cars)
     for (const c of this.cars) {
-      const ai = c !== this.player
+      const ai = coasting || c !== this.player
       let cmd = ai ? pilot(c, this.cars, this.track, wet, dt, snow, ice, this.level.pace) : input
       if (!ai && this.level.assist && c.speed > 10 && !c.loopPitch && !c.driftSide && !input.hand) {
         const excess = c.speed - cornerSpeed(c, this.track, wet, snow, ice, this.level.assist)
@@ -652,6 +670,7 @@ export class Race {
       const previous = c.s
       c.s = c.road.s
       stuntStep(c, this.track, dt, previous)
+      if (coasting) continue
       const step = c.s - previous
       if (this.trial && c.lap > 0)
         this.trial.sample(c, c.s - len * (c.lap - 1), step, this.time - c.split, dt)
@@ -670,6 +689,13 @@ export class Race {
           this.trial?.begin(c)
         }
       }
+    }
+    if (coasting) return
+    if (this.player.finished) {
+      this.coastTime = this.time - this.player.finished
+      this.time = this.player.finished
+      const edge = this.track.width - maxRadius
+      this.player.lane = clamp(this.player.road.offset, -edge, edge)
     }
     this.rank =
       1 +
